@@ -1,9 +1,17 @@
 :root {
   --bg: #1c1c1e; --panel: #252527; --panel2: #2c2c2f; --line: #39393d; --hover: #34343a; --field: #19191b;
-  --text: #ececee; --dim: #9a9aa0; --faint: #6c6c72;
-  --live: #ff3b30; --ok: #30d158; --warn: #ff9f0a; --sel: #0a84ff;
-  --c-scene: #c9a46a; --c-lyr: #ffd60a; --c-gfx: #bf5af2; --c-video: #ff9f0a; --c-cam: #30b0c7; --c-bg: #5e5ce6;
-  --lb-scene: #8a6d3b; --lb-lyr: #b39200; --lb-gfx: #8e3fb8; --lb-video: #c77700; --lb-cam: #1f7f91; --lb-bg: #5e5ce6;
+  --text: #ececee; --dim: #a3a3aa; --faint: #8b8b92;
+  /* surfaces, darkest to lightest: panels are told apart by these steps, not by borders */
+  --s0: #131315; --s1: #1c1c1e; --s2: #242427; --s3: #2e2e32; --s4: #3a3a3f;
+  /* state colours. Red = LIVE or danger. Orange/amber = NEXT, warning, test. Green = OK. Blue = selected / the thing to press. Layers and sections use none of these. */
+  --live: #ff3b30; --danger: #c4302b; --ok: #30d158; --warn: #ff9f0a; --sel: #0a84ff;
+  /* type scale 11 / 12 / 13 / 15 / 17 / 22; weights 400 / 600 / 700 (800 only for LIVE and NEXT flags) */
+  --t1: 11px; --t2: 12px; --t3: 13px; --t4: 15px; --t5: 17px; --t6: 22px;
+  /* spacing 4 / 8 / 12 / 16 / 24 / 32, radii 4 / 6 / 10 */
+  --sp1: 4px; --sp2: 8px; --sp3: 12px; --sp4: 16px; --sp5: 24px; --sp6: 32px;
+  --r1: 4px; --r2: 6px; --r3: 10px;
+  --c-scene: #8a94a6; --c-lyr: #c9b8ff; --c-gfx: #8b7cf6; --c-video: #4da3ff; --c-cam: #36bfd0; --c-bg: #7d8cff;
+  --lb-scene: #5a6272; --lb-lyr: #6c5fb0; --lb-gfx: #5c50b0; --lb-video: #2f6fb8; --lb-cam: #1f7f91; --lb-bg: #4a55b8;
   --toolbar-h: 58px; --right-w: 400px; --side-w: 210px;
   color-scheme: dark;
 }
@@ -436,7 +444,7 @@ table.list tr.off td { opacity: .5; }
 .panic { position: relative; overflow: hidden; margin: 0 12px 12px; width: calc(100% - 24px); height: 48px; border-radius: 8px; border: 2px solid #7a2f2a; background: #2c1f1f; display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 700; user-select: none; -webkit-user-select: none; touch-action: none; -webkit-touch-callout: none; }
 .panic > * { position: relative; }
 .panic .pfill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--live); opacity: .85; }
-.panic.holding .pfill { width: 100%; transition: width .6s linear; }
+.panic.holding .pfill { width: 100%; transition: width 1s linear; }
 .panic .phint { font-weight: 500; font-size: 11px; color: #d9a39e; margin-left: 6px; }
 .panic.holding .phint { color: #fff; }
 .panic.fired { background: var(--live); border-color: var(--live); }
@@ -480,3 +488,164 @@ table.list tr.off td { opacity: .5; }
 .binhead .search { flex: 0 1 200px; min-width: 100px; margin-left: 0; }
 .binhead .search input { min-width: 0; width: 100%; }
 .centre { min-width: 0; }
+
+/* =====================================================================
+   0.2.4: the wall must never be misread, then faster building, then the look
+   ===================================================================== */
+
+/* ---------- toolbar: status lights as one pill group, Check show, Edit / Show mode ---------- */
+.toolbar { gap: var(--sp1); background: var(--s3); border-bottom: 0; box-shadow: 0 1px 0 #0008; }
+.spills { display: inline-flex; background: var(--s1); border-radius: 999px; padding: 3px; gap: 2px; margin: 0 var(--sp2); }
+.spill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: var(--t2); font-weight: 600; color: var(--dim); white-space: nowrap; cursor: default; }
+.spill .dot { width: 9px; height: 9px; border-radius: 50%; background: #55555a; flex: none; }
+.spill .dot.ok { background: var(--ok); } .spill .dot.bad { background: var(--live); } .spill .dot.warn { background: var(--warn); }
+.spill:has(.dot.bad) { color: #ffb4ad; background: #3a1614; }
+.toolbar.offline .spills { opacity: .35; }
+.tb-check { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 var(--sp3); border-radius: var(--r2); background: var(--s4); font-weight: 600; font-size: var(--t3); white-space: nowrap; }
+.tb-check:hover { background: #47474d; }
+.tb-check .badge { font-style: normal; min-width: 18px; height: 18px; border-radius: 9px; display: none; align-items: center; justify-content: center; font-size: var(--t1); font-weight: 700; padding: 0 5px; }
+.tb-check.has-err .badge, .tb-check.has-warn .badge { display: inline-flex; }
+.tb-check.has-err .badge { background: var(--danger); color: #fff; }
+.tb-check.has-warn .badge { background: var(--warn); color: #000; }
+.tb-check.is-ok .ic { color: var(--ok); }
+.modeseg { margin: 0 var(--sp2); border: 0; background: var(--s1); border-radius: var(--r2); padding: 2px; }
+.modeseg button { background: none; border: 0; border-radius: var(--r1); padding: 6px 10px; gap: 6px; font-weight: 600; font-size: var(--t2); white-space: nowrap; }
+.modeseg button.on { background: var(--s4); color: var(--text); }
+.modeseg button[data-m="show"].on { background: var(--sel); color: #fff; letter-spacing: .04em; }
+body.mode-show .toolbar { box-shadow: inset 0 -3px 0 var(--sel); }
+body.mode-show .edit-only, body.mode-show .bin { display: none !important; }
+body.mode-show .livepage .rows { padding-right: 0; }
+.locked { max-width: 520px; margin: 80px auto; text-align: center; display: flex; flex-direction: column; align-items: center; gap: var(--sp2); color: var(--dim); }
+.locked .btn { min-width: 220px; height: 40px; }
+.locked .ic svg { width: 40px; height: 40px; }
+
+/* Blackout and Test: test is a warning state (amber), never "selected" blue */
+.bigbtn.on:not(.black) { background: var(--warn); border-color: var(--warn); color: #000; }
+
+/* ---------- the wall must never be misread ---------- */
+/* The preview says what the wall is doing. */
+.pv-state { display: none; position: absolute; inset: 0; z-index: 6; align-items: center; justify-content: center; text-align: center; padding: 8px; white-space: pre-line; font-weight: 700; font-size: var(--t4); line-height: 1.3; color: #fff; pointer-events: none; }
+body[data-wall="none"] .pv-state { display: flex; background: rgba(60, 4, 4, .78); }
+body[data-wall="blk"] .pv-state { display: flex; background: rgba(0, 0, 0, .86); color: #ff6b61; }
+body[data-wall="none"] .preview-wrap, body[data-wall="blk"] .preview-wrap { outline: 3px solid var(--live); }
+body[data-wall="test"] .preview-wrap { outline: 3px solid var(--warn); }
+.pill-live { font-weight: 700; font-size: var(--t1); }
+.pill-live.none { background: var(--live); color: #fff; }
+.pill-live.blk { background: #000; outline: 1px solid var(--live); color: var(--live); }
+.pill-live.test { background: var(--warn); color: #000; }
+/* No output: flags and outlines say "not on the wall". Blackout: flags say "held back". */
+body[data-wall="none"] .cue.live { outline-style: dashed; outline-color: #8a8a90; }
+body[data-wall="none"] .cue.live .liveflag, body[data-wall="none"] .si.live .livebadge { background: #4a4a4f; color: #c8c8cc; }
+body[data-wall="blk"] .cue.live { outline-style: dashed; }
+body[data-wall="blk"] .cue.live .liveflag, body[data-wall="blk"] .si.live .livebadge { background: #000; color: var(--live); box-shadow: inset 0 0 0 1.5px var(--live); }
+body[data-wall="none"] .lyrline.on, body[data-wall="blk"] .lyrline.on { outline-style: dashed; }
+.alert-banner.bad { background: #5a0f0b; border-color: var(--live); color: #fff; font-size: var(--t5); }
+.alert-banner.bad b { font-size: var(--t5); font-weight: 700; letter-spacing: .02em; }
+.alert-banner.bad span { font-weight: 400; font-size: var(--t3); color: #ffd0cc; }
+
+/* The amber media warning floats over the page: showing or dismissing it never moves a button. */
+#alertsFloat { position: fixed; top: calc(var(--toolbar-h) + 8px); left: 50%; transform: translateX(-50%); width: min(820px, calc(100vw - 32px)); z-index: 40; pointer-events: none; }
+#alertsFloat:empty { display: none; }
+#alertsFloat .alert-banner { pointer-events: auto; border: 2px solid #e0b020; border-radius: var(--r3); box-shadow: 0 12px 40px #000c; font-size: var(--t3); }
+
+/* A cue or scene whose media failed says FAILED, in red, instead of LIVE. */
+.cue .failflag { display: none; position: absolute; right: 6px; top: 6px; background: #fff; color: var(--danger); font-size: var(--t1); font-weight: 800; padding: 2px 6px; border-radius: 3px; letter-spacing: .05em; z-index: 3; }
+.cue.failed .failflag { display: block; }
+.cue.failed .liveflag, .cue.failed .nextflag { display: none !important; }
+.cue.failed, .cue.failed.live { outline: 3px dashed var(--live); }
+.cue.failed .th > *:not(.dz):not(.tbl):not(.dur) { opacity: .4; }
+.cue.mini .failflag { font-size: 8px; padding: 1px 4px; right: 3px; top: 3px; }
+/* Corner markers from Check show: red = will fail, amber = look at it */
+.cue .errmark { display: none; position: absolute; left: 0; top: 0; width: 0; height: 0; border-style: solid; border-width: 22px 22px 0 0; border-color: var(--live) transparent transparent transparent; z-index: 3; }
+.cue.prob-err .errmark { display: block; }
+.cue.prob-warn .errmark { display: block; border-top-color: var(--warn); }
+.cue.mini .errmark { border-width: 14px 14px 0 0; }
+.cue.flash-me { animation: flashme .5s 4; }
+@keyframes flashme { 50% { box-shadow: 0 0 0 5px var(--sel); } }
+
+/* Lyrics expected but not showing */
+.lyrline.bad { outline: 3px solid var(--live); background: #3a0f0c; }
+.lyrline.bad .txt { color: #fff; font-weight: 700; font-style: normal; font-size: var(--t4); }
+.scene .lyr.bad { background: var(--danger); color: #fff; }
+
+/* ---------- roles of colour ---------- */
+.lane-now.on { color: var(--text); }
+.lane-now .nt { outline-color: var(--text); }
+.tr1 .rem { color: var(--text); }
+
+/* ---------- transport: bigger, neutral, red only in the last 10 seconds ---------- */
+.transport { padding: var(--sp3) var(--sp4); }
+.transport .trname { order: -1; font-size: var(--t3); color: var(--text); font-weight: 600; margin: 0 0 var(--sp2); }
+.tr1 { display: flex; justify-content: space-between; align-items: flex-end; font-family: inherit; font-size: var(--t6); font-weight: 700; margin-bottom: var(--sp2); }
+.tr1 small { display: block; font-size: var(--t1); font-weight: 600; color: var(--faint); text-transform: uppercase; letter-spacing: .05em; }
+.tr1 .trr { text-align: right; }
+.tr1 b { font-variant-numeric: tabular-nums; font-size: 30px; line-height: 1.1; font-weight: 700; color: var(--text); }
+.tr1 .trl b { font-size: var(--t6); color: var(--dim); font-weight: 600; }
+.tr1 .rem.low { color: var(--live); }
+.bar i { background: var(--text); }
+.bar.unknown i { width: 40% !important; background: repeating-linear-gradient(45deg, #666 0 6px, #444 6px 12px); opacity: .5; }
+.cue .dur.low { background: var(--danger); color: #fff; }
+
+/* ---------- Check show panel ---------- */
+.check-panel { position: fixed; z-index: 55; top: calc(var(--toolbar-h) + 6px); right: 12px; width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - var(--toolbar-h) - 24px); display: flex; flex-direction: column; background: var(--s3); border-radius: var(--r3); box-shadow: 0 16px 50px #000d; overflow: hidden; }
+.chk-head { display: flex; align-items: center; gap: var(--sp2); padding: var(--sp3) var(--sp4); background: var(--s2); font-size: var(--t4); }
+.chk-list { overflow-y: auto; padding: var(--sp2); display: flex; flex-direction: column; gap: var(--sp1); }
+.chk-item { display: flex; align-items: flex-start; gap: var(--sp3); padding: var(--sp3); border-radius: var(--r2); background: var(--s2); text-align: left; border-left: 4px solid var(--warn); }
+.chk-item.error { border-left-color: var(--live); }
+.chk-item:hover:not(:disabled) { background: var(--s4); }
+.chk-item:disabled { cursor: default; }
+.chk-dot { color: var(--warn); flex: none; margin-top: 1px; } .chk-item.error .chk-dot { color: var(--live); }
+.chk-text { flex: 1; font-size: var(--t3); } .chk-text i { color: var(--dim); font-style: normal; }
+.chk-go { flex: none; font-size: var(--t2); font-weight: 600; color: #6cb4ff; }
+.chk-ok { display: flex; gap: var(--sp3); align-items: center; padding: var(--sp5); } .chk-ok .ic { color: var(--ok); } .chk-ok .ic svg { width: 32px; height: 32px; }
+.chk-empty { padding: var(--sp5); color: var(--dim); }
+.chk-foot { padding: var(--sp3) var(--sp4); font-size: var(--t2); color: var(--dim); background: var(--s2); }
+
+/* ---------- scene tiles: badges inside the picture, names never clipped ---------- */
+.cue.scene .th .tbl { position: absolute; left: 6px; bottom: 6px; display: flex; gap: 4px; align-items: center; z-index: 2; }
+.cue.scene .th .lyr { position: static; font-size: var(--t1); font-weight: 600; background: rgba(0,0,0,.72); color: #fff; padding: 1px 6px; border-radius: 3px; }
+.cue.scene .th .lyr.off { color: var(--dim); }
+.cue.scene .th .dur { position: absolute; right: 6px; bottom: 6px; bottom: 6px; }
+.lchips { display: inline-flex; gap: 2px; }
+.lchip { min-width: 15px; height: 15px; border-radius: 3px; background: var(--lc); color: #000; font-size: 10px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; padding: 0 2px; }
+.lchip.clr { background: rgba(0,0,0,.6); color: var(--lc); box-shadow: inset 0 0 0 1.5px var(--lc); }
+.cue.scene .lb, .cue:not(.mini) .lb { height: auto; min-height: 26px; padding-top: 4px; padding-bottom: 4px; align-items: flex-start; line-height: 1.25; }
+.cue:not(.mini) .lb .nm { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+.cue .lb .gear { margin-top: -1px; }
+
+/* ---------- dropping media: labelled zones ---------- */
+.cue .th .dz { display: none; position: absolute; inset: 0; z-index: 4; pointer-events: none; font-size: var(--t1); font-weight: 700; text-align: center; background: rgba(10,132,255,.16); }
+body.dragging-media .cue.scene .th .dz { display: grid; grid-template-columns: 30% 40% 30%; }
+.dz i { font-style: normal; display: flex; align-items: center; justify-content: center; padding: 4px; color: #fff; background: rgba(10,132,255,.35); border-left: 1px dashed #fff8; }
+.dz i.dz-i { background: rgba(10,132,255,.18); }
+.cue.ins-b .dz-b, .cue.ins-a .dz-a, .cue.into .dz-i { background: var(--sel); box-shadow: inset 0 0 0 2px #fff; }
+.dz-sec, .dz-end { display: none; font-size: var(--t2); font-weight: 700; color: #fff; background: var(--sel); padding: 2px 8px; border-radius: var(--r1); }
+body.dragging-media .dz-sec, body.dragging-media .dz-end { display: inline-block; }
+body.dragging-media .svchead { outline: 2px dashed #6cb4ff; outline-offset: -3px; }
+body.dragging-media .addcue { border-color: var(--sel); color: var(--text); background: #0a84ff22; }
+
+/* ---------- layer picker ---------- */
+.lpick { width: 300px; }
+.lpick .lp-h { white-space: normal; font-size: var(--t4); padding: var(--sp2) var(--sp2) var(--sp3); }
+.lpick button b { font-size: var(--t4); }
+.lpick .sugg { font-size: var(--t1); font-weight: 600; background: #fff3; padding: 1px 6px; border-radius: 3px; }
+.lane .sl, .rowhead .sl { display: inline-flex; align-items: center; gap: 6px; font-size: var(--t1); color: var(--dim); }
+.lane .sl input, .rowhead .sl input { width: 64px; }
+
+/* ---------- small screens ---------- */
+@media (max-height: 880px) {
+  .layerstrip { max-height: 26vh; }
+  .lane { min-height: 52px; }
+  .cue .th { height: 74px; }
+  .cue { width: 150px; }
+  .cue.mini { width: 84px; } .cue.mini .th { height: 42px; }
+  .grid { gap: var(--sp2); padding: var(--sp2) var(--sp3); }
+  .lyrline { margin: var(--sp2) var(--sp3); min-height: 44px; padding: var(--sp2) var(--sp3); }
+  .addcue { width: 150px; height: 104px; }
+  .panic { margin-bottom: var(--sp2); } .pv { padding: var(--sp2) var(--sp3); }
+  .transport { margin-top: var(--sp2); padding: var(--sp2) var(--sp3); }
+  .tr1 b { font-size: 24px; }
+}
+.tb { min-width: 52px; padding: 6px 6px 4px; }
+@media (max-width: 1400px) { .showname { max-width: 150px; margin-right: 4px; } .tb { min-width: 46px; font-size: 11px; } .tb-check span, .spill { font-size: 11px; } .spill { padding: 4px 7px; } .bigbtn.huge { min-width: 128px; } }
+.modeseg { flex-wrap: nowrap; }
