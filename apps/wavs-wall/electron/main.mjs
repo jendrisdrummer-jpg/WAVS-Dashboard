@@ -2,7 +2,10 @@
  * WAVS Wall for Mac: runs the engine, opens the control window, and puts the output window
  * fullscreen on the display that feeds the LED processor.
  */
-import { app, BrowserWindow, Menu, dialog, powerSaveBlocker, screen, session, shell, systemPreferences } from 'electron';
+import { app, BrowserWindow, Menu, dialog, powerMonitor, powerSaveBlocker, screen, session, shell, systemPreferences } from 'electron';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { createWall } from '../engine/server.js';
 
 const PORT = Number(process.env.WAVS_WALL_PORT || 7300);
@@ -17,8 +20,87 @@ let quitting = false;      // windows are closing; the engine stops in will-quit
 let stopping = false;
 let engineStopped = false;
 
+/*
+ * Logs: ~/Documents/WAVS Wall/logs/wall-YYYY-MM-DD.log (same data folder as the engine).
+ * Written synchronously so the last lines before a crash are on disk. Logging never throws.
+ */
+const DATA_DIR = process.env.WAVS_WALL_DATA || path.join(os.homedir(), 'Documents', 'WAVS Wall');
+const LOG_DIR = path.join(DATA_DIR, 'logs');
+const CRASH_FILE = path.join(LOG_DIR, 'crashes.json'); // times of recent main-process crashes
+const CRASH_WINDOW_MS = 5 * 60 * 1000;
+const MAX_CRASHES = 3; // more than this many in CRASH_WINDOW_MS: stay down
+
+function pad(n, w = 2) { return String(n).padStart(w, '0'); }
+function stamp(d = new Date()) {
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`;
+}
+function logFile(d = new Date()) { return path.join(LOG_DIR, `wall-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.log`); }
+
+function log(...parts) {
+  const text = parts.map((p) => (p instanceof Error ? (p.stack || p.message) : typeof p === 'string' ? p : safeJson(p))).join(' ');
+  const line = `${stamp()} [pid ${process.pid}] ${text}\n`;
+  try { process.stdout.write(line); } catch { /* no console */ }
+  try {
+    fs.mkdirSync(LOG_DIR, { recursive: true });
+    fs.appendFileSync(logFile(), line);
+  } catch { /* disk full or no permission: keep running */ }
+}
+function safeJson(v) { try { return JSON.stringify(v); } catch { return String(v); } }
+
+/** Delete log files older than 30 days so the folder doesn't grow forever. */
+function pruneLogs() {
+  try {
+    const cutoff = Date.now() - 30 * 24 * 3600 * 1000;
+    for (const f of fs.readdirSync(LOG_DIR)) {
+      if (!/^wall-\d{4}-\d{2}-\d{2}\.log$/.test(f)) continue;
+      const full = path.join(LOG_DIR, f);
+      if (fs.statSync(full).mtimeMs < cutoff) fs.unlinkSync(full);
+    }
+  } catch { /* ignore */ }
+}
+
+function recentCrashes(now = Date.now()) {
+  try {
+    const list = JSON.parse(fs.readFileSync(CRASH_FILE, 'utf8'));
+    return Array.isArray(list) ? list.filter((t) => typeof t === 'number' && now - t < CRASH_WINDOW_MS && t <= now) : [];
+  } catch { return []; }
+}
+
+/*
+ * Main-process crash: log it, then relaunch, unless this is crash number 4+ within 5 minutes,
+ * in which case show an error and stay down (no relaunch loop). Runs at most once.
+ */
+let crashing = false;
+function onFatal(kind, err) {
+  if (crashing) { log(`${kind} while already handling a crash:`, err instanceof Error ? err : String(err)); return; }
+  crashing = true;
+  quitting = true; // window close handlers must not hold anything up
+  log(`FATAL ${kind}:`, err instanceof Error ? err : String(err));
+  const now = Date.now();
+  const crashes = [...recentCrashes(now), now];
+  try { fs.mkdirSync(LOG_DIR, { recursive: true }); fs.writeFileSync(CRASH_FILE, JSON.stringify(crashes)); } catch { /* ignore */ }
+  if (crashes.length > MAX_CRASHES) {
+    log(`${crashes.length} crashes in the last 5 minutes: NOT relaunching. Start WAVS Wall again by hand.`);
+    try {
+      dialog.showErrorBox('WAVS Wall stopped',
+        `WAVS Wall crashed ${crashes.length} times in 5 minutes, so it will not restart by itself.\n\n`
+        + `${err instanceof Error ? err.message : String(err)}\n\n`
+        + `Open WAVS Wall again to restart it. Logs: ${LOG_DIR}`);
+    } catch { /* no UI available */ }
+    app.exit(1);
+    return;
+  }
+  log(`relaunching (crash ${crashes.length} of ${MAX_CRASHES} allowed in 5 minutes)`);
+  try { app.relaunch(); } catch (e) { log('relaunch failed:', e); }
+  app.exit(1);
+}
+process.on('uncaughtException', (err) => onFatal('uncaughtException', err));
+// A failed promise (a dropped network request, say) is logged, not treated as a crash: relaunching would
+// blank the wall for a few seconds over something the engine already recovers from.
+process.on('unhandledRejection', (reason) => log(`unhandledRejection (not fatal): ${reason?.stack || reason}`));
+
 const gotLock = app.requestSingleInstanceLock();
-if (!gotLock) app.quit();
+if (!gotLock) { log('another WAVS Wall is already running; this one quits'); app.quit(); }
 app.on('second-instance', () => { if (control) { if (control.isMinimized()) control.restore(); control.focus(); } });
 
 // Video must keep playing smoothly even when the window isn't focused.
@@ -68,6 +150,76 @@ function outputPlan() {
 
 let appliedPlan = ''; // JSON of the plan last applied to the shown output window
 
+/*
+ * Renderer watchdog for the output and control windows.
+ * - render-process-gone (crash, OOM, killed): reload, with a growing delay if it keeps crashing.
+ * - hung: every second the main process runs a no-op in the page; if one hasn't answered after
+ *   5 s, the renderer is killed and reloaded. Skipped while the page is loading. Chromium's own
+ *   'unresponsive' event is logged too, but it can come much later than 5 s.
+ * Sleep: on resume the pending ping is dropped so time asleep never counts as hung.
+ */
+const HANG_MS = 5000;
+const watchdogs = new Set();
+
+function watchRenderer(win, name) {
+  const wc = win.webContents;
+  let reloadTimer = null;
+  let recentGone = []; // times of recent crashes, for back-off
+  let ping = null;     // { id, sent } of the outstanding ping
+  let pingId = 0;
+  const mono = () => Number(process.hrtime.bigint() / 1000000n); // doesn't advance while asleep
+
+  const reloadSoon = (why) => {
+    if (quitting || crashing || win.isDestroyed() || reloadTimer) return;
+    const now = Date.now();
+    recentGone = recentGone.filter((t) => now - t < 60000);
+    recentGone.push(now);
+    const delay = [500, 1000, 2000, 5000][Math.min(recentGone.length - 1, 3)];
+    log(`${name} window: ${why}; reloading in ${delay} ms (${recentGone.length} in the last minute)`);
+    reloadTimer = setTimeout(() => {
+      reloadTimer = null;
+      ping = null;
+      if (quitting || win.isDestroyed()) return;
+      try { wc.reload(); } catch (e) { log(`${name} window: reload failed:`, e); }
+    }, delay);
+  };
+
+  wc.on('render-process-gone', (_e, details) => {
+    if (quitting) return;
+    reloadSoon(`renderer gone (reason ${details?.reason}, exit code ${details?.exitCode})`);
+  });
+  win.on('unresponsive', () => log(`${name} window: Chromium reports it unresponsive`));
+  win.on('responsive', () => log(`${name} window: responsive again`));
+  wc.on('did-fail-load', (_e, code, desc, url, isMainFrame) => {
+    if (isMainFrame) log(`${name} window: failed to load ${url}: ${code} ${desc}`);
+  });
+  wc.on('did-finish-load', () => { ping = null; });
+
+  const timer = setInterval(() => {
+    if (quitting || win.isDestroyed()) return;
+    if (reloadTimer || wc.isLoading() || wc.isCrashed()) { ping = null; return; }
+    if (ping) {
+      if (mono() - ping.sent > HANG_MS) {
+        ping = null;
+        log(`${name} window: page has not responded for over ${HANG_MS / 1000} s; killing its renderer`);
+        try { wc.forcefullyCrashRenderer(); } catch (e) { log(`${name} window: could not kill renderer:`, e); }
+        reloadSoon('renderer hung'); // render-process-gone may also fire; reloadSoon runs once
+      }
+      return;
+    }
+    const id = ++pingId;
+    ping = { id, sent: mono() };
+    wc.executeJavaScript('0', false).then(
+      () => { if (ping && ping.id === id) ping = null; },
+      () => { if (ping && ping.id === id) ping = null; }, // navigation or a reload: not a hang
+    );
+  }, 1000);
+
+  const dog = { resume: () => { ping = null; } };
+  watchdogs.add(dog);
+  win.on('closed', () => { clearInterval(timer); clearTimeout(reloadTimer); watchdogs.delete(dog); });
+}
+
 function createOutput(plan) {
   // Always frameless: the same window serves fullscreen and windowed mode, so it is never
   // recreated when the wall display goes away and comes back (#28). A recreated window would
@@ -101,7 +253,8 @@ function createOutput(plan) {
   };
   const fallback = setTimeout(reveal, 5000);
   win.once('ready-to-show', reveal);
-  win.webContents.on('render-process-gone', () => setTimeout(() => { if (!win.isDestroyed()) win.reload(); }, 500));
+  watchRenderer(win, 'Output');
+  log('output window created', plan);
   return win;
 }
 
@@ -109,7 +262,7 @@ function placeOutput() {
   if (quitting) return;
   const plan = outputPlan();
   if (!plan) {
-    if (output) { output.destroy(); output = null; appliedPlan = ''; }
+    if (output) { log('output turned off: closing output window'); output.destroy(); output = null; appliedPlan = ''; }
     return;
   }
   if (!output) { output = createOutput(plan); return; } // placed once it's shown
@@ -118,6 +271,7 @@ function placeOutput() {
   const key = JSON.stringify(plan);
   if (key === appliedPlan) return;
   appliedPlan = key;
+  log('placing output window', plan);
   const mac = process.platform === 'darwin';
   // Leave fullscreen first: simple fullscreen fills the screen the window is on, so moving to
   // another display (or a changed resolution) means out, move, back in.
@@ -168,6 +322,7 @@ function createControl() {
     setImmediate(() => app.quit());
   });
   control.on('closed', () => { control = null; });
+  watchRenderer(control, 'Control');
 }
 
 function buildMenu() {
@@ -181,9 +336,10 @@ function buildMenu() {
         { label: 'Clear Everything', accelerator: 'CmdOrCtrl+Shift+Backspace', click: () => wall.run('clear', 'all') },
         { label: 'Test Pattern', accelerator: 'CmdOrCtrl+T', click: () => wall.run('test', 'toggle') },
         { type: 'separator' },
-        { label: 'Reload Output', click: () => output?.reload() },
+        { label: 'Reload Output', click: () => { log('Reload Output (menu)'); output?.reload(); } },
         { label: 'Identify Displays', click: identify },
         { label: 'Open Media Folder', click: () => shell.openPath(`${wall.dataDir}/media`) },
+        { label: 'Open Logs Folder', click: () => { try { fs.mkdirSync(LOG_DIR, { recursive: true }); } catch { /* ignore */ } shell.openPath(LOG_DIR); } },
       ],
     },
     { role: 'viewMenu' },
@@ -194,6 +350,11 @@ function buildMenu() {
 
 app.whenReady().then(async () => {
   if (!gotLock) return; // another WAVS Wall is running; this one is quitting
+  pruneLogs();
+  const crashes = recentCrashes();
+  log(`START WAVS Wall ${app.getVersion()} (Electron ${process.versions.electron}, macOS ${process.getSystemVersion?.() || os.release()})`
+    + (crashes.length ? `, ${crashes.length} crash(es) in the last 5 minutes` : ''));
+  log('displays', displays().map((d) => `${d.label} id ${d.id}${d.primary ? ' (main)' : ''} ${d.pixels.width}x${d.pixels.height} @${d.scaleFactor}x at ${d.bounds.x},${d.bounds.y}`).join('; '));
   // Capture devices: allow camera access for our own pages only.
   session.defaultSession.setPermissionRequestHandler((wc, permission, cb) => cb(['media', 'mediaKeySystem', 'speaker-selection'].includes(permission) && wc.getURL().startsWith(`http://127.0.0.1:${PORT}/`)));
   session.defaultSession.setPermissionCheckHandler((wc, permission) => ['media', 'speaker-selection'].includes(permission));
@@ -203,6 +364,7 @@ app.whenReady().then(async () => {
   try {
     await wall.start();
   } catch (err) {
+    log('engine could not start:', err);
     dialog.showErrorBox('WAVS Wall could not start', err.code === 'EADDRINUSE' ? `Port ${PORT} is already in use. Is WAVS Wall already running?` : err.message);
     app.quit();
     return;
@@ -220,10 +382,15 @@ app.whenReady().then(async () => {
     if (now !== last) { last = now; placeOutput(); }
   });
   wall.events.on('identify', identify);
+  const describe = (d) => `${d.label || 'display'} id ${d.id} ${Math.round(d.size.width * d.scaleFactor)}x${Math.round(d.size.height * d.scaleFactor)} @${d.scaleFactor}x at ${d.bounds.x},${d.bounds.y}`;
   const onDisplays = () => { placeOutput(); wall.displaysChanged(); };
-  screen.on('display-added', onDisplays);
-  screen.on('display-removed', onDisplays);
-  screen.on('display-metrics-changed', onDisplays);
+  screen.on('display-added', (_e, d) => { log('display added:', describe(d)); onDisplays(); });
+  screen.on('display-removed', (_e, d) => { log('display removed:', describe(d)); onDisplays(); });
+  screen.on('display-metrics-changed', (_e, d, changed) => { log(`display changed (${(changed || []).join(', ')}):`, describe(d)); onDisplays(); });
+  powerMonitor.on('suspend', () => log('Mac going to sleep'));
+  powerMonitor.on('resume', () => { log('Mac woke up'); for (const w of watchdogs) w.resume(); });
+  app.on('child-process-gone', (_e, d) => log(`child process gone: ${d.type} ${d.name || ''} reason ${d.reason} exit code ${d.exitCode}`));
+  log('started; engine on port', String(PORT));
 });
 
 app.on('window-all-closed', () => app.quit());
@@ -240,8 +407,9 @@ app.on('before-quit', (e) => {
   if (!quitConfirmed && control && !control.isDestroyed()) {
     app.focus({ steal: true });
     const choice = dialog.showMessageBoxSync({ type: 'question', buttons: ['Quit WAVS Wall', 'Cancel'], defaultId: 1, cancelId: 1, message: 'Quit WAVS Wall?', detail: 'The LED wall output will stop.' });
-    if (choice !== 0) { e.preventDefault(); return; }
+    if (choice !== 0) { log('quit cancelled by operator'); e.preventDefault(); return; }
   }
+  if (!quitting) log('QUIT confirmed');
   quitConfirmed = true;
   quitting = true;
 });
@@ -252,5 +420,5 @@ app.on('will-quit', (e) => {
   if (stopping) return;
   stopping = true;
   const timeout = new Promise((r) => setTimeout(r, 3000)); // never hang the quit
-  Promise.race([wall.stop().catch(() => {}), timeout]).finally(() => { engineStopped = true; app.exit(0); });
+  Promise.race([wall.stop().catch((err) => log('engine stop failed:', err)), timeout]).finally(() => { engineStopped = true; log('engine stopped; exiting'); app.exit(0); });
 });
