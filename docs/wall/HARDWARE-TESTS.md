@@ -1,0 +1,381 @@
+# WAVS Wall: hardware test checklists
+
+These checklists are for the person at the computer. You don't need to know how the app works inside.
+Do the steps in order, tick **Pass** or **Fail**, and write anything odd on the **Note** line.
+If a step fails, carry on with the next one unless the step says to stop.
+
+| | |
+|---|---|
+| **Build to test** | GitHub Actions run [48120504514](https://github.com/jendrisdrummer-jpg/WAVS-Dashboard/actions/runs/48120504514), artifact **WAVS-Wall-mac** (version 0.1.0) |
+| **Stage A** | Your own Mac (not the Mac Studio). Checks that the app itself works (level: *electron*). |
+| **Stage B** | The Mac Studio with the Novastar VX400, the USB capture (ATEM), the real ProPresenter 7 and Companion (level: *hardware*). |
+| **Stage C** | Switching to the fallback (Resolume or ProVideoPlayer) in under 1 minute (level: *hardware*). |
+
+**What to have ready**
+- A short video with sound (an `.mp4` from a phone is fine), about 10 to 30 seconds long.
+- A logo as a `.png` (ideally with a see-through background).
+- Stage B only: a stopwatch (your phone), and about 3 hours with the wall.
+
+**If something fails, send back:**
+1. The step number (for example **A7**).
+2. A screenshot: press **⌘ Shift 4**, then press **Space** and click the window. It saves to your Desktop. For the LED wall itself, take a phone photo.
+3. Your macOS version: Apple menu  > **About This Mac** (for example "macOS 15.2").
+4. The chip: on the same About This Mac window, **Chip: Apple M…** means Apple silicon; **Processor: Intel** means Intel.
+5. If the app crashed: the text from the "quit unexpectedly" window (click **Report…**, select all, copy).
+6. If asked for a log: quit WAVS Wall, open **Terminal**, paste
+   `"/Applications/WAVS Wall.app/Contents/MacOS/WAVS Wall"` and press Return. The app starts and its messages appear in Terminal.
+   Repeat the failing step, then copy everything in the Terminal window.
+
+---
+
+## Stage A: your own Mac
+
+Expected time: about 45 minutes. One screen is fine. A second screen (TV or monitor) is a bonus for steps A20 to A22.
+
+### Install and open
+
+**A1. Download the app**
+- Do: open the [build page](https://github.com/jendrisdrummer-jpg/WAVS-Dashboard/actions/runs/48120504514) (sign in to GitHub). Scroll to **Artifacts** and click **WAVS-Wall-mac**. Open the downloaded `.zip` in Finder.
+- Expect: you get a file ending in `.dmg`.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**A2. Install**
+- Do: double-click the `.dmg`. Drag **WAVS Wall** onto the **Applications** folder.
+- Expect: WAVS Wall is now in your Applications folder.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**A3. First open (the app isn't signed, so macOS blocks it once)**
+- Do: double-click WAVS Wall in Applications. macOS says it can't be opened. Click **Done** (or **OK**).
+  Open **System Settings > Privacy & Security**, scroll down, and click **Open Anyway** next to "WAVS Wall was blocked". Enter your password, then click **Open Anyway** again.
+  If there's no Open Anyway button: open **Terminal**, paste `xattr -cr "/Applications/WAVS Wall.app"`, press Return, and double-click the app again.
+- Expect: the app starts. Write down which way worked on the Note line.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**A4. Permission questions**
+- Do: answer what macOS asks: **Camera: Allow**. If asked about **devices on your local network: Allow**. If asked to **accept incoming network connections: Allow**.
+- Expect: each question appears at most once. Write down which ones you saw.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**A5. The two windows**
+- Do: look at your screen.
+- Expect: a large window called **WAVS Wall** (the control window, with Live / Screens / Lyrics / ProPresenter cues / Media / Settings across the top),
+  and a smaller window called **WAVS Wall Output** (black, about 960×400). With only one screen the output is a normal window, not fullscreen.
+  If you can't see the output window, look behind the control window or use the **Window** menu.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**A6. Status dots**
+- Do: look at the status area of the control window.
+- Expect: a green dot next to **Output** (it says "Output", not "No output").
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+### Pictures on the wall
+
+**A7. Test pattern**
+- Do: on the **Live** page, click **Test pattern** (or press **⌘T**).
+- Expect: in the output window and in the preview: a grey grid, three coloured boxes labelled with each screen's name and size (main wall 1536×512, two banners 128×384), crossed diagonals, and a white dot on every corner. The button says **Test pattern ON**.
+  Click it again to turn it off.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**A8. Background**
+- Do: drag your test video onto the **Backgrounds** row. When the card appears, click it.
+- Expect: it fades in on all three screens (in the output window and the preview), loops, and has no sound.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**A9. Video clip with sound**
+- Do: drag the same video onto the **Videos** row and click the card.
+- Expect: it plays once on the main wall, over the background, **with sound**. The card counts down the time left. At the end it fades out and the background is still there.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**A10. Logo**
+- Do: drag your PNG onto the **Graphics** row and click the card. Click the card again.
+- Expect: first click: the logo appears (see-through parts really are see-through). Second click: it goes away.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**A11. Blackout**
+- Do: with the background playing, click **Blackout** (or press **⌘B**). Then click it again.
+- Expect: the output goes fully black and the button reads **BLACKOUT ON**. Second click: the picture comes back and the background has kept playing.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**A12. Clear everything**
+- Do: click **Clear everything**.
+- Expect: all rows fade out; the output is black. The cards are still in their rows.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+### Camera
+
+**A13. Built-in camera shows up**
+- Do: on the **Camera** row click **Add**, then **📷 Capture device**. In the device list click **Find devices**.
+- Expect: your Mac's camera appears in the list by name (for example "FaceTime HD Camera"), not just "Camera 1". If macOS asks for camera access, click **Allow**.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**A14. Camera on the wall**
+- Do: choose your camera in the list, then click the camera card on the Live page.
+- Expect: within about 3 seconds your camera picture is in the output window. The camera light is on. Wave: the movement is smooth.
+  Click the card again to take it off.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+### ProPresenter (skip if ProPresenter 7 isn't on your network)
+
+**A15. Connect to ProPresenter**
+- Do: in ProPresenter: **Settings > Network**, turn on **Enable Network**, note the IP address and port.
+  In WAVS Wall: **Lyrics** page, choose **ProPresenter (network)**, type the IP and port.
+- Expect: within 10 seconds the pill next to the port says **Connected** (green).
+- [ ] Pass  [ ] Fail  [ ] Skipped  Note: ____________________
+
+**A16. Lyrics follow ProPresenter**
+- Do: in ProPresenter, click through a few slides of a song.
+- Expect: each slide's text appears in the output window right after you click, with no visible delay.
+- [ ] Pass  [ ] Fail  [ ] Skipped  Note: ____________________
+
+### Companion commands from a browser
+
+**A17. Command from this Mac**
+- Do: in Safari or Chrome on the same Mac, open `http://localhost:7300/api/blackout/on`. Then open `http://localhost:7300/api/blackout/off`.
+- Expect: the browser shows text starting with `{"ok":true`. The output goes black, then comes back.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**A18. Command from a phone**
+- Do: in WAVS Wall open **Settings**. Under **Control from another computer or tablet**, note the address (like `http://192.168.1.50:7300/control`).
+  On a phone on the same Wi-Fi, open that address, then press Blackout on the phone.
+- Expect: the control page opens on the phone, and the output goes black when you press Blackout there.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+### Quit and start again
+
+**A19a. Cancel quitting**
+- Do: with the background playing, press **⌘Q**. When asked "Quit WAVS Wall?", click **Cancel**. Then click **Blackout** twice.
+- Expect: the app stays open, the output keeps showing the background, the green **Output** dot stays green, and Blackout still works.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**A19b. Quit and relaunch**
+- Do: press **⌘Q** and click **Quit WAVS Wall**. Write down if the question was asked twice. Open WAVS Wall again.
+- Expect: the app opens normally, and all your cards (background, video, logo, camera) are still in their rows.
+  **Known for this build:** the wall starts empty; you have to click the background again. Note whether it started empty or not.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+### Second screen (bonus: only if you have a TV or monitor to plug in)
+
+**A20. Output goes fullscreen on the second screen**
+- Do: quit WAVS Wall, plug in the second screen, open WAVS Wall.
+- Expect: the output fills the second screen with no window frame and no menu bar; the control window stays on your Mac's screen.
+- [ ] Pass  [ ] Fail  [ ] Skipped  Note: ____________________
+
+**A21. Identify**
+- Do: **Settings**, under **Output to the LED processor**, click **Identify**.
+- Expect: for about 3 seconds, the output screen shows a big blue **OUTPUT**; your Mac's screen shows its name and pixel size in blue.
+- [ ] Pass  [ ] Fail  [ ] Skipped  Note: ____________________
+
+**A22. Unplug the second screen**
+- Do: with a background playing, unplug the second screen. Wait 10 seconds. Plug it back in. Wait 10 seconds.
+- Expect: when unplugged, the output becomes a small window on your Mac's screen. When plugged back in, it goes back to fullscreen on the second screen. Note whether the background restarted from the beginning.
+- [ ] Pass  [ ] Fail  [ ] Skipped  Note: ____________________
+
+---
+
+## Stage B: the Mac Studio, VX400, capture, ProPresenter and Companion
+
+Expected time: about 3 hours (including the 2-hour run). Install the app the same way as **A1 to A4** first.
+
+### Display and mapping
+
+**B1. Display resolution**
+- Do: **System Settings > Displays**. Click the display that goes to the VX400. Choose **1920 × 1080** (if it says "looks like", click **Show all resolutions** and pick the real 1920 × 1080). Refresh rate: 60 Hz (or 50 Hz if your video system is 50).
+- Expect: the VX400 shows a picture from the Mac at 1920×1080 (check the input info on the VX400's front screen).
+- [ ] Pass  [ ] Fail  Note: resolution ________ Hz ____
+
+**B2. Choose the output display**
+- Do: in WAVS Wall: **Settings > Output to the LED processor**. Make sure **Output on** is ticked and **In a window (for testing)** is not. In the list, choose the VX400 display (not the one marked "· main").
+- Expect: the list entry for the VX400 shows **1920×1080**. The output goes fullscreen on the wall display; there's no menu bar, dock or mouse pointer on the wall.
+- [ ] Pass  [ ] Fail  Note: list shows ____________________
+
+**B3. Identify**
+- Do: click **Identify**.
+- Expect: the LED wall shows a big blue **OUTPUT** for about 3 seconds; the operator monitor shows its name and size.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**B4. VX400 mapping**
+- Do: on the VX400 (front panel or NovaLCT), set the input to 1920×1080 and map:
+  main wall: input **x 128, y 0**, size **1536×512**; left banner: **x 0, y 64**, size **128×384**; right banner: **x 1664, y 64**, size **128×384**.
+- Expect: settings saved on the VX400.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**B5. Test pattern on the wall**
+- Do: in WAVS Wall press **⌘T** (or **Test pattern**). Walk to the wall.
+- Expect, on **each** of the three LED screens:
+  - a white quarter-dot in **all four corners** (none missing, none cut in half the wrong way),
+  - the coloured border visible on all four edges,
+  - the two diagonal lines meeting in the middle, and the circle round (not squashed),
+  - the name and size readable (the banners' text runs vertically).
+  If a corner dot is missing or the picture is shifted, fix the VX400 mapping first. Only if that can't be done, use **Offset X / Offset Y** in Settings.
+- [ ] Pass  [ ] Fail  Note: which corner/screen is wrong ____________________
+
+**B6. Pixel-sharp**
+- Do: stand close to the main wall with the test pattern on.
+- Expect: the grid lines are thin and sharp (one LED wide), not blurry or doubled.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**B7. Wall brightness**
+- Do: turn the test pattern off. Put a background on. Move **Wall brightness** to 50%, then back to 100%.
+- Expect: the wall dims smoothly and comes back.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**B8. Other apps don't cover the wall**
+- Do: click on ProPresenter, Finder and System Settings on the operator monitor, one after the other. Move the mouse to the bottom and top edge of the wall display.
+- Expect: nothing (menu bar, dock, notifications, other windows, mouse pointer) ever appears on the LED wall.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**B9. Unplug and replug the wall display**
+- Do: with a background and a logo on, unplug the cable to the VX400 for 10 seconds, then plug it back in. Time how long until the picture is back.
+- Expect: when unplugged, the output moves to a small window on the operator monitor (that's fine). After plugging back in, the output is fullscreen on the wall again within 10 seconds, with the background and logo, and the test pattern still lines up (repeat B5 quickly). Note whether the background restarted from the beginning.
+- [ ] Pass  [ ] Fail  Note: seconds to recover ____
+
+**B10. Mac doesn't sleep**
+- Do: before this step, note **System Settings > Lock Screen** settings. Leave the Mac untouched for 30 minutes with a background playing (you can do this during B24).
+- Expect: the wall stays on the whole time; no screen saver, no dimming, no lock screen on the wall.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+### Capture (ATEM through USB)
+
+**B11. Capture device shows up**
+- Do: plug the USB capture device into the Mac Studio with the ATEM feeding it. **Camera** row > **Add** > **📷 Capture device** > **Find devices**.
+- Expect: the capture device appears by name. If macOS asks for camera access, click **Allow**.
+- [ ] Pass  [ ] Fail  Note: device name ____________________
+
+**B12. Capture at 1080p on the wall**
+- Do: choose it and click the camera card.
+- Expect: within 3 seconds the ATEM picture is on the main wall: sharp (not low-resolution), smooth motion, colours correct, no tearing. Compare with the ATEM multiview: delay is small (note it if it's more than about 3 frames).
+- [ ] Pass  [ ] Fail  Note: delay ____ frames
+
+**B13. Capture unplug and replug**
+- Do: with the camera on the wall, unplug the USB capture for 10 seconds, plug it back in, wait 10 seconds.
+- Expect: the camera picture comes back by itself, or comes back after clicking the camera card off and on.
+  If it doesn't come back either way: **Settings > Reload output** and write down whether that brought it back.
+- [ ] Pass  [ ] Fail  Note: came back by: [ ] itself [ ] card off/on [ ] Reload output [ ] not at all
+
+### ProPresenter 7
+
+**B14. Connect**
+- Do: in ProPresenter: **Settings > Network > Enable Network**. In WAVS Wall **Lyrics**: choose **ProPresenter (network)**, type the ProPresenter IP (or `127.0.0.1` if it runs on this Mac) and port.
+- Expect: **Connected** within 10 seconds, and the **ProPresenter** dot at the top is green.
+- [ ] Pass  [ ] Fail  Note: IP/port ____________________
+
+**B15. Lyrics delay**
+- Do: stand where you can see both the ProPresenter screen and the LED wall. Click through 20 slides, some fast.
+- Expect: the wall changes at the same moment as ProPresenter (no delay you can see), every slide, in the right order, none skipped.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**B16. Network cable out for 30 seconds**
+- Do: with lyrics showing, pull the Mac Studio's network cable. Wait 30 seconds. Plug it back in. Then change slides.
+- Expect: while unplugged, the wall keeps showing the last slide (it does not go blank) and the ProPresenter dot turns red. Within about 15 seconds of plugging back in it says **Connected** again and slides follow again.
+- [ ] Pass  [ ] Fail  Note: seconds to reconnect ____
+
+**B17. ProPresenter restart**
+- Do: quit ProPresenter, wait 10 seconds, open it again, click a slide.
+- Expect: WAVS Wall reconnects on its own and shows the slide.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+### Bitfocus Companion
+
+**B18. The right address**
+- Do: **Settings > Bitfocus Companion / Stream Deck**. Compare the IP shown in the URLs with **System Settings > Network > Ethernet** on the Mac Studio.
+- Expect: they are the same IP (not one starting with 169.254).
+- [ ] Pass  [ ] Fail  Note: IP shown ________ real IP ________
+
+**B19. HTTP buttons**
+- Do: in Companion, add the **Generic: HTTP** module pointing at the Mac Studio. Make buttons (GET):
+  `/api/fire/NAME` (use a background's name; if it has spaces, write `%20` for each space), `/api/blackout`, `/api/clear`, `/api/master/50`, `/api/master/100`. Press each button.
+- Expect: each button does its job on the wall within a moment.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**B20. OSC buttons**
+- Do: add the **Generic: OSC** module: target the Mac Studio's IP, port **7000** (UDP). Make buttons:
+  `/wall/fire` with the text argument of a cue name, `/wall/blackout` with argument `1`, `/wall/blackout` with argument `0`, `/wall/next` with argument `bg`. Press each.
+- Expect: each works the same as the HTTP buttons.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**B21. Companion after the network comes back**
+- Do: after B16, press a Companion button.
+- Expect: it works without restarting anything.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+### Sound
+
+**B22. Sound goes to the sound desk**
+- Do: **Settings > Sound from video clips**: click **Refresh**, choose the output that goes to the sound desk. Play the test clip on the **Videos** row.
+- Expect: the list shows real device names. The sound comes out at the desk (not from the Mac's speaker), and fades out with the picture at the end.
+- [ ] Pass  [ ] Fail  Note: output chosen ____________________
+
+### Long run
+
+**B23. Start the long run**
+- Do: set up: background looping, camera on, logo on, lyrics connected. Open **Activity Monitor** (Applications > Utilities). Type `WAVS` in its search box. Write down the CPU % and Memory of every WAVS Wall line in the table below (start).
+- Expect: CPU total under about 100 %, nothing in red.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**B24. Run for 2 hours**
+- Do: leave it running. Every 30 minutes: click a slide in ProPresenter, fire one Companion button, play the video clip once, and fill in a row of the table.
+- Expect: no freezes, no stutter, no black flashes on the wall. Memory doesn't keep climbing (a small rise in the first 30 minutes is fine).
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+| Time | WAVS Wall CPU % | WAVS Wall memory | Helper (GPU) CPU % / memory | Helper (Renderer) CPU % / memory (largest) | Anything odd on the wall? |
+|---|---|---|---|---|---|
+| Start | | | | | |
+| 30 min | | | | | |
+| 1 h | | | | | |
+| 1 h 30 | | | | | |
+| 2 h | | | | | |
+
+**B25. Quit and relaunch on the Mac Studio**
+- Do: quit WAVS Wall (⌘Q > Quit WAVS Wall), open it again.
+- Expect: the output comes back fullscreen on the wall display by itself (no need to choose it again), lyrics reconnect, all cards are there.
+  **Known for this build:** the wall starts empty until you click the cues again.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+---
+
+## Stage C: switching to the fallback (Resolume or ProVideoPlayer)
+
+Goal: from "we're switching" to a picture from the fallback on the wall in **under 1 minute**.
+
+**Before you start:** the fallback app is installed on the Mac Studio, and a fallback show is saved in it with the same VX400 output (1920×1080 on the wall display, the same three screen areas) and at least a background and a logo ready to click.
+
+**C1. Fallback show opens**
+- Do: with WAVS Wall closed, open the fallback app and its fallback show. Send its output to the wall display.
+- Expect: a background and logo on the wall, lined up correctly on all three screens.
+- [ ] Pass  [ ] Fail  Note: app used ____________________
+
+**C2. Practise the switch (time it)**
+- Do: start with WAVS Wall running on the wall and the fallback app closed. Start the stopwatch, then:
+  1. In WAVS Wall: **⌘Q > Quit WAVS Wall** (or **Settings > untick Output on**, if you want to keep the control window).
+  2. Open the fallback app (or click it if it's already open).
+  3. Turn on its fullscreen output to the wall display and click the background.
+  Stop the stopwatch when the background is on the wall.
+- Expect: under 60 seconds. Note: WAVS Wall's output must be off first, or it stays on top of the fallback.
+- [ ] Pass  [ ] Fail  Note: time ____ seconds
+
+**C3. Lyrics in the fallback**
+- Do: get lyrics on the wall the way the fallback plan says (for example ProPresenter's own output, or the fallback app's text).
+- Expect: lyrics show and follow ProPresenter.
+- [ ] Pass  [ ] Fail  Note: method ____________________
+
+**C4. Switch back to WAVS Wall**
+- Do: turn off the fallback app's output (or quit it), then open WAVS Wall (or tick **Output on** again). Time it.
+- Expect: WAVS Wall is back fullscreen on the wall in under 60 seconds.
+- [ ] Pass  [ ] Fail  Note: time ____ seconds
+
+**C5. Write it down**
+- Do: write the exact switch steps on a card and tape it next to the Mac Studio.
+- Expect: someone else can do C2 from the card alone.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+---
+
+## Results log
+
+Add one row each time you run a stage. "Result" is e.g. "22 pass / 2 fail (A13, A22)". Send failures (with the details listed at the top) to the Lead.
+
+| Date | Build / run id | Tester | Stage (A/B/C) | Mac (model, macOS, chip) | Result | Failed steps / notes |
+|---|---|---|---|---|---|---|
+| | 48120504514 | | | | | |
+| | | | | | | |
+| | | | | | | |
