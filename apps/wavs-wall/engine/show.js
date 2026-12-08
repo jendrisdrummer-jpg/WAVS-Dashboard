@@ -388,7 +388,7 @@ export function resolveLayer(show, ref) {
 export function resolveScene(show, ref) {
   if (ref === undefined || ref === null) return null;
   const r = String(ref).trim();
-  if (!r) return null;
+  if (!r || r.length > 200) return null; // long input: no regex backtracking on junk
   const scenes = playableScenes(show);
   const byId = scenes.find((k) => k.id === r);
   if (byId) return byId;
@@ -404,7 +404,7 @@ export function resolveScene(show, ref) {
 export function resolveCue(show, ref) {
   if (ref === undefined || ref === null) return null;
   const r = String(ref).trim();
-  if (!r) return null;
+  if (!r || r.length > 200) return null; // long input: no regex backtracking on junk
   const byId = show.cues.find((c) => c.id === r);
   if (byId) return byId;
   const lower = r.toLowerCase();

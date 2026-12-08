@@ -44,6 +44,20 @@ export function lanAddresses(ifaces = os.networkInterfaces()) {
   return list.sort((x, y) => x.score - y.score).map((x) => x.address);
 }
 
+/**
+ * True for a request a browser made on behalf of a page from another site. Browsers send Sec-Fetch-Site
+ * (even for <img> loads, which carry no Origin) and Origin on fetch/WebSocket; Companion and curl send neither.
+ */
+export function crossSite(req) {
+  const h = req.headers || {};
+  const site = h['sec-fetch-site'];
+  if (site && site !== 'same-origin' && site !== 'none') return true;
+  const origin = h.origin;
+  if (!origin) return false;
+  if (origin === 'null') return true;
+  try { return new URL(origin).host !== h.host; } catch { return true; }
+}
+
 export function createWall(opts = {}) {
   const dataDir = opts.dataDir || defaultDataDir();
   const showsDir = path.join(dataDir, 'shows');
@@ -66,18 +80,58 @@ export function createWall(opts = {}) {
     const existing = fs.readdirSync(showsDir).filter((f) => f.endsWith('.json'));
     slug = existing.length ? existing[0].replace(/\.json$/, '') : 'my-show';
   }
-  try { show = normalizeShow(JSON.parse(fs.readFileSync(showPath(slug), 'utf8'))); } catch { show = defaultShow('My show'); }
+  let showProblem = null;
+  if (fs.existsSync(showPath(slug))) {
+    try { show = normalizeShow(JSON.parse(fs.readFileSync(showPath(slug), 'utf8'))); } catch (err) {
+      // Never write over a show we couldn't read: keep it aside and say so on the control page.
+      const kept = `${slug}.json.corrupt-${new Date().toISOString().replace(/[:.]/g, '-')}`;
+      try { fs.renameSync(showPath(slug), path.join(showsDir, kept)); } catch { /* keep going */ }
+      showProblem = `The show file ${slug}.json couldn't be read (${err.message}). It was kept as ${kept} and an empty show was opened. Open a backup from the shows list, or ask for help.`;
+      log(showProblem);
+    }
+  }
+  if (!show) show = defaultShow('My show');
   writeSync();
 
+  /** Write a file so a crash or power cut leaves the old or the new copy, never half of one. */
+  function writeFileSafe(file, text) {
+    const fd = fs.openSync(file + '.tmp', 'w');
+    try { fs.writeSync(fd, text); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+    fs.renameSync(file + '.tmp', file);
+  }
+  // Rolling backups: show-backups/<slug>-<time>.json, the newest 10 per show, at most one a minute.
+  const backupDir = path.join(dataDir, 'show-backups');
+  const lastBackup = new Map();
+  function backupShow() {
+    try {
+      if (!fs.existsSync(showPath(slug)) || Date.now() - (lastBackup.get(slug) || 0) < 60_000) return;
+      lastBackup.set(slug, Date.now());
+      fs.mkdirSync(backupDir, { recursive: true });
+      fs.copyFileSync(showPath(slug), path.join(backupDir, `${slug}-${Date.now()}.json`));
+      const mine = fs.readdirSync(backupDir).filter((f) => f.startsWith(`${slug}-`) && /^\d+\.json$/.test(f.slice(slug.length + 1))).sort();
+      for (const f of mine.slice(0, -10)) fs.unlinkSync(path.join(backupDir, f));
+    } catch (err) { log(`Could not back up the show: ${err.message}`); }
+  }
   function writeSync() {
-    fs.writeFileSync(showPath(slug) + '.tmp', JSON.stringify(show, null, 2));
-    fs.renameSync(showPath(slug) + '.tmp', showPath(slug));
-    fs.writeFileSync(currentFile, JSON.stringify({ show: slug }));
+    backupShow();
+    writeFileSafe(showPath(slug), JSON.stringify(show, null, 2));
+    writeFileSafe(currentFile, JSON.stringify({ show: slug }));
   }
   let saveTimer = null;
   function saveSoon() {
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => { try { writeSync(); } catch (err) { log(`Could not save show: ${err.message}`); } }, 300);
+    saveTimer = setTimeout(() => { saveTimer = null; saveNow(); }, 300);
+  }
+  /** Save now; tell the control page if saving fails (disk full, permissions) and when it works again. */
+  function saveNow() {
+    clearTimeout(saveTimer); saveTimer = null;
+    try {
+      writeSync();
+      if (live?.saveError) { live.saveError = null; liveChanged(); }
+    } catch (err) {
+      log(`Could not save show: ${err.message}`);
+      if (live && live.saveError !== err.message) { live.saveError = `Saving failed: ${err.message}. Changes are kept in memory until saving works again. Check free disk space.`; liveChanged(); }
+    }
   }
 
   // ---------- Live state ----------
@@ -95,6 +149,9 @@ export function createWall(opts = {}) {
     displays: [],
     seq: 0,
     scene: null, // the last scene fired: { id, at }
+    saveError: null, // string while saving the show fails
+    mediaError: null, // { layer, cueId, error, at }: the output couldn't play that cue
+    showProblem, // string: the show file couldn't be read at startup
   };
 
   // ---------- Network clients ----------
@@ -115,8 +172,7 @@ export function createWall(opts = {}) {
     return { slug, at: Date.now(), layers: live.layers, lyricsOn: live.lyrics.on, blackout: live.blackout, master: live.master, scene: live.scene };
   }
   function writeLiveSync() {
-    fs.writeFileSync(liveFile + '.tmp', JSON.stringify(liveSnapshot()));
-    fs.renameSync(liveFile + '.tmp', liveFile);
+    writeFileSafe(liveFile, JSON.stringify(liveSnapshot()));
   }
   function saveLiveSoon() {
     if (liveSaveTimer) return;
@@ -166,6 +222,7 @@ export function createWall(opts = {}) {
     return !(m && m.kind === 'image');
   }
   function emptyLayers() {
+    live.mediaError = null; // a cleared wall has no playback problem left
     const o = {};
     for (const l of show.layers) o[l.id] = l.mode === 'stack' ? [] : null;
     return o;
@@ -176,6 +233,7 @@ export function createWall(opts = {}) {
   function clearLayer(id) {
     const l = layerById(id);
     if (!l) return;
+    if (live.mediaError?.layer === id) live.mediaError = null;
     live.layers[id] = l.mode === 'stack' ? [] : null;
     stopTime(id);
   }
@@ -189,6 +247,7 @@ export function createWall(opts = {}) {
   /** Put a cue on a layer. A stack layer adds it (or, if it's already on and toggle is set, takes it off). */
   function put(layerId, cue, { toggle = false } = {}) {
     const l = layerById(layerId);
+    if (live.mediaError?.layer === layerId) live.mediaError = null;
     if (l.mode === 'stack') {
       const list = live.layers[layerId] || (live.layers[layerId] = []);
       const on = list.some((e) => e.cueId === cue.id);
@@ -206,7 +265,8 @@ export function createWall(opts = {}) {
   const commands = {
     /** Fire a cue on its layer (or on another one: fire(ref, { layer })). On a stack layer it's an on/off switch. */
     fire(ref, { from, layer } = {}) {
-      const cue = typeof ref === 'object' && ref ? ref : resolveCue(show, ref);
+      // An object must be one of this show's cues (a client can't put a made-up cue on the wall).
+      const cue = typeof ref === 'object' && ref ? findCue(ref.id) : resolveCue(show, ref);
       if (!cue) {
         // Companion's "fire/NAME" also works for a scene.
         const scene = typeof ref !== 'object' && resolveScene(show, ref);
@@ -417,6 +477,9 @@ export function createWall(opts = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+  // A web page on another site (in any browser on the network, or on this Mac) must not be able to drive the wall.
+  // Companion, curl and our own pages are allowed; only cross-site browser requests are refused.
+  app.use((req, res, next) => (crossSite(req) ? res.status(403).json({ ok: false, error: 'Requests from other websites are not allowed.' }) : next()));
   app.use(express.json({ limit: '20mb' }));
 
   app.get('/', (req, res) => res.redirect('/control'));
@@ -429,6 +492,15 @@ export function createWall(opts = {}) {
   app.get('/api/info', (req, res) => res.json(info()));
 
   app.put('/api/show', (req, res) => {
+    // Only a whole show replaces the open one: an empty or partial body would wipe it.
+    const b = req.body?.show;
+    if (!b || typeof b !== 'object' || Array.isArray(b) || !Array.isArray(b.cues) || !Array.isArray(b.screens)) {
+      return res.status(400).json({ ok: false, error: 'Not a whole show: nothing was changed.' });
+    }
+    // A page still showing the previous show must not save over the one just opened.
+    if (typeof req.body.slug === 'string' && req.body.slug !== slug) {
+      return res.status(409).json({ ok: false, error: 'Another show was opened. Reload this page.' });
+    }
     const before = JSON.stringify(show.lyrics.pp) + show.lyrics.source;
     // Media is only added or removed through /api/media, so a page with an older list can't lose an upload.
     // Names can be edited, though.
@@ -486,8 +558,21 @@ export function createWall(opts = {}) {
     for (let i = 2; fs.existsSync(path.join(mediaDir, file)); i++) file = `${base} ${i}.${ext}`;
     const dest = path.join(mediaDir, file);
     try {
+      // Never let an upload fill the disk: shows and logs must still be able to save.
+      const MIN_FREE = 2 * 1024 ** 3;
+      const free = async () => { try { const s = await fsp.statfs(mediaDir); return s.bavail * s.bsize; } catch { return Infinity; } };
+      const declared = Number(req.headers['content-length']) || 0;
+      if ((await free()) - declared < MIN_FREE) throw Object.assign(new Error('Not enough free disk space for this file (2 GB must stay free).'), { status: 507 });
       await new Promise((resolve, reject) => {
         const ws = fs.createWriteStream(dest);
+        let n = 0;
+        req.on('data', async (chunk) => {
+          n += chunk.length;
+          if (n % (256 * 1024 ** 2) < chunk.length && (await free()) < MIN_FREE) {
+            req.unpipe(ws); ws.destroy(); req.destroy();
+            reject(Object.assign(new Error('The disk is almost full: the upload was stopped (2 GB must stay free).'), { status: 507 }));
+          }
+        });
         req.pipe(ws);
         ws.on('finish', resolve);
         ws.on('error', reject);
@@ -501,7 +586,7 @@ export function createWall(opts = {}) {
       res.json({ ok: true, media: m });
     } catch (err) {
       fsp.unlink(dest).catch(() => {});
-      res.status(500).json({ ok: false, error: err.message });
+      if (!res.headersSent) res.status(err.status || 500).json({ ok: false, error: err.message });
     }
   });
   app.delete('/api/media/:id', async (req, res) => {
@@ -657,7 +742,7 @@ export function createWall(opts = {}) {
 
   // ---------- WebSocket ----------
   const server = http.createServer(app);
-  const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 2 * 1024 * 1024 });
+  const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 2 * 1024 * 1024, verifyClient: ({ req }) => !crossSite(req) });
   wss.on('connection', (ws, req) => {
     const url = new URL(req.url, 'http://x');
     ws.role = url.searchParams.get('role') === 'output' ? 'output' : 'control';
@@ -668,7 +753,8 @@ export function createWall(opts = {}) {
     ws.on('message', (raw) => {
       let m;
       try { m = JSON.parse(raw); } catch { return; }
-      try { onClientMessage(ws, m); } catch (err) { send(ws, { type: 'error', error: err.message, reqId: m.reqId }); }
+      if (!m || typeof m !== 'object' || Array.isArray(m)) return; // e.g. "null" or "1": ignore, never crash
+      try { onClientMessage(ws, m); } catch (err) { try { send(ws, { type: 'error', error: String(err?.message || err), reqId: m.reqId }); } catch { /* ignore */ } }
     });
     ws.on('close', () => { clients.delete(ws); countClients(); });
   });
@@ -700,7 +786,12 @@ export function createWall(opts = {}) {
         else clearLayer(m.layer);
         liveChanged();
       } else if (cue.end === 'next') commands.next(m.layer, 1);
-    } else if (m.type === 'devices') {
+    } else if (m.type === 'mediaError' && ws.isMain) {
+      if (typeof m.layer !== 'string' || !Object.hasOwn(live.layers, m.layer)) return;
+      live.mediaError = { layer: m.layer, cueId: typeof m.cueId === 'string' ? m.cueId.slice(0, 100) : null, error: String(m.error || 'Could not play').slice(0, 200), at: Date.now() };
+      log(`Output could not play ${live.mediaError.cueId} on ${m.layer}: ${live.mediaError.error}`);
+      liveChanged();
+    } else if (m.type === 'devices' && ws.isMain) {
       const clean = (list) => (Array.isArray(list) ? list.slice(0, 50).map((d) => ({ id: String(d.id || '').slice(0, 300), label: String(d.label || '').slice(0, 200) })) : []);
       live.devices = { video: clean(m.video), audioout: clean(m.audioout), at: Date.now() };
       liveChanged();
@@ -752,6 +843,11 @@ export function createWall(opts = {}) {
     get show() { return show; },
     get live() { return live; },
     get dataDir() { return dataDir; },
+    /** Save the show and what's on the wall right now (before a crash exit). Never throws. */
+    flush() {
+      try { if (saveTimer) saveNow(); } catch { /* ignore */ }
+      try { clearTimeout(liveSaveTimer); liveSaveTimer = null; writeLiveSync(); } catch { /* ignore */ }
+    },
     displaysChanged() { liveChanged(); broadcast({ type: 'displays' }, (c) => c.role === 'control'); },
     async start() {
       await new Promise((resolve, reject) => {
