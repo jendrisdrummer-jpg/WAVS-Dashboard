@@ -1,0 +1,43 @@
+# WAVS Wall: plan to December 27, 2026
+
+**Goal:** WAVS Wall runs the LED wall for the Dec 27 event on the Mac Studio → Novastar VX400 (canvas 1792×512: main wall 1536×512 at x=128, 128×384 banners at y=64), with lyrics from ProPresenter 7, an ATEM feed through USB capture, and Bitfocus Companion. **Fallback:** Resolume/ProVideoPlayer stays installed and ready on the Mac Studio.
+
+## Priorities (in order)
+1. The Electron Mac app works (opens, stays up, installs from the .dmg)
+2. Reliable fullscreen output to the VX400 display, pixel-exact
+3. Reliable ProPresenter 7 lyrics
+4. Real capture hardware (ATEM through USB capture)
+5. Multiple LED screens and routing (wall + banners)
+6. Media playback and compositing together
+7. Bitfocus Companion
+8. Saving shows and recovering after a crash or restart
+9. Long-run reliability and performance
+10. A simple interface volunteers can run
+
+## Milestones
+| Date | Milestone | Done when | Review |
+|---|---|---|---|
+| Dec 8–12 | **M1 Runs on a real Mac** | The .dmg builds in CI; the app runs on the dev Mac (Electron level); then on the Mac Studio: output on the VX400 display with correct mapping, capture device visible, lyrics from the real ProPresenter | Dec 12 review |
+| Dec 13–19 | **M2 Hardware fixes + reliability** | Hardware findings fixed; recovery after a crash or restart (app relaunch, show reload, wall restored); 8-hour soak passes; Companion page built | Dec 19 review |
+| Dec 20–21 | **RC1** | Volunteer runs a full service from the guide; rc tag cut | gatekeeper pass |
+| **Dec 22** | **Feature freeze** | Only P0/P1 fixes after this | |
+| Dec 23–25 | **Dress rehearsal** | The real Dec 27 show built and run start to finish on the real wall, including the fallback switch | |
+| Dec 26 | **Go/no-go** | release-gatekeeper GO; `wall-v1.0.0` tagged; previous .dmg kept for rollback | final review |
+| Dec 27 | **Event** | | debrief Dec 28 |
+
+## Work queue (Lead keeps this current)
+### Now (M1)
+- [ ] release-manager: get the GitHub .dmg build green
+- [ ] output-engineer: launch the Electron app on the dev Mac; fix startup, window and permission problems; add a log file
+- [ ] qa-engineer: write the hardware checklist (`docs/wall/HARDWARE-TESTS.md`); Electron smoke test on the dev Mac
+- [ ] Lead + output-engineer: restore the wall after a crash or restart (keep live state, relaunch on crash)
+### Next (M2)
+- [ ] integrations-engineer: real ProPresenter test; Companion button page
+- [ ] qa-engineer: 8-hour soak script and run; performance numbers on the Mac Studio
+- [ ] operator-ux: volunteer guide; guard against mistakes (e.g. confirm Clear everything while a video plays)
+- [ ] release-gatekeeper: M2 review
+### Later (after Dec 27)
+NDI input, MIDI, multiple output devices, advanced effects, password on remote control, ProRes/HAP.
+
+## Daily report (Technical Project Manager, from the Lead)
+Each morning: what changed yesterday (git), the milestone at risk or on track, open P0/P1, what changed level in STATUS, what's needed from people (hardware time, answers).

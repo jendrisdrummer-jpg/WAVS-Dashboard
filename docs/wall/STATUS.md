@@ -1,0 +1,27 @@
+# WAVS Wall: verification status
+
+Levels: **browser** = Chromium against the real engine (automated or by hand) · **electron** = the Mac app on a dev Mac · **hardware** = Mac Studio + VX400 + real capture + real ProPresenter, confirmed by the person at the wall.
+Only the Lead edits this file; owners send it updates.
+
+| # | Area | Browser | Electron | Hardware | Notes |
+|---|---|---|---|---|---|
+| 1 | App launches from .dmg / launcher | n/a | ❌ | ❌ | Never launched yet (no Electron binary in the cloud) |
+| 2 | Output fullscreen on chosen display, 1:1 pixels | ✅ canvas only | ❌ | ❌ | Retina compensation untested on a real display |
+| 2b | Test pattern / mapping to VX400 | ✅ | ❌ | ❌ | |
+| 3 | ProPresenter lyrics: streaming | ✅ fake PP | ❌ | ❌ | |
+| 3b | ProPresenter lyrics: polling fallback, reconnect | ✅ fake PP | ❌ | ❌ | |
+| 3c | ProPresenter triggers (group/song/text) | ✅ fake PP | ❌ | ❌ | |
+| 4 | Capture device (ATEM through USB) | ❌ | ❌ | ❌ | No device in the cloud |
+| 4b | Lyrics from a capture card | ❌ | ❌ | ❌ | |
+| 5 | Screens: wall + 2 banners, targets all/one/canvas | ✅ | ❌ | ❌ | |
+| 6 | Video loop, clip with sound, end actions, crossfade | ✅ VP9 | ❌ | ❌ | H.264/HEVC not playable in the test Chromium |
+| 6b | Transparency (PNG, webm VP9, HEVC alpha) | ✅ PNG/SVG | ❌ | ❌ | HEVC alpha unverified |
+| 6c | Audio to the chosen output device | ❌ | ❌ | ❌ | |
+| 7 | Companion HTTP | ✅ automated | ❌ | ❌ | |
+| 7b | Companion OSC | ✅ automated | ❌ | ❌ | |
+| 8 | Show saving (atomic), shows list/new/open | ✅ automated | ❌ | ❌ | |
+| 8b | Recovery after crash or restart restores the wall | ❌ not built | ❌ | ❌ | M1 work item |
+| 9 | 8-hour soak, memory/CPU | ❌ | ❌ | ❌ | |
+| 10 | Volunteer can run a service from the guide | ❌ | ❌ | ❌ | |
+
+_Last updated: Dec 8, 2026_
