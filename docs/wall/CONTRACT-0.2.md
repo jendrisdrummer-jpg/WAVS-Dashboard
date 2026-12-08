@@ -1,0 +1,41 @@
+# WAVS Wall 0.2 contract: numbered layers + service list
+
+Owner: Lead. Everything here is backwards compatible with 0.1 show files (they load converted).
+
+## Show file (`engine/show.js`, version 2)
+- `show.layers`: array, **top first** (`layers[0]` = Layer 1, drawn over everything else). 1 to 12 layers.
+  `{ id, name, mode: 'single' | 'stack', fade, opacity, defaults: { target, fit, loop, audio, end } }`.
+  - `single`: one thing at a time; firing replaces with a crossfade.
+  - `stack`: several things at once, each an on/off switch (logos, lower thirds).
+  - New shows: `l1`..`l4` named "Layer 1".."Layer 4", all single, defaults loop/cover/all screens.
+  - 0.1 shows: four layers with the old ids, top first: `graphics` (stack), `video`, `camera`, `bg`.
+  - The operator adds, removes, renames, reorders and switches modes by editing `show.layers` and saving the show. A cue whose layer is removed moves to the bottom layer.
+- `cue.layer`: the cue's home layer (where firing it puts it unless told otherwise). Any kind of cue on any layer.
+- `show.scenes`: **the service list, in service order**.
+  - Header: `{ id, kind: 'header', name, color }`.
+  - Scene: `{ id, kind: 'scene', name, color, set, lyrics: 'on'|'off'|'keep', notes }`.
+    `set[layerId]`: key missing = leave the layer alone; `null` = clear it; single layer = a cue id; stack layer = `{ on: [cue ids], only: true|false }` (only = turn off the others).
+  - Scenes in the 0.1-dev form `{ cueIds, clear }` are converted.
+- Triggers: `action: 'fire' | 'clear' | 'scene'`, `cueId`, `sceneId`, `layer` (a layer id, `lyrics` or `all`).
+
+## Live state
+- `live.layers[layerId]`: `{ cueId, seq, at }` or `null`; a stack layer holds a list of those.
+- `live.time`: `{ layer, cueId, seq, t, d, at }`, the clip being timed (from the main output).
+- `live.scene`: `{ id, at }`, the last scene fired (also kept across restarts).
+
+## Commands (`run(name, ...args)`, the control page WebSocket `cmd`)
+- `fire(ref, { layer })`: put a cue on its layer (or another). On a stack layer it toggles. Re-firing a loop, picture or camera does nothing; a play-once clip restarts.
+- `scene(ref)`, `go(1 | -1)` (next/previous scene in the service from the last fired), `saveScene(name)` (adds the wall as it is now to the end of the service).
+- `graphic(ref, on, layer)`: explicit on/off for any cue.
+- `clear(layerRef | 'lyrics' | 'all')`, `next(layerRef, dir)` (with no layer: the same as `go`).
+- Layer refs: id, name (any case), number from the top (`1`, `layer 2`, `l2`), or an 0.1 row name if that layer exists.
+- Cue refs: id, name, `layerRef/n`, or a bare number (counting top layer first).
+
+## HTTP / OSC additions
+- `GET|POST /api/next`, `/api/prev`: next/previous scene in the service. `/api/next/:layer` still steps one layer.
+- `/api/fire/:ref/:layer`, `/api/scene/:ref`.
+- OSC: `/wall/go next|prev` (a name or number still fires a cue), `/wall/next` with no argument, `/wall/scene NAME`.
+
+## Output reports (renderer, playback-engineer)
+- `{ type: 'time', layer, cueId, seq, t, d }` for the clip being timed: the newest playing clip that doesn't loop, else the newest video.
+- `{ type: 'ended', layer, seq, cueId }` (unchanged; now any layer).

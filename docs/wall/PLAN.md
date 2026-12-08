@@ -34,9 +34,14 @@
 - [ ] output-engineer: relaunch automatically after a full app crash; operator-ux: show "restored after restart" on the control page
 - [x] Fixed in code (verify on Mac): #26 quit, #27 capture replug, #28 display replug, #29 fullscreen churn, #30 Companion IP
 - [x] Lead: Scenes in the engine (show format, `scene`/`saveScene` commands, HTTP/OSC, triggers) (Dec 8)
-- [ ] operator-ux: control page redesign in the ProPresenter layout + Scenes row (target Dec 15, before the Dec 22 freeze)
-- [ ] qa-engineer: regression tests for Scenes; checklist steps for Scenes and the new layout
-- [ ] integrations-engineer: Scenes in the README Companion section
+- [x] Lead: numbered layers + service list in the engine (Dec 8; `docs/wall/CONTRACT-0.2.md`)
+- [ ] playback-engineer: renderer for numbered layers (single/stack, any order)
+- [ ] operator-ux: control page redesign in the ProPresenter layout: service list, scene editor, layers strip, layer settings (target Dec 12–15)
+- [ ] **User**: re-run the Electron checks on 0.2 (launch, test pattern, loop, graphics, webcam, blackout, quit, clip with sound) plus the service list
+- [x] qa-engineer: regression tests for Scenes (Dec 8)
+- [ ] qa-engineer: tests for numbered layers and the service list; checklist steps
+- [x] integrations-engineer: Scenes in the README Companion section (Dec 8)
+- [ ] integrations-engineer: README Companion section for /api/next, /api/prev and layer numbers (after 0.2 lands)
 ### Next (M2)
 - [ ] integrations-engineer: real ProPresenter test; Companion button page
 - [ ] qa-engineer: 8-hour soak script and run; performance numbers on the Mac Studio
