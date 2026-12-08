@@ -80,6 +80,8 @@ export function createWall(opts = {}) {
     const existing = fs.readdirSync(showsDir).filter((f) => f.endsWith('.json'));
     slug = existing.length ? existing[0].replace(/\.json$/, '') : 'my-show';
   }
+  const backupDir = path.join(dataDir, 'show-backups');
+  const lastBackup = new Map();
   let showProblem = null;
   if (fs.existsSync(showPath(slug))) {
     try { show = normalizeShow(JSON.parse(fs.readFileSync(showPath(slug), 'utf8'))); } catch (err) {
@@ -100,8 +102,6 @@ export function createWall(opts = {}) {
     fs.renameSync(file + '.tmp', file);
   }
   // Rolling backups: show-backups/<slug>-<time>.json, the newest 10 per show, at most one a minute.
-  const backupDir = path.join(dataDir, 'show-backups');
-  const lastBackup = new Map();
   function backupShow() {
     try {
       if (!fs.existsSync(showPath(slug)) || Date.now() - (lastBackup.get(slug) || 0) < 60_000) return;

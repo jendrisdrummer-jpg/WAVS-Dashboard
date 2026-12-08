@@ -71,7 +71,7 @@ Expected time: about 45 minutes. One screen is fine. A second screen (TV or moni
 ### Pictures on the wall
 
 **A7. Test pattern**
-- Do: on the **Live** page, click **Test** at the top right (or press **⌘T**).
+- Do: on the **Live** page, click **Test** at the top right.
 - Expect: in the output window and in the preview: a grey grid, three coloured boxes labelled with each screen's name and size (main wall 1536×512, two banners 128×384), crossed diagonals, and a white dot on every corner. The button says **Test pattern ON**.
   Click it again to turn it off (it reads **Test ON** while it is on).
 - [ ] Pass  [ ] Fail  Note: ____________________
@@ -92,7 +92,7 @@ Expected time: about 45 minutes. One screen is fine. A second screen (TV or moni
 - [ ] Pass  [ ] Fail  Note: ____________________
 
 **A11. Blackout**
-- Do: with the background playing, click **Blackout** (or press **⌘B**). Then click it again.
+- Do: with the background playing, click **Blackout**. Then click it again.
 - Expect: the output goes fully black and the button reads **BLACKOUT ON**. Second click: the picture comes back and the background has kept playing.
 - [ ] Pass  [ ] Fail  Note: ____________________
 
@@ -255,6 +255,7 @@ Level: **hardware**. Written for **WAVS Wall 0.2.1** (installed from the release
 | 6. Companion / Stream Deck | B26 to B30 | 10 min |
 | 7. Service list and layers | B31 to B34 | 10 min |
 | 8. Quit, relaunch and crash | B35 to B38 | 8 min |
+| 8b. Safety checks (do them before B39) | B40 to B51 | 30 min |
 | 9. Start the overnight soak | B39 | 5 min |
 
 Fill in the **Results log** at the bottom when you are done (date, the version from B1, who tested).
@@ -309,7 +310,7 @@ Fill in the **Results log** at the bottom when you are done (date, the version f
 - [ ] Pass  [ ] Fail  Note: ____________________
 
 **B10. Test pattern on the wall [MUST]**
-- Do: click **Test** at the top right (or **⌘T**). Walk to the wall.
+- Do: click **Test** at the top right. Walk to the wall.
 - Expect, on **each** of the three LED screens:
   - a white quarter-dot in **all four corners** (none missing),
   - the coloured border visible on all four edges,
@@ -473,6 +474,71 @@ You need at least the two scenes from B23 for these steps, and one cue with a pl
 - Do: if B2 ended on **0.2.1**, tick **Skipped** and move on. Otherwise: from the menu bar choose **Wall > Reopen Automatically After a Crash** (it asks for nothing more; read the message it shows). Put a background on the wall. In Activity Monitor force-quit **WAVS Wall** again. Don't touch anything and time it.
 - Expect: WAVS Wall reopens by itself in under about 20 seconds, fullscreen on the wall, the wall as it was. Then press **⌘Q** and **Quit WAVS Wall** once: it must **stay** closed (no reopening after a normal quit). Open it again by hand. Leave the setting on only if the Lead says so.
 - [ ] Pass  [ ] Fail  [ ] Skipped (0.2.1)  Note: seconds to reopen ____
+
+### Part 8b. Safety checks (only a Mac can confirm these; do them before B39)
+
+Level: **hardware**. These cover the fixes made on December 8. Put a video with sound on layer 1 before each step that says "clip playing".
+
+**B40. Quit question left open, then Cancel [MUST]**
+- Do: with a clip playing, press **⌘Q** so the question appears. Leave it open for **10 seconds** (count aloud), then click **Cancel**.
+- Expect: the clip keeps playing with sound and without a flicker; the output does **not** reload. In the log there is **no** line with "killing its renderer".
+- Check: search the log for `killing its renderer`.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**B41. Quit question asked once [MUST]**
+- Do: with a clip playing, press **⌘Q** three times quickly, then click **Cancel**. Then right-click the Dock icon and choose **Quit**, then click **Cancel**. Then click the red close button of the control window.
+- Expect: exactly **one** question appears each time; Cancel keeps the clip playing; the log has no "killing its renderer".
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**B42. Creating the engine fails: clean exit (only if the Lead gives you a way to force it)**
+- Do: start a second copy of WAVS Wall while the first still runs (Terminal: `open -n "/Applications/WAVS Wall.app"`), or ask the Lead for the test build.
+- Expect: a dialog explains the problem; after you click OK the second copy is gone from the Dock and Activity Monitor and does not reopen. In Terminal `launchctl list | grep -i wavs` shows exit status **0** (not a number like 1 or 78) for it.
+- [ ] Pass  [ ] Fail  [ ] Skipped  Note: ____________________
+
+**B43. Missing media file shows the amber banner [MUST]**
+- Do: with a clip playing on layer 1 and a background on layer 2, quit nothing. In Finder open the app's **media** folder (Media page > open folder) and move the clip's file to the Desktop. Click the clip's cue again on the Live page.
+- Expect: an **amber banner** on the control page names the cue and says it could not play; the wall keeps the **previous picture** (no black, no frozen half-frame). Put the file back, click the cue: the banner goes away and the clip plays. Clicking **Clear all** also removes the banner.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**B44. Reload the output mid-clip [MUST]**
+- Do: with a clip (20 s or longer) playing with sound, note its time on the Live page (for example 0:12). Open the output window's menu and choose **Wall > Reload Output** (or the equivalent shown in the menu).
+- Expect: the picture comes back within about 2 seconds at the right time (within 1 to 2 s of where it would be), and the sound continues from there. It does **not** start again from 0:00 and does not play twice at once (no echo).
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**B45. Clear Everything asks first [MUST]**
+- Do: with a video live, choose **Wall > Clear Everything…** from the menu bar. (The old shortcut **⌘ Shift Backspace** must no longer clear by itself: press it once too.) Click **Cancel**, then repeat and click the confirm button.
+- Expect: a question appears each time, naming that video is live. Cancel changes nothing. Confirm clears the wall. **⌘ Shift Backspace** alone never clears without asking.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**B46. Documents is not synced to iCloud**
+- Do: **System Settings > Apple Account > iCloud > Drive**, open **Drive** options and check **Desktop & Documents Folders**. Then find the data folder (Settings page in WAVS Wall shows its path).
+- Expect: **Desktop & Documents Folders** is **off**, or the data folder is not inside a synced folder. Write down which. (If it is on, tell the Lead: files can be evicted or conflict during the event.)
+- [ ] Pass  [ ] Fail  Note (on/off): ____________
+
+**B47. Free disk space [MUST]**
+- Do: click the **Apple menu > About This Mac > More Info > Storage** (or **System Settings > General > Storage**). Write down the free space.
+- Expect: at least **20 GB** free. The app refuses uploads when less than 2 GB would stay free; you should never be near that.
+- [ ] Pass  [ ] Fail  Free GB: ________
+
+**B48. Safari cannot drive the wall [MUST]**
+- Do: on the Mac Studio, create a file `test.html` on the Desktop with this one line: `<img src="http://127.0.0.1:7300/api/blackout/on">`. Open it in **Safari** (and in Chrome if installed). Reload twice.
+- Expect: the wall does **not** go to blackout and the Blackout button on the Live page stays off. (If your wall uses another port than 7300, use that one.) Also check that **Test** and **Blackout** still work when clicked on the Live page.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**B49. A second /output page elsewhere changes nothing [MUST]**
+- Do: on another computer on the same network open `http://<Mac Studio address>:7300/output?role=output` in a browser (the address is on the Settings page). Play a clip on the wall.
+- Expect: the wall's time display and the audio/video device lists on the Live page are unchanged by the extra page; blackout, clip time and sound on the wall are normal. Close the extra page when done.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**B50. Update makes a shows backup**
+- Do: when B2 installs an update (or when you choose **WAVS Wall > Check for Updates** and install one), look afterwards in the app's data folder.
+- Expect: a folder like `backups/shows-<version>-<date>/` exists and contains your shows. If no update was offered, tick Skipped.
+- [ ] Pass  [ ] Fail  [ ] Skipped  Note: ____________________
+
+**B51. Roll Back never offers 0.1.x**
+- Do: open the menu bar **WAVS Wall** menu and look at the roll-back item (if there is one).
+- Expect: it is missing, or it names **0.2.0 or newer**, never a 0.1.x version and never the version you are running. Do not click it.
+- [ ] Pass  [ ] Fail  Note: ____________________
 
 ### Part 9. Start the overnight soak
 
