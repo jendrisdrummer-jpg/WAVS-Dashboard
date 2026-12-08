@@ -644,6 +644,7 @@ function lyricLabel() {
 // ---- layers strip: fire anything by hand onto a layer, clear one layer
 const targetShort = (t) => (t === 'all' ? 'All' : t === 'span' ? 'Span' : (S.show.screens.find((s) => s.id === t)?.name || '').split(' ')[0]);
 S.stripOpen = localStorage.getItem('wall.strip') !== '0';
+S.binOpen = localStorage.getItem('wall.bin') ? localStorage.getItem('wall.bin') === '1' : innerHeight >= 860;
 function setStrip(open) {
   S.stripOpen = open;
   localStorage.setItem('wall.strip', open ? '1' : '0');
@@ -927,7 +928,8 @@ function bin() {
   items.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); items.classList.add('drop'); } });
   items.addEventListener('dragleave', () => items.classList.remove('drop'));
   items.addEventListener('drop', async (e) => { items.classList.remove('drop'); if (!e.dataTransfer.files.length) return; e.preventDefault(); await uploadFiles([...e.dataTransfer.files]); renderBinItems(); });
-  return h('div', { class: 'bin' }, h('div', { class: 'binhead' }, tabs, h('span', { class: 'drophint', id: 'binHint' }), search), items);
+  const fold = h('button', { class: 'binfold', title: 'Show or hide the media bin', onclick: () => { S.binOpen = !S.binOpen; localStorage.setItem('wall.bin', S.binOpen ? '1' : '0'); document.getElementById('bin').classList.toggle('closed', !S.binOpen); } }, ic('chevron', 's'));
+  return h('div', { class: `bin${S.binOpen ? '' : ' closed'}`, id: 'bin' }, h('div', { class: 'binhead' }, fold, tabs, h('span', { class: 'drophint', id: 'binHint' }), search), items);
 }
 function binTile(th, name, drag) {
   const t = h('div', { class: 'mi', title: name, draggable: true }, th, h('div', { class: 'nm' }, name));

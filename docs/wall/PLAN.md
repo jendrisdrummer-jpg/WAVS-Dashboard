@@ -35,11 +35,12 @@
 - [x] Fixed in code (verify on Mac): #26 quit, #27 capture replug, #28 display replug, #29 fullscreen churn, #30 Companion IP
 - [x] Lead: Scenes in the engine (show format, `scene`/`saveScene` commands, HTTP/OSC, triggers) (Dec 8)
 - [x] Lead: numbered layers + service list in the engine (Dec 8; `docs/wall/CONTRACT-0.2.md`)
-- [ ] playback-engineer: renderer for numbered layers (single/stack, any order)
-- [ ] operator-ux: control page redesign in the ProPresenter layout: service list, scene editor, layers strip, layer settings (target Dec 12–15)
+- [x] playback-engineer: renderer for numbered layers (single/stack, any order) (Dec 8, browser level)
+- [x] operator-ux: control page redesign in the ProPresenter layout: service list, scene editor, layers strip, layer settings (Dec 8, browser level)
+- [ ] operator-ux: OPERATOR-GUIDE for 0.2; double-click on a cue also fires it (use right-click/gear)
 - [ ] **User**: re-run the Electron checks on 0.2 (launch, test pattern, loop, graphics, webcam, blackout, quit, clip with sound) plus the service list
 - [x] qa-engineer: regression tests for Scenes (Dec 8)
-- [ ] qa-engineer: tests for numbered layers and the service list; checklist steps
+- [x] qa-engineer: tests for numbered layers and the service list; checklist steps (Dec 8, 54 tests)
 - [x] integrations-engineer: Scenes in the README Companion section (Dec 8)
 - [ ] integrations-engineer: README Companion section for /api/next, /api/prev and layer numbers (after 0.2 lands)
 ### Next (M2)
