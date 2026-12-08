@@ -43,5 +43,5 @@ Owner: Lead. Everything here is backwards compatible with 0.1 show files (they l
 ## Show folders (0.2.1)
 - `show.folder`: a folder name in the shows list ('' = none).
 - `GET /api/shows` → `{ current, shows: [{ slug, name, folder, modified, cues }], folders: [names] }`.
-- `POST /api/shows { name, folder?, copy? }`: a new show goes in `folder` (default: the current show's) and keeps this venue's screens, layers, lyrics style and settings.
+- `POST /api/shows { name, folder?, copy?, from? }`: a new show goes in `folder` (default: the current show's) and keeps this venue's screens, layers, lyrics style and settings, and opens. `copy: true` duplicates the open show (and opens the copy); `copy: true, from: slug` duplicates another saved show WITHOUT opening it (returns `opened: false`; the wall is untouched).
 - `POST /api/folders { name }`, `DELETE /api/folders/:name` (refused while shows are in it), `POST /api/shows/move { slug, folder }`.

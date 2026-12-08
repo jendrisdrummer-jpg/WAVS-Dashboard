@@ -585,8 +585,20 @@ export function createWall(opts = {}) {
     // A new show starts in the folder you ask for (or the current show's), with this venue's screens, layers,
     // lyrics style and settings, and no cues or scenes.
     const folder = req.body.folder === undefined ? show.folder : cleanFolder(req.body.folder);
+    // copy: true duplicates the open show; from: <slug> duplicates another saved show.
+    let source = show;
+    if (req.body.copy && req.body.from && req.body.from !== slug) {
+      const f = String(req.body.from);
+      if (!/^[\w-]+$/.test(f) || !fs.existsSync(showPath(f))) return res.status(404).json({ ok: false, error: 'Show not found' });
+      try { source = normalizeShow(JSON.parse(fs.readFileSync(showPath(f), 'utf8'))); } catch (err) { return res.status(500).json({ ok: false, error: `Could not read that show: ${err.message}` }); }
+      // Copying a show that isn't open just saves the copy: the open show and the wall stay as they are.
+      const copy = normalizeShow({ ...source, name, folder: req.body.folder === undefined ? source.folder : folder });
+      fs.writeFileSync(showPath(s) + '.tmp', JSON.stringify(copy, null, 2));
+      fs.renameSync(showPath(s) + '.tmp', showPath(s));
+      return res.json({ ok: true, slug: s, opened: false });
+    }
     const fresh = req.body.copy
-      ? normalizeShow({ ...JSON.parse(JSON.stringify(show)), name, folder })
+      ? normalizeShow({ ...JSON.parse(JSON.stringify(source)), name, folder: req.body.folder === undefined ? source.folder : folder })
       : normalizeShow({ ...defaultShow(name), folder, screens: show.screens, canvas: show.canvas, layers: show.layers, lyrics: show.lyrics, settings: show.settings });
     slug = s;
     show = fresh;
