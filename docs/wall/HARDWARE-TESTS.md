@@ -387,6 +387,29 @@ Goal: from "we're switching" to a picture from the fallback on the wall in **und
 
 ---
 
+## Soak test (8 hours, run it the night before the event)
+
+This drives WAVS Wall by itself for hours: random backgrounds, clips, graphics, lyrics on/off and brightness, sent over HTTP and OSC, while it checks that the engine's state stays correct and arrives in under 500 ms. It prints one line per minute and a PASS or FAIL at the end. Level: hardware if you run it on the Mac Studio with the real output open.
+
+**Set up once.** The script needs Node.js (the WAVS Wall app has its own copy inside, but you can't use that one). Install Node 20 or newer from nodejs.org (the "LTS" installer), then open Terminal and check with `node -v`.
+
+**Run it.**
+1. Open WAVS Wall as for a normal event: output on, on the LED wall (or the test display), capture device plugged in if you want to include it.
+2. In Terminal: `cd` into the `apps/wavs-wall` folder of the project (drag the folder onto the Terminal window after typing `cd `).
+3. Find WAVS Wall's process number: open Activity Monitor, search "WAVS", and note the PID of "WAVS Wall" (the main one). The "WAVS Wall Helper (Renderer)" rows are the output and control pages; note the PID of the one using the most memory too.
+4. Run: `node scripts/soak.mjs --minutes 480 --setup --pid <main PID> --extra-pid output=<renderer PID>`
+   - `--setup` makes a new show called "Soak test" (colour cues only, so it needs no files) and, at the end, opens your previous show again and deletes "Soak test". Your own shows are never touched. Add `--media /path/to/clip.mp4` to also play a real video file. Add `--osc 7000` if you changed the OSC port.
+   - The Mac must not sleep: run `caffeinate -dimsu` in another Terminal window, or set Energy Saver to never sleep.
+5. Leave it. Watch Activity Monitor (Memory tab, and the Energy/CPU tab) now and then. Look at the wall: it should keep changing colours with no black frames, stutter or frozen picture.
+6. Stop early with Ctrl+C: the summary still prints.
+
+**What to report.** Copy the whole Terminal output (or at least the minute lines and the summary), plus:
+- Memory of "WAVS Wall" and the renderer in Activity Monitor at the start, after 4 hours and at the end. Growth of more than about 25% after the first 15 minutes, or steady growth every hour, is a leak: report it.
+- Anything you saw on the wall: black flashes, frozen frames, wrong content, fans spinning up, the Mac getting hot.
+- Whether the app is still responsive afterwards (open the control page, fire a background).
+
+PASS means: result line says PASS, no black or frozen frames seen, memory flat. Add a row to the results log below (Stage "Soak").
+
 ## Results log
 
 Add one row each time you run a stage. "Result" is e.g. "22 pass / 2 fail (A13, A22)". Send failures (with the details listed at the top) to the Lead.

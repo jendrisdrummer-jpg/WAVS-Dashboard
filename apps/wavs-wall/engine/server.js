@@ -185,7 +185,7 @@ export function createWall(opts = {}) {
       const cue = resolveCue(show, ref);
       if (!cue || cue.layer !== 'graphics') throw new Error(`No graphic called "${ref}"`);
       const isOn = live.layers.graphics.some((g) => g.cueId === cue.id);
-      const want = on === 'toggle' || on === undefined ? !isOn : Boolean(on);
+      const want = toggleVal(on, isOn); // 'on'/'off'/'true'/'false'/'1'/'0' from HTTP, booleans from OSC
       if (want !== isOn) commands.fire(cue);
       return want;
     },

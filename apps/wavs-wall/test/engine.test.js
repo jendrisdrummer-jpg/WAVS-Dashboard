@@ -185,6 +185,11 @@ test('HTTP commands for Companion: fire, toggle graphics, clear, next, blackout,
     await get(`${base}/api/graphic/Logo/on`);
     await get(`${base}/api/graphic/Logo/on`);
     assert.equal(wall.live.layers.graphics.length, 1);
+    await get(`${base}/api/graphic/Logo/off`);
+    assert.equal(wall.live.layers.graphics.length, 0, 'HTTP "off" turns a graphic off (soak test found this)');
+    await get(`${base}/api/graphic/Logo/false`);
+    assert.equal(wall.live.layers.graphics.length, 0, '"off" on an already-off graphic keeps it off');
+    await get(`${base}/api/graphic/Logo/on`);
     await get(`${base}/api/clear/video`);
     assert.equal(wall.live.layers.video, null);
     await get(`${base}/api/blackout/on`);
