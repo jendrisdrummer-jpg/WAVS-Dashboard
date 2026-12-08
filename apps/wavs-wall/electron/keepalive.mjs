@@ -23,7 +23,7 @@
  * - Give-up rule: more than MAX_CRASHES crashes within CRASH_WINDOW_MS and the launchd copy stays
  *   down (exit 0, so launchd does not restart it), with a log line and a dialog.
  *
- * The pure helpers (no Electron, no fs) are tested in keepalive.test.mjs.
+ * The pure helpers (no Electron, no fs) are tested in test/keepalive.test.js.
  */
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';

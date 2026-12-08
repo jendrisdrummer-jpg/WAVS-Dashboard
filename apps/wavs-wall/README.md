@@ -25,7 +25,7 @@ x:0    128                                   1664  1792
 ```
 
 On the VX400, map the main wall from 128,0 and the banners from 0,64 and 1664,64 of its input.
-**Test pattern** (Live page or ⌘T) draws every screen's name, size, borders and corner dots, so you can check the mapping.
+**Test pattern** (Live page, or Wall > Test Pattern) draws every screen's name, size, borders and corner dots, so you can check the mapping.
 
 ## Install on the Mac Studio
 
@@ -56,7 +56,7 @@ Shows and media live in `~/Documents/WAVS Wall/` (`shows/*.json`, `media/`).
 | Logo or title anywhere | Drop a PNG onto **Graphics**, click ✎ and drag the box on the preview. Graphics are on/off switches. |
 | Camera (ATEM) | **Camera** row → Add → Capture device → choose the USB capture device |
 | Lyrics | Lyrics page: enter the ProPresenter IP and port (ProPresenter: Settings → Network → Enable Network). Choose the screen, drag the box and pick a font. |
-| Emergencies | **Blackout** (⌘B) and **Clear everything** |
+| Emergencies | **Blackout** (top-right button; no keyboard shortcut, so it cannot be hit by accident) and **Clear everything** |
 
 Cards can be dragged to reorder. Double-click a card (or ✎) to edit it. A cue edited while live updates on the wall straight away.
 
@@ -127,7 +127,7 @@ Verified against a running engine (HTTP and OSC, fake data, no real Companion an
 ```bash
 npm install
 npm test            # engine tests (fake ProPresenter, OSC, HTTP)
-npm run browser     # no Electron: open http://localhost:7300/control and /output in Chrome
+npm run browser     # no Electron: open http://localhost:7300/control and /output?main=1 in Chrome (main=1: this page reports clip times and devices)
 npm start           # the Mac app
 npm run dist        # build the .dmg (on a Mac)
 ```

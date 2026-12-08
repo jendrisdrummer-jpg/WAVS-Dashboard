@@ -1,4 +1,4 @@
-// node --test apps/wavs-wall/electron/keepalive.test.mjs  (pure helpers only; no Electron, no launchctl)
+// Run with npm test (node --test test/*.test.js). Pure keepalive helpers only; no Electron, no launchctl.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -8,7 +8,7 @@ import path from 'node:path';
 import {
   LABEL, LAUNCHD_ENV, DEFAULT_ENABLED, createKeepAlive, buildPlist, bundleOf, eligibility, isEnabled, tokenFresh,
   decideManualStart, decideLaunchdStart, parseLaunchctlPrint, xmlEscape,
-} from './keepalive.mjs';
+} from '../electron/keepalive.mjs';
 
 const EXE = '/Applications/WAVS Wall.app/Contents/MacOS/WAVS Wall';
 

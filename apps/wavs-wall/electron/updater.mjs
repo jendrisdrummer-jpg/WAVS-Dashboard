@@ -7,10 +7,15 @@
  * - Install: download the zip, `ditto -x -k`, check the bundle (id, version, executable), then a
  *   detached shell script waits for this process to exit, moves the running bundle to
  *   ~/Documents/WAVS Wall/backups/WAVS Wall <old>.app, moves the new one into place and opens it.
- * - Roll back: the same script, with a backup as the "new" bundle.
+ * - Roll back: the same script, with a backup as the "new" bundle. Never to a version older than
+ *   MIN_ROLLBACK_VERSION: 0.1.x does not know 0.2 layers and rewrites the open show (P1-9).
+ * - Before any install or roll back, ~/Documents/WAVS Wall/shows is copied to
+ *   backups/shows-<running version>-<date>/ (the last KEEP_SHOW_BACKUPS are kept). If the copy
+ *   fails, nothing is installed.
  *
- * The pure helpers (parseVersion, compareVersions, pickRelease, backupVersion) have no Electron
- * dependency so they can be tested with plain Node.
+ * The pure helpers (parseVersion, compareVersions, pickRelease, backupVersion, pickRollback,
+ * showsBackupName) have no Electron dependency so they can be tested with plain Node; backupShows
+ * only needs node:fs.
  */
 import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -23,6 +28,9 @@ export const assetName = (version) => `WAVS-Wall-${version}-mac.zip`;
 const USER_AGENT = 'WAVS-Wall-Updater';
 const SILENT_CHECK_MS = 20 * 1000;
 const KEEP_BACKUPS = 2;
+const KEEP_SHOW_BACKUPS = 5;
+/** Oldest version Roll Back may offer: 0.1.x destroys 0.2 shows. */
+export const MIN_ROLLBACK_VERSION = '0.2.0';
 const BLACK_WARNING = "The wall output will go black for about 10 seconds. Don't do this during a service.";
 
 /* ---------- pure helpers ---------- */
@@ -88,6 +96,62 @@ export function backupVersion(fileName) {
   return m && parseVersion(m[1]) ? m[1] : null;
 }
 
+/**
+ * From app backups [{ file, version, mtime }] sorted newest first, the one Roll Back offers: the
+ * newest that is not the running version and not older than MIN_ROLLBACK_VERSION. Or null.
+ */
+export function pickRollback(backups, currentVersion) {
+  for (const b of Array.isArray(backups) ? backups : []) {
+    if (!b || !parseVersion(b.version) || b.version === currentVersion) continue;
+    if (compareVersions(b.version, MIN_ROLLBACK_VERSION) < 0) continue;
+    return b;
+  }
+  return null;
+}
+
+/** "shows-0.2.3-2026-12-08-213005" (local time): sorts by date within a version. */
+export function showsBackupName(version, d = new Date()) {
+  const p = (n) => String(n).padStart(2, '0');
+  const safe = String(version).replace(/[^0-9A-Za-z.+-]/g, '_');
+  return `shows-${safe}-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+}
+
+/**
+ * Copy <dataDir>/shows to <dataDir>/backups/shows-<version>-<date>/ and keep only the newest `keep`
+ * shows-* copies. Returns the copy's path, or null when there is no shows folder. Throws if the
+ * copy fails (the caller then must not install anything); a failed prune is only logged.
+ */
+export function backupShows({ dataDir, version, now = new Date(), keep = KEEP_SHOW_BACKUPS, log = () => {} }) {
+  const showsDir = path.join(dataDir, 'shows');
+  const backupsDir = path.join(dataDir, 'backups');
+  if (!fs.existsSync(showsDir)) { log(`updater: no shows folder at ${showsDir}; nothing to back up`); return null; }
+  fs.mkdirSync(backupsDir, { recursive: true });
+  let dest = path.join(backupsDir, showsBackupName(version, now));
+  for (let i = 2; fs.existsSync(dest); i++) dest = path.join(backupsDir, `${showsBackupName(version, now)}-${i}`);
+  try {
+    fs.cpSync(showsDir, dest, { recursive: true, errorOnExist: true, force: false, preserveTimestamps: true });
+  } catch (e) {
+    try { fs.rmSync(dest, { recursive: true, force: true }); } catch { /* ignore */ }
+    throw e;
+  }
+  const stamp = Date.now();
+  try { fs.utimesSync(dest, stamp / 1000, stamp / 1000); } catch { /* ordering falls back to the copy time */ }
+  log(`updater: shows backed up to ${dest}`);
+  let old = [];
+  try {
+    old = fs.readdirSync(backupsDir)
+      .filter((f) => /^shows-/.test(f))
+      .map((f) => { const full = path.join(backupsDir, f); return { full, mtime: fs.statSync(full).mtimeMs }; })
+      .sort((a, b) => b.mtime - a.mtime || (a.full < b.full ? 1 : -1))
+      .slice(Math.max(1, keep));
+  } catch (e) { log('updater: could not list show backups:', e); }
+  for (const o of old) {
+    if (o.full === dest) continue;
+    try { fs.rmSync(o.full, { recursive: true, force: true }); log(`updater: removed old show backup ${o.full}`); } catch (e) { log('updater: could not remove show backup', o.full, e); }
+  }
+  return dest;
+}
+
 /* ---------- the shell script that swaps bundles after we exit ---------- */
 
 const SWAP_SCRIPT = `#!/bin/bash
@@ -144,8 +208,9 @@ async function plistKey(appPath, key) {
  * @param {() => Electron.BrowserWindow|null} o.getControl
  * @param {() => void} o.onMenuChange           rebuild the application menu
  * @param {(why: string) => void} o.quitWithoutAsking
+ * @param {() => void} [o.flush]                write the open show to disk now (before the shows backup)
  */
-export function createUpdater({ electron, log, logFile, dataDir, getControl, onMenuChange, quitWithoutAsking }) {
+export function createUpdater({ electron, log, logFile, dataDir, getControl, onMenuChange, quitWithoutAsking, flush = () => {} }) {
   const { app, dialog, net, shell } = electron;
   const backupsDir = path.join(dataDir, 'backups');
   let available = null; // release found by a check that is newer than this app
@@ -194,9 +259,9 @@ export function createUpdater({ electron, log, logFile, dataDir, getControl, onM
     } catch { return []; }
   }
 
-  /** Newest backup of a version other than the running one. */
+  /** Newest backup of a version other than the running one, never older than MIN_ROLLBACK_VERSION. */
   function rollbackTarget() {
-    return listBackups().find((b) => b.version !== app.getVersion()) || null;
+    return pickRollback(listBackups(), app.getVersion());
   }
 
   function pruneBackups() {
@@ -313,8 +378,17 @@ export function createUpdater({ electron, log, logFile, dataDir, getControl, onM
     log(`updater: ${appPath} checked: ${id} ${got}, executable ${exe}`);
   }
 
-  /** Start the detached swap script, then quit through the normal quit path without asking. */
+  /**
+   * Back up the shows, start the detached swap script, then quit through the normal quit path
+   * without asking. Throws (and changes nothing) if the shows can't be backed up.
+   */
   function swapAndQuit({ current, next, what }) {
+    try { flush(); } catch (e) { log('updater: saving the show before the backup failed:', e); }
+    try {
+      backupShows({ dataDir, version: app.getVersion(), log });
+    } catch (e) {
+      throw new Error(`Your shows could not be backed up to ${backupsDir} (${e.message}). Check free disk space.`);
+    }
     const backup = path.join(backupsDir, `WAVS Wall ${app.getVersion()}.app`);
     const script = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wavs-wall-swap-')), 'swap.sh');
     fs.writeFileSync(script, SWAP_SCRIPT, { mode: 0o755 });

@@ -5,11 +5,14 @@
 import { Renderer } from './renderer.js';
 
 const params = new URLSearchParams(location.search);
-const isMain = params.get('main') !== '0';
+// Only the main output (the Mac app's output window, which loads /output?main=1) reports clip time,
+// clip ends, media errors and devices. Any other /output page (a second computer, a browser tab) only
+// draws: it must not move the operator's timers or overwrite the device list (P2-4).
+const isMain = params.get('main') === '1';
 const stage = document.getElementById('stage');
 const status = document.getElementById('status');
 let ws;
-const renderer = new Renderer(stage, { role: 'output', report: (m) => ws?.readyState === 1 && ws.send(JSON.stringify(m)) });
+const renderer = new Renderer(stage, { role: 'output', report: (m) => isMain && ws?.readyState === 1 && ws.send(JSON.stringify(m)) });
 let show = null;
 
 function place() {
@@ -47,7 +50,7 @@ function connect() {
 
 /** Tell the control page which capture devices and audio outputs this computer has. */
 async function scanDevices(ask) {
-  if (!navigator.mediaDevices?.enumerateDevices) return;
+  if (!isMain || !navigator.mediaDevices?.enumerateDevices) return; // only the main output's devices count
   try {
     let list = await navigator.mediaDevices.enumerateDevices();
     // Device names are hidden until camera access has been allowed once.
@@ -57,7 +60,7 @@ async function scanDevices(ask) {
       list = await navigator.mediaDevices.enumerateDevices();
     }
     const pick = (kind) => list.filter((d) => d.kind === kind).map((d, i) => ({ id: d.deviceId, label: d.label || `${kind === 'videoinput' ? 'Camera' : 'Output'} ${i + 1}` }));
-    if (isMain) ws.send(JSON.stringify({ type: 'devices', video: pick('videoinput'), audioout: pick('audiooutput') }));
+    if (ws?.readyState === 1) ws.send(JSON.stringify({ type: 'devices', video: pick('videoinput'), audioout: pick('audiooutput') }));
   } catch { /* ignore */ }
 }
 navigator.mediaDevices?.addEventListener?.('devicechange', () => scanDevices(false));

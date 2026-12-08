@@ -10,6 +10,7 @@ import path from 'node:path';
 import { createWall } from '../engine/server.js';
 import { createUpdater } from './updater.mjs';
 import { createKeepAlive } from './keepalive.mjs';
+import { wallIsMoving } from './guards.mjs';
 
 const PORT = Number(process.env.WAVS_WALL_PORT || 7300);
 const OSC_PORT = Number(process.env.WAVS_WALL_OSC || 7000);
@@ -20,6 +21,7 @@ let output = null;
 let identifyWins = [];
 let quitConfirmed = false; // the operator said Quit (or there's nothing to ask about)
 let quitting = false;      // windows are closing; the engine stops in will-quit
+let quitAsking = false;    // the Quit question is open (a second Cmd+Q must not open another)
 let stopping = false;
 let engineStopped = false;
 // Wall > Full Screen Output: force the output fullscreen even with one display. Session only,
@@ -91,6 +93,7 @@ function onFatal(kind, err) {
   crashing = true;
   quitting = true; // window close handlers must not hold anything up
   log(`FATAL ${kind}:`, err instanceof Error ? err : String(err));
+  saveBeforeExit(kind);
   const now = Date.now();
   const crashes = [...recentCrashes(now), now];
   saveCrashes(crashes);
@@ -116,6 +119,12 @@ function onFatal(kind, err) {
   log(`relaunching (crash ${crashes.length} of ${MAX_CRASHES} allowed in 5 minutes)`);
   try { app.relaunch(); } catch (e) { log('relaunch failed:', e); }
   app.exit(1);
+}
+/** Write the show and live state to disk before an app.exit() that skips will-quit. Never throws. */
+function saveBeforeExit(why) {
+  try {
+    if (wall && typeof wall.flush === 'function') { wall.flush(); log(`show and live state saved (${why})`); }
+  } catch (e) { log(`saving before exit failed (${why}):`, e); }
 }
 process.on('uncaughtException', (err) => onFatal('uncaughtException', err));
 // A failed promise (a dropped network request, say) is logged, not treated as a crash: relaunching would
@@ -238,6 +247,15 @@ let appliedPlan = ''; // JSON of the plan last applied to the shown output windo
  */
 const HANG_MS = 5000;
 const watchdogs = new Set();
+// While a native dialog of ours is open (the Quit question, Clear Everything?), the main process may be
+// stuck in a modal loop and can't see the pages answer: don't judge hangs, and start fresh afterwards.
+// A sheet on a visible window doesn't block, so hang checks go on while it is open.
+let watchdogHold = 0;
+function holdWatchdogs(modal) { if (modal) watchdogHold++; return modal; }
+function releaseWatchdogs(held) {
+  if (held) watchdogHold = Math.max(0, watchdogHold - 1);
+  for (const w of watchdogs) w.resume();
+}
 
 function watchRenderer(win, name) {
   const wc = win.webContents;
@@ -275,7 +293,7 @@ function watchRenderer(win, name) {
 
   const timer = setInterval(() => {
     if (quitting || win.isDestroyed()) return;
-    if (reloadTimer || wc.isLoading() || wc.isCrashed()) { ping = null; return; }
+    if (watchdogHold || reloadTimer || wc.isLoading() || wc.isCrashed()) { ping = null; return; }
     if (ping) {
       if (mono() - ping.sent > HANG_MS) {
         ping = null;
@@ -293,6 +311,7 @@ function watchRenderer(win, name) {
     );
   }, 1000);
 
+  // resume(): forget the outstanding ping (after sleep, or after one of our modal dialogs).
   const dog = { resume: () => { ping = null; } };
   watchdogs.add(dog);
   win.on('closed', () => { clearInterval(timer); clearTimeout(reloadTimer); watchdogs.delete(dog); });
@@ -312,7 +331,8 @@ function createOutput(plan) {
     webPreferences: { backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' },
   });
   win.setMenuBarVisibility(false);
-  win.loadURL(`http://127.0.0.1:${PORT}/output`);
+  // main=1: this window is the one output that reports clip time, clip ends, errors and devices.
+  win.loadURL(`http://127.0.0.1:${PORT}/output?main=1`);
   // The output only goes away when the app quits or Output on is turned off (that path uses
   // destroy(), which skips 'close'). Cmd+W or Window > Close on the output must not blank the wall.
   win.on('close', (e) => {
@@ -421,6 +441,7 @@ const updater = createUpdater({
   dataDir: DATA_DIR,
   getControl: () => control,
   onMenuChange: () => buildMenu(),
+  flush: () => { if (wall && typeof wall.flush === 'function') wall.flush(); },
   quitWithoutAsking: (why) => {
     log(`QUIT for ${why} (operator confirmed in the update dialog)`);
     quitConfirmed = true;
@@ -449,9 +470,12 @@ function buildMenu() {
     {
       label: 'Wall',
       submenu: [
-        { label: 'Blackout', accelerator: 'CmdOrCtrl+B', click: () => wall.run('blackout', 'toggle') },
-        { label: 'Clear Everything', accelerator: 'CmdOrCtrl+Shift+Backspace', click: () => wall.run('clear', 'all') },
-        { label: 'Test Pattern', accelerator: 'CmdOrCtrl+T', click: () => wall.run('test', 'toggle') },
+        // No keyboard shortcuts on these three (P2-1): a menu shortcut fires whenever any WAVS Wall
+        // window has focus, including while typing in the control page, and Clear Everything would
+        // skip the question the control page asks. Use the menu or the control page buttons.
+        { label: 'Blackout', click: () => { log('Blackout toggled (Wall menu)'); wall.run('blackout', 'toggle'); } },
+        { label: 'Clear Everything…', click: () => { clearEverythingFromMenu(); } },
+        { label: 'Test Pattern', click: () => { log('Test Pattern toggled (Wall menu)'); wall.run('test', 'toggle'); } },
         { type: 'separator' },
         {
           id: 'force-fullscreen',
@@ -484,6 +508,31 @@ function buildMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
+/** Wall > Clear Everything…: asks first (Cancel is the default) when a video, audio clip or camera is live. */
+let clearAsking = false;
+async function clearEverythingFromMenu() {
+  if (clearAsking || !wall) return;
+  if (wallIsMoving(wall.show, wall.live)) {
+    clearAsking = true;
+    const parent = control && !control.isDestroyed() && control.isVisible() && !control.isMinimized() ? control : null;
+    const held = holdWatchdogs(!parent);
+    let response = 1;
+    try {
+      const opts = { type: 'warning', buttons: ['Clear Everything', 'Cancel'], defaultId: 1, cancelId: 1, message: 'Clear everything?', detail: 'A video or camera is on the wall right now. It will be cut.' };
+      ({ response } = await (parent ? dialog.showMessageBox(parent, opts) : dialog.showMessageBox(opts)));
+    } catch (e) {
+      log('Clear Everything question failed; nothing cleared:', e);
+    } finally {
+      clearAsking = false;
+      releaseWatchdogs(held);
+    }
+    if (response !== 0) { log('Clear Everything (Wall menu) cancelled'); return; }
+  }
+  if (quitting || !wall) return;
+  log('Clear Everything (Wall menu)');
+  wall.run('clear', 'all');
+}
+
 app.whenReady().then(async () => {
   if (startup.stayDown) {
     try {
@@ -508,7 +557,23 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionCheckHandler((wc, permission) => ['media', 'speaker-selection'].includes(permission));
   if (process.platform === 'darwin') systemPreferences.askForMediaAccess?.('camera').catch(() => {});
 
-  wall = createWall({ port: PORT, oscPort: OSC_PORT, host: '0.0.0.0', electron: true, getDisplays: displays, appInfo: { version: app.getVersion() } });
+  try {
+    wall = createWall({ port: PORT, oscPort: OSC_PORT, host: '0.0.0.0', electron: true, getDisplays: displays, appInfo: { version: app.getVersion() } });
+  } catch (err) {
+    // P1-5: no data folder (disk full, no permission, a file where the folder should be). Say so, then
+    // quit with exit code 0 so the keepalive LaunchAgent doesn't reopen it in a loop.
+    wall = undefined;
+    log('engine could not be created (data folder):', err);
+    const reason = err?.code ? `${err.message || err.code}` : String(err?.message || err);
+    try {
+      dialog.showErrorBox('WAVS Wall could not start',
+        `WAVS Wall can't save to ${DATA_DIR}: ${reason}.\n\nCheck free disk space, and that the folder exists and is not locked. Logs: ${LOG_DIR}`);
+    } catch { /* no UI */ }
+    quitConfirmed = true; quitting = true;
+    keepalive.markCleanExit();
+    app.exit(0);
+    return;
+  }
   try {
     await wall.start();
   } catch (err) {
@@ -554,9 +619,32 @@ app.on('window-all-closed', () => app.quit());
  */
 app.on('before-quit', (e) => {
   if (!quitConfirmed && control && !control.isDestroyed()) {
-    app.focus({ steal: true });
-    const choice = dialog.showMessageBoxSync({ type: 'question', buttons: ['Quit WAVS Wall', 'Cancel'], defaultId: 1, cancelId: 1, message: 'Quit WAVS Wall?', detail: 'The LED wall output will stop.' });
-    if (choice !== 0) { log('quit cancelled by operator'); e.preventDefault(); return; }
+    // Asynchronous question (P1-8): the main process keeps running, so the output keeps getting
+    // engine messages and the watchdog can't mistake the wait for a hung page.
+    e.preventDefault();
+    if (quitAsking) { // Cmd+Q again, Dock > Quit, or the control window's close button: one question only
+      try { app.focus({ steal: true }); if (control.isMinimized()) control.restore(); control.focus(); } catch { /* ignore */ }
+      return;
+    }
+    quitAsking = true;
+    try { app.focus({ steal: true }); } catch { /* ignore */ }
+    if (control.isMinimized()) control.restore();
+    // As a sheet on the control window when it's showing (never blocks); otherwise a plain dialog,
+    // which on macOS runs a modal loop, so the watchdogs pause until it closes.
+    const parent = control.isVisible() ? control : null;
+    const held = holdWatchdogs(!parent);
+    const opts = { type: 'question', buttons: ['Quit WAVS Wall', 'Cancel'], defaultId: 1, cancelId: 1, message: 'Quit WAVS Wall?', detail: 'The LED wall output will stop.' };
+    (parent ? dialog.showMessageBox(parent, opts) : dialog.showMessageBox(opts))
+      .then(({ response }) => response, (err) => { log('Quit question failed; keeps running:', err); return 1; })
+      .then((response) => {
+        quitAsking = false;
+        releaseWatchdogs(held);
+        if (quitConfirmed || quitting) return; // something else (an update install) already quit
+        if (response !== 0) { log('quit cancelled by operator'); return; }
+        quitConfirmed = true;
+        app.quit(); // back through here: logs QUIT confirmed once, then the windows close
+      });
+    return;
   }
   if (!quitting) log('QUIT confirmed');
   quitConfirmed = true;
