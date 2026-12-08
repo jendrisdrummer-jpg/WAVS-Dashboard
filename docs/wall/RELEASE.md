@@ -40,15 +40,21 @@ Without a tag, every push touching `apps/wavs-wall` still builds and uploads the
 
 ## Updating
 
-In WAVS Wall choose WAVS Wall > Check for Updates... It tells you if a newer version exists, shows what changed, downloads it and restarts into it. Your shows and media are not touched. Do not update in the middle of a service.
+In WAVS Wall choose WAVS Wall menu > Check for Updates... It tells you if a newer version exists, shows what changed, downloads it and restarts into it (the wall output goes black for about 10 seconds). When a newer version has been found, the menu item reads "Update Available (vX.Y.Z)...". Your shows and media are not touched. Do not update in the middle of a service.
+
+Before it swaps, the updater moves the old app to `~/Documents/WAVS Wall/backups/WAVS Wall <old version>.app`. It keeps the 2 newest backups and deletes older ones. Updates only work from an installed app in Applications (not from the disk image or from source).
 
 ## Rolling back
 
-1. Go to the Releases page and download the `.dmg` of the older version you want (keep the last known good .dmg on the Mac Studio's disk too, so this works without internet).
+The quickest way, with no internet needed: choose WAVS Wall menu > Roll Back to Previous Version (vX.Y.Z)... The item appears only when a backup of a different version exists in `~/Documents/WAVS Wall/backups`. Confirm "Roll Back and Restart"; the app swaps itself for that backup, keeps the version you were running as a new backup (so you can roll forward again), and restarts. The wall goes black for about 10 seconds, so do not do it during a service. If the swap fails, the updater puts the old app back.
+
+If the menu item is missing or the app will not open, roll back by hand:
+
+1. Go to the Releases page and download the `.dmg` of the older version you want (keep the last known good .dmg on the Mac Studio's disk too, so this works without internet). The app bundles in `~/Documents/WAVS Wall/backups` also work: quit WAVS Wall and drag the backup into Applications, choose Replace.
 2. Quit WAVS Wall, open the .dmg, drag WAVS Wall to Applications and choose Replace.
 3. If the Gatekeeper prompt appears, repeat the Open Anyway step above.
 
-Shows and media live in `~/Documents/WAVS Wall`, outside the app, so installing, updating or rolling back does not delete them. Never delete that folder as part of a rollback. A show saved by a newer version should still open in an older one because the show file format only changes backwards compatibly, but copy the folder before rolling back across versions if you are unsure.
+Shows and media live in `~/Documents/WAVS Wall`, outside the app, so installing, updating or rolling back does not delete them. Never delete that folder as part of a rollback. A show saved by a newer version should still open in an older one because the show file format only changes backwards compatibly, but copy the folder before rolling back across versions if you are unsure. Note: 0.2.0 converts 0.1 shows to numbered layers on open, so copy the folder before rolling back from 0.2.0 to 0.1.0 in case 0.1.0 cannot read a show saved by 0.2.0.
 
 The updater only moves forward, so after rolling back, Check for Updates... will offer the newer version again. Ignore it until the Lead says otherwise.
 

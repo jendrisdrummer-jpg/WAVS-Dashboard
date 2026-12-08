@@ -2,6 +2,27 @@
 
 Newest first. Each version below becomes the notes on its GitHub Release, so write them for the church tech director, not for developers.
 
+## 0.2.0
+
+A new control page and a service list. Your old shows open as they were and your existing Stream Deck buttons keep working.
+
+What's new:
+- A new control page laid out like ProPresenter: a toolbar, thumbnails of your media, LIVE and NEXT boxes, a preview, clear buttons, and Settings > Advanced.
+- Service list: your scenes in service order, with section headers. Press Space or the arrow keys, or use Next and Previous on the Stream Deck (/api/next and /api/prev), to step through the service. "Save wall as scene" adds what is on the wall right now to the list, and a scene editor lets you change what each scene does.
+- Numbered layers for each show, up to 12. Rename them, reorder them, and choose for each one whether it shows one thing at a time or several at once. Any kind of media can go on any layer. A layers strip lets you fire one layer by hand.
+- ProPresenter cues can now fire a scene.
+
+Old shows and buttons:
+- Shows made with 0.1.0 are converted automatically when you open them.
+- Existing Stream Deck and Companion buttons keep working.
+
+Fixes:
+- The release build now attaches the Mac files to a release made on GitHub's website.
+
+Good to know:
+- Double-clicking a tile also fires it. To edit a tile, right-click it or use its gear.
+- Tested in the browser and with 54 automated tests. The checks in the Mac app itself (Electron) are still to be done on a Mac.
+
 ## 0.1.0
 
 First release. WAVS Wall is a simple LED wall playback app for the Mac Studio, built to replace Resolume or ProVideoPlayer for church services and live events.
