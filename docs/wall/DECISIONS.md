@@ -10,3 +10,5 @@
 | Dec 8 | Agent team: Lead + 7 agents, one owner per file (see CLAUDE.md) | Covers all 18 roles without agents colliding in the same files |
 | Dec 8 | Test first on the user's own computer, then the Mac Studio | User's choice; gets Electron-level verification early |
 | Dec 8 | Resolume/ProVideoPlayer kept ready as a fallback for Dec 27 | User's choice |
+| Dec 8 | Control page redesigned in the ProPresenter layout (toolbar, sidebar, thumbnail rows, preview + clear buttons, media bin). Mockup: `docs/wall/mockups/live.html` | The team knows ProPresenter by heart; ProVideoPlayer feels complicated. Same features, new layout |
+| Dec 8 | **Scenes**: one click takes the wall to a saved state (several cues across rows, layers to clear, lyrics on/off). "Save wall as scene" captures what's live. Fired from the app, `/api/scene/:ref`, OSC `/wall/scene`, `fire/NAME`, and ProPresenter cues. Not called "Looks" (ProPresenter uses that word for something else) | Events often need several things to change at once. Backwards compatible: shows without scenes load unchanged |

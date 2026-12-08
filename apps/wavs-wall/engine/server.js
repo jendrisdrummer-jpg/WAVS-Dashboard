@@ -13,7 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { WebSocketServer } from 'ws';
-import { LAYERS, LAYER_IDS, defaultShow, layerAlias, mediaKind, newId, normalizeShow, resolveCue, LAYERS as L } from './show.js';
+import { LAYERS, LAYER_IDS, defaultShow, layerAlias, mediaKind, newId, normalizeShow, resolveCue, resolveScene, normalizeScene, LAYERS as L } from './show.js';
 import { LyricsFeed } from './propresenter.js';
 import { startOscServer } from './osc.js';
 
@@ -94,6 +94,7 @@ export function createWall(opts = {}) {
     devices: { video: [], audioout: [], at: 0 },
     displays: [],
     seq: 0,
+    scene: null, // the last scene fired: { id, at }
   };
 
   // ---------- Network clients ----------
@@ -160,7 +161,12 @@ export function createWall(opts = {}) {
   const commands = {
     fire(ref, { from } = {}) {
       const cue = typeof ref === 'object' && ref ? ref : resolveCue(show, ref);
-      if (!cue) throw new Error(`No cue called "${ref}"`);
+      if (!cue) {
+        // Companion's "fire/NAME" also works for a scene.
+        const scene = typeof ref !== 'object' && resolveScene(show, ref);
+        if (scene && !/^\d+$/.test(String(ref).trim())) return commands.scene(scene);
+        throw new Error(`No cue called "${ref}"`);
+      }
       const layer = cue.layer;
       if (layer === 'graphics') {
         const on = live.layers.graphics.some((g) => g.cueId === cue.id);
@@ -179,6 +185,45 @@ export function createWall(opts = {}) {
       }
       liveChanged();
       return cue;
+    },
+    /**
+     * Fire a scene: take the wall to that state in one step (one message to the output, so the fades start together).
+     * Anything already showing that the scene wants stays as it is (a playing clip is not restarted).
+     */
+    scene(ref) {
+      const scene = typeof ref === 'object' && ref ? ref : resolveScene(show, ref);
+      if (!scene) throw new Error(`No scene called "${ref}"`);
+      const cues = scene.cueIds.map(findCue).filter(Boolean);
+      for (const l of ['bg', 'camera', 'video']) {
+        const want = cues.filter((c) => c.layer === l).at(-1);
+        if (want) { if (live.layers[l]?.cueId !== want.id) { take(l, want); if (l === 'video') live.time = null; } }
+        else if (scene.clear.includes(l)) { live.layers[l] = null; if (l === 'video') live.time = null; }
+      }
+      const gfx = cues.filter((c) => c.layer === 'graphics');
+      if (scene.clear.includes('graphics')) live.layers.graphics = live.layers.graphics.filter((g) => gfx.some((c) => c.id === g.cueId));
+      for (const c of gfx) {
+        if (!live.layers.graphics.some((g) => g.cueId === c.id)) { live.seq++; live.layers.graphics.push({ cueId: c.id, seq: live.seq, at: Date.now() }); }
+      }
+      if (scene.lyrics !== 'keep') live.lyrics.on = scene.lyrics === 'on';
+      live.scene = { id: scene.id, at: Date.now() };
+      liveChanged();
+      return scene;
+    },
+    /** Save what's on the wall now as a new scene (it reproduces the wall exactly: empty layers get cleared). */
+    saveScene(name) {
+      const cueIds = [];
+      for (const l of ['bg', 'camera', 'video']) if (live.layers[l]) cueIds.push(live.layers[l].cueId);
+      for (const g of live.layers.graphics) cueIds.push(g.cueId);
+      const n = (show.scenes?.length || 0) + 1;
+      const scene = normalizeScene({
+        name: (typeof name === 'string' && name.trim()) || `Scene ${n}`,
+        cueIds,
+        clear: ['bg', 'camera', 'video', 'graphics'],
+        lyrics: live.lyrics.on ? 'on' : 'off',
+      }, show.cues.map((c) => c.id));
+      show.scenes = [...(show.scenes || []), scene];
+      showChanged();
+      return scene;
     },
     /** Turn a graphic on or off explicitly (Companion buttons). */
     graphic(ref, on) {
@@ -286,8 +331,10 @@ export function createWall(opts = {}) {
       if (!changed || !matches(t, now)) continue;
       try {
         if (t.action === 'clear') commands.clear(t.layer);
+        else if (t.action === 'scene') { if (t.sceneId) commands.scene(t.sceneId); }
         else if (t.cueId) commands.fire(t.cueId, { from: 'trigger' });
-        log(`Trigger: ${t.field} "${now}" -> ${t.action === 'clear' ? `clear ${t.layer}` : findCue(t.cueId)?.name}`);
+        const what = t.action === 'clear' ? `clear ${t.layer}` : t.action === 'scene' ? `scene ${show.scenes.find((k) => k.id === t.sceneId)?.name}` : findCue(t.cueId)?.name;
+        log(`Trigger: ${t.field} "${now}" -> ${what}`);
       } catch (err) { log(`Trigger failed: ${err.message}`); }
     }
   }
@@ -319,7 +366,9 @@ export function createWall(opts = {}) {
     // Names can be edited, though.
     const names = new Map((Array.isArray(req.body.show?.media) ? req.body.show.media : []).map((m) => [m?.id, m?.name]));
     const media = show.media.map((m) => (typeof names.get(m.id) === 'string' && names.get(m.id).trim() ? { ...m, name: names.get(m.id) } : m));
-    show = normalizeShow({ ...req.body.show, media });
+    // A page that doesn't know about scenes (older build) keeps the server's scenes.
+    const scenes = Array.isArray(req.body.show?.scenes) ? req.body.show.scenes : show.scenes;
+    show = normalizeShow({ ...req.body.show, media, scenes });
     pruneLive();
     if (JSON.stringify(show.lyrics.pp) + show.lyrics.source !== before) applyLyricsSource();
     events.emit('settings', show.settings);
@@ -339,6 +388,7 @@ export function createWall(opts = {}) {
   };
   for (const method of ['get', 'post']) {
     app[method]('/api/fire/:ref', cmd((req) => run('fire', req.params.ref)));
+    app[method]('/api/scene/:ref', cmd((req) => run('scene', req.params.ref)));
     app[method]('/api/graphic/:ref/:on', cmd((req) => run('graphic', req.params.ref, req.params.on)));
     app[method]('/api/clear', cmd(() => run('clear', 'all')));
     app[method]('/api/clear/:layer', cmd((req) => run('clear', req.params.layer)));
@@ -534,6 +584,7 @@ export function createWall(opts = {}) {
     const flag = a0 === undefined || a0 === null ? 'toggle' : a0 === true || Number(a0) >= 1 || a0 === 'on' ? 'on' : 'off';
     switch ((name || '').toLowerCase()) {
       case 'fire': case 'cue': case 'go': run('fire', pathArg ?? a0); break;
+      case 'scene': run('scene', pathArg ?? a0); break;
       case 'graphic': run('graphic', pathArg ?? a0, pathArg !== undefined ? (a0 === undefined ? 'toggle' : flag === 'on') : 'toggle'); break;
       case 'clear': run('clear', pathArg ?? a0 ?? 'all'); break;
       case 'next': run('next', pathArg ?? a0, 1); break;

@@ -33,6 +33,10 @@
 - [x] Lead: restore the wall after a restart (engine, Dec 8)
 - [ ] output-engineer: relaunch automatically after a full app crash; operator-ux: show "restored after restart" on the control page
 - [x] Fixed in code (verify on Mac): #26 quit, #27 capture replug, #28 display replug, #29 fullscreen churn, #30 Companion IP
+- [x] Lead: Scenes in the engine (show format, `scene`/`saveScene` commands, HTTP/OSC, triggers) (Dec 8)
+- [ ] operator-ux: control page redesign in the ProPresenter layout + Scenes row (target Dec 15, before the Dec 22 freeze)
+- [ ] qa-engineer: regression tests for Scenes; checklist steps for Scenes and the new layout
+- [ ] integrations-engineer: Scenes in the README Companion section
 ### Next (M2)
 - [ ] integrations-engineer: real ProPresenter test; Companion button page
 - [ ] qa-engineer: 8-hour soak script and run; performance numbers on the Mac Studio

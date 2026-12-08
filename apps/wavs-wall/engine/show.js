@@ -200,6 +200,12 @@ export function normalizeShow(input) {
   };
 
   const cueIdList = cues.map((c) => c.id);
+  const sceneIds = new Set();
+  const scenes = arr(s.scenes).slice(0, 500).map((k) => normalizeScene(k, cueIdList)).filter((k) => {
+    if (sceneIds.has(k.id)) return false;
+    sceneIds.add(k.id);
+    return true;
+  });
   const triggers = arr(s.triggers).slice(0, 500).map((t) => {
     t = obj(t);
     return {
@@ -208,8 +214,9 @@ export function normalizeShow(input) {
       field: oneOf(t.field, ['group', 'presentation', 'text'], 'group'),
       match: oneOf(t.match, ['contains', 'is', 'starts'], 'contains'),
       value: str(t.value, '', 200),
-      action: oneOf(t.action, ['fire', 'clear'], 'fire'),
+      action: oneOf(t.action, ['fire', 'clear', 'scene'], 'fire'),
       cueId: cueIdList.includes(t.cueId) ? t.cueId : null,
+      sceneId: sceneIds.has(t.sceneId) ? t.sceneId : null,
       layer: oneOf(t.layer, LAYER_IDS, 'bg'),
     };
   });
@@ -237,11 +244,50 @@ export function normalizeShow(input) {
     screens,
     media,
     cues,
+    scenes,
     layers,
     lyrics,
     triggers,
     settings,
   };
+}
+
+/** Layers a scene can set. Lyrics is on/off only. */
+export const SCENE_LAYERS = ['bg', 'camera', 'video', 'graphics', 'lyrics'];
+
+/**
+ * A scene fires several things at once: it takes the wall to a state.
+ *   cueIds: what to put on (at most one per layer for bg/camera/video; any number of graphics).
+ *   clear:  layers to empty if the scene puts nothing on them (for graphics: remove graphics not in the scene).
+ *   lyrics: 'on' | 'off' | 'keep'.
+ */
+export function normalizeScene(k, cueIdList = []) {
+  k = obj(k);
+  const ids = [...new Set(arr(k.cueIds).filter((id) => typeof id === 'string' && cueIdList.includes(id)))].slice(0, 50);
+  return {
+    id: str(k.id, '', 40) || newId('s_'),
+    name: str(k.name, 'Scene', 120) || 'Scene',
+    color: /^#[0-9a-f]{6}$/i.test(k.color) ? k.color : '',
+    cueIds: ids,
+    clear: [...new Set(arr(k.clear).filter((l) => SCENE_LAYERS.includes(l) && l !== 'lyrics'))],
+    lyrics: oneOf(k.lyrics, ['on', 'off', 'keep'], 'keep'),
+  };
+}
+
+/** Find a scene: id, exact name (any case), "scene/2", or its number in the list. */
+export function resolveScene(show, ref) {
+  if (ref === undefined || ref === null) return null;
+  const r = String(ref).trim();
+  if (!r) return null;
+  const scenes = show.scenes || [];
+  const byId = scenes.find((k) => k.id === r);
+  if (byId) return byId;
+  const lower = r.toLowerCase();
+  const byName = scenes.find((k) => k.name.toLowerCase() === lower);
+  if (byName) return byName;
+  const m = /^(?:scenes?\s*[/:.\s]\s*)?(\d+)$/i.exec(r);
+  if (m) return scenes[Number(m[1]) - 1] || null;
+  return null;
 }
 
 /** Find a cue from what an operator or Companion sends: id, exact name, "layer/3", "bg:3", or a plain number. */
