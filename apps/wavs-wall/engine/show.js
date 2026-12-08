@@ -300,6 +300,7 @@ export function normalizeShow(input) {
   return {
     version: 2,
     name: str(s.name, 'My show', 80) || 'My show',
+    folder: str(s.folder, '', 60).trim(), // a folder in the shows list ('' = none)
     canvas: { w: Math.round(num(canvas.w, 1792, 16, 16384)), h: Math.round(num(canvas.h, 512, 16, 16384)) },
     screens,
     media,

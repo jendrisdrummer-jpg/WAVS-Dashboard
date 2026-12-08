@@ -529,17 +529,65 @@ export function createWall(opts = {}) {
       try {
         const s = JSON.parse(await fsp.readFile(path.join(showsDir, f), 'utf8'));
         const st = await fsp.stat(path.join(showsDir, f));
-        list.push({ slug: f.replace(/\.json$/, ''), name: s.name || f, modified: st.mtimeMs, cues: s.cues?.length || 0 });
+        list.push({ slug: f.replace(/\.json$/, ''), name: s.name || f, folder: typeof s.folder === 'string' ? s.folder : '', modified: st.mtimeMs, cues: s.cues?.length || 0 });
       } catch { /* skip broken */ }
     }
-    res.json({ current: slug, shows: list.sort((a, b) => b.modified - a.modified) });
+    const folders = [...new Set([...readFolders(), ...list.map((x) => x.folder).filter(Boolean)])].sort((a, b) => a.localeCompare(b));
+    res.json({ current: slug, shows: list.sort((a, b) => b.modified - a.modified), folders });
+  });
+
+  // Folders in the shows list. A show's folder is saved in the show; this file only remembers empty folders.
+  const foldersFile = path.join(dataDir, 'folders.json');
+  const cleanFolder = (v) => String(v ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 60);
+  function readFolders() {
+    try { const a = JSON.parse(fs.readFileSync(foldersFile, 'utf8')); return Array.isArray(a) ? a.map(cleanFolder).filter(Boolean) : []; } catch { return []; }
+  }
+  function writeFolders(list) {
+    fs.writeFileSync(foldersFile + '.tmp', JSON.stringify([...new Set(list)]));
+    fs.renameSync(foldersFile + '.tmp', foldersFile);
+  }
+  app.post('/api/folders', (req, res) => {
+    const name = cleanFolder(req.body.name);
+    if (!name) return res.status(400).json({ ok: false, error: 'A folder needs a name.' });
+    writeFolders([...readFolders(), name]);
+    res.json({ ok: true, name });
+  });
+  app.delete('/api/folders/:name', async (req, res) => {
+    const name = cleanFolder(req.params.name);
+    for (const f of await fsp.readdir(showsDir)) {
+      if (!f.endsWith('.json')) continue;
+      try { if (JSON.parse(await fsp.readFile(path.join(showsDir, f), 'utf8')).folder === name) return res.status(400).json({ ok: false, error: 'Move or delete the shows in this folder first.' }); } catch { /* skip */ }
+    }
+    writeFolders(readFolders().filter((x) => x !== name));
+    res.json({ ok: true });
+  });
+  /** Move a show (open or not) into a folder; '' takes it out of any folder. */
+  app.post('/api/shows/move', (req, res) => {
+    const s = String(req.body.slug || '');
+    const folder = cleanFolder(req.body.folder);
+    if (!/^[\w-]+$/.test(s) || !fs.existsSync(showPath(s))) return res.status(404).json({ ok: false, error: 'Show not found' });
+    if (s === slug) { show.folder = folder; showChanged(); writeSync(); }
+    else {
+      let data;
+      try { data = JSON.parse(fs.readFileSync(showPath(s), 'utf8')); } catch (err) { return res.status(500).json({ ok: false, error: `Could not read that show: ${err.message}` }); }
+      data.folder = folder;
+      fs.writeFileSync(showPath(s) + '.tmp', JSON.stringify(data, null, 2));
+      fs.renameSync(showPath(s) + '.tmp', showPath(s));
+    }
+    if (folder) writeFolders([...readFolders(), folder]);
+    res.json({ ok: true });
   });
   app.post('/api/shows', (req, res) => {
     const name = String(req.body.name || 'New show').slice(0, 80);
     let s = slugify(name);
     for (let i = 2; fs.existsSync(showPath(s)); i++) s = `${slugify(name)}-${i}`;
     writeSync();
-    const fresh = req.body.copy ? normalizeShow({ ...JSON.parse(JSON.stringify(show)), name }) : normalizeShow({ ...defaultShow(name), screens: show.screens, canvas: show.canvas, lyrics: show.lyrics, settings: show.settings });
+    // A new show starts in the folder you ask for (or the current show's), with this venue's screens, layers,
+    // lyrics style and settings, and no cues or scenes.
+    const folder = req.body.folder === undefined ? show.folder : cleanFolder(req.body.folder);
+    const fresh = req.body.copy
+      ? normalizeShow({ ...JSON.parse(JSON.stringify(show)), name, folder })
+      : normalizeShow({ ...defaultShow(name), folder, screens: show.screens, canvas: show.canvas, layers: show.layers, lyrics: show.lyrics, settings: show.settings });
     slug = s;
     show = fresh;
     live.layers = emptyLayers();

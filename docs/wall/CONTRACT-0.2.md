@@ -39,3 +39,9 @@ Owner: Lead. Everything here is backwards compatible with 0.1 show files (they l
 ## Output reports (renderer, playback-engineer)
 - `{ type: 'time', layer, cueId, seq, t, d }` for the clip being timed: the newest playing clip that doesn't loop, else the newest video.
 - `{ type: 'ended', layer, seq, cueId }` (unchanged; now any layer).
+
+## Show folders (0.2.1)
+- `show.folder`: a folder name in the shows list ('' = none).
+- `GET /api/shows` → `{ current, shows: [{ slug, name, folder, modified, cues }], folders: [names] }`.
+- `POST /api/shows { name, folder?, copy? }`: a new show goes in `folder` (default: the current show's) and keeps this venue's screens, layers, lyrics style and settings.
+- `POST /api/folders { name }`, `DELETE /api/folders/:name` (refused while shows are in it), `POST /api/shows/move { slug, folder }`.
