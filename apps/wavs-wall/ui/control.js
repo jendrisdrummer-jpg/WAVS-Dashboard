@@ -874,13 +874,13 @@ async function dropOnLayer(layerId, e) {
 }
 
 // ---- thumbnails: one frame per video, grabbed once and kept as a small picture (no videos left running)
-const MEDIA = new Map(); // media id -> { thumb, dur, failed }
+const MEDIA = new Map(); // media FILE name -> { thumb, dur, failed } (by file, so library files that are not in this show get thumbnails too)
 const thumbQueue = [];
 let thumbBusy = false;
 const mediaSrc = (m) => `/media/${encodeURIComponent(m.file)}`;
 function queueThumb(m) {
-  if (MEDIA.has(m.id)) return;
-  MEDIA.set(m.id, { pending: true });
+  if (MEDIA.has(m.file)) return;
+  MEDIA.set(m.file, { pending: true });
   thumbQueue.push(m);
   pumpThumbs();
 }
@@ -903,8 +903,8 @@ function grabFrame(m) {
       v.onloadedmetadata = v.onseeked = v.onerror = null;
       v.removeAttribute('src');
       v.load();
-      MEDIA.set(m.id, { thumb, dur, failed: !thumb });
-      paintMedia(m.id);
+      MEDIA.set(m.file, { thumb, dur, failed: !thumb });
+      paintMedia(m);
       resolve();
     };
     const timer = setTimeout(() => fin(null), 8000);
@@ -923,22 +923,21 @@ function grabFrame(m) {
   });
 }
 function fillVThumb(th, m) {
-  const r = MEDIA.get(m.id);
+  const r = MEDIA.get(m.file);
   if (r?.thumb) th.replaceChildren(h('img', { src: r.thumb, draggable: false }));
   else { th.replaceChildren(ic('video', 'l')); if (!r) queueThumb(m); }
 }
-function paintMedia(id) {
-  const m = mediaById(id);
-  if (!m) return;
-  for (const th of document.querySelectorAll(`[data-vthumb="${id}"]`)) fillVThumb(th, m);
-  const dur = MEDIA.get(id)?.dur;
-  for (const d of document.querySelectorAll(`[data-vdur="${id}"]`)) { d.dataset.static = dur ? fmtTime(dur) : ''; d.textContent = d.dataset.static; }
+function paintMedia(m) {
+  const sel = CSS.escape(m.file);
+  for (const th of document.querySelectorAll(`[data-vthumb="${sel}"]`)) fillVThumb(th, m);
+  const dur = MEDIA.get(m.file)?.dur;
+  for (const d of document.querySelectorAll(`[data-vdur="${sel}"]`)) { d.dataset.static = dur ? fmtTime(dur) : ''; d.textContent = d.dataset.static; }
 }
-const durText = (m) => { const d = MEDIA.get(m.id)?.dur; return d ? fmtTime(d) : ''; };
+const durText = (m) => { const d = MEDIA.get(m.file)?.dur; return d ? fmtTime(d) : ''; };
 function mediaTh(m) {
   const th = h('div', { class: `th${m.kind === 'image' ? ' checker' : ''}` });
   if (m.kind === 'image') th.append(h('img', { src: mediaSrc(m), loading: 'lazy', draggable: false }));
-  else if (m.kind === 'video') { th.dataset.vthumb = m.id; fillVThumb(th, m); }
+  else if (m.kind === 'video') { th.dataset.vthumb = m.file; fillVThumb(th, m); }
   else th.append(ic('music', 'l'));
   return th;
 }
@@ -958,7 +957,7 @@ function cueTile(c, idx, { mini = false } = {}) {
   if (m && (m.kind === 'audio' || (isVideo && c.audio))) ico.append(ic('volume', 's'));
   if (isVideo && (c.loop || c.end === 'loop')) ico.append(ic('repeat', 's'));
   const tgt = c.target !== layerById(c.layer)?.defaults.target ? targetShort(c.target) : '';
-  const dur = h('span', { class: 'dur', 'data-cue-dur': c.id, 'data-vdur': isVideo ? m.id : null }, isVideo ? durText(m) : '');
+  const dur = h('span', { class: 'dur', 'data-cue-dur': c.id, 'data-vdur': isVideo ? m.file : null }, isVideo ? durText(m) : '');
   dur.dataset.static = dur.textContent;
   const card = h('div', { class: `cue${mini ? ' mini' : ''}${S.sel === c.id ? ' sel' : ''}`, 'data-cue': c.id, 'data-layer': c.layer, draggable: true, title: `${c.name}: click to put it on the wall`, style: { '--lb': `color-mix(in srgb, ${lcol(c.layer)} 70%, #000)` } },
     cueThumb(c), mini ? null : ico, tgt && !mini ? h('span', { class: 'tgt' }, tgt) : null, dur,
@@ -1182,7 +1181,7 @@ function renderBinItems() {
   const input = h('input', { type: 'file', multiple: true, accept: 'video/*,image/*,audio/*,.mov,.mp4,.m4v,.webm', style: { display: 'none' }, onchange: async (e) => { await uploadFiles([...e.target.files]); renderBinItems(); } });
   const t = list.map((m) => {
     const th = mediaTh(m);
-    if (m.kind === 'video') { const d = h('span', { class: 'dur', 'data-vdur': m.id }, durText(m)); d.dataset.static = d.textContent; th.append(d); }
+    if (m.kind === 'video') { const d = h('span', { class: 'dur', 'data-vdur': m.file }, durText(m)); d.dataset.static = d.textContent; th.append(d); }
     return binTile(th, m.name, { 'text/media': m.id });
   });
   box.replaceChildren(...t,
@@ -1245,7 +1244,7 @@ function addCueDialog(layer) {
 
 function mediaTile(m, onpick) {
   const th = mediaTh(m);
-  if (m.kind === 'video') { const d = h('span', { class: 'dur', 'data-vdur': m.id }, durText(m)); d.dataset.static = d.textContent; th.append(d); }
+  if (m.kind === 'video') { const d = h('span', { class: 'dur', 'data-vdur': m.file }, durText(m)); d.dataset.static = d.textContent; th.append(d); }
   return h('div', { class: `media-item${onpick ? ' pickable' : ''}`, onclick: onpick },
     th,
     h('div', { class: 'meta' }, h('b', {}, m.name), h('span', { class: 'hint', style: { margin: 0 } }, `${m.kind} · ${fmtSize(m.size)}`)));
