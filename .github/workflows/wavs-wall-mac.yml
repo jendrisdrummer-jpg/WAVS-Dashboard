@@ -1,0 +1,34 @@
+# Builds the WAVS Wall Mac app (.dmg) whenever apps/wavs-wall changes, or on demand from the Actions tab.
+# Download it from the run's "Artifacts" section.
+name: WAVS Wall Mac app
+on:
+  workflow_dispatch:
+  push:
+    paths: ['apps/wavs-wall/**', '.github/workflows/wavs-wall-mac.yml']
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: apps/wavs-wall } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts
+      - run: npm test
+  mac:
+    needs: test
+    runs-on: macos-latest
+    defaults: { run: { working-directory: apps/wavs-wall } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      # Not signed with an Apple Developer ID: the first time, right-click the app and choose Open.
+      - run: npx electron-builder --mac dmg --universal --publish never
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WAVS-Wall-mac
+          path: apps/wavs-wall/dist/*.dmg
+          if-no-files-found: error

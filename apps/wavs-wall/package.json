@@ -1,0 +1,51 @@
+{
+  "name": "wavs-wall",
+  "productName": "WAVS Wall",
+  "version": "0.1.0",
+  "description": "Simple LED wall playback for church services and live events: layers, cued clips, background loops, ProPresenter lyrics, cameras and Companion control.",
+  "private": true,
+  "type": "module",
+  "main": "electron/main.mjs",
+  "scripts": {
+    "start": "electron .",
+    "browser": "node bin/start.js",
+    "test": "node --test test/*.test.js",
+    "dist": "electron-builder --mac --universal",
+    "dist:dir": "electron-builder --mac --dir"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^5.2.1",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "electron": "^45.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "com.wavs.wall",
+    "productName": "WAVS Wall",
+    "files": [
+      "electron/**",
+      "engine/**",
+      "ui/**",
+      "package.json"
+    ],
+    "mac": {
+      "category": "public.app-category.video",
+      "target": [
+        "dmg"
+      ],
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "extendInfo": {
+        "NSCameraUsageDescription": "WAVS Wall shows your capture devices (ATEM output, ProPresenter lyrics) on the LED wall.",
+        "NSMicrophoneUsageDescription": "WAVS Wall does not record audio; macOS asks because capture devices can carry sound.",
+        "NSLocalNetworkUsageDescription": "WAVS Wall talks to ProPresenter and Bitfocus Companion on your network."
+      },
+      "identity": "-"
+    }
+  }
+}

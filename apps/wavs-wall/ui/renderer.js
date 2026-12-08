@@ -1,0 +1,510 @@
+/**
+ * Draws the LED canvas: layers, cues, lyrics, blackout, master and the test pattern.
+ * The same code runs in the output window (full size, with sound) and in the control page's preview
+ * (scaled down, muted), so what the operator sees is what's on the wall.
+ */
+export const LAYER_ORDER = ['bg', 'camera', 'video', 'graphics'];
+
+export class Renderer {
+  /**
+   * @param {HTMLElement} host
+   * @param {{role:'output'|'preview', report?:(msg)=>void, mediaBase?:string}} opts
+   */
+  constructor(host, opts = {}) {
+    this.host = host;
+    this.role = opts.role || 'preview';
+    this.report = opts.report || (() => {});
+    this.mediaBase = opts.mediaBase || '/media/';
+    // The preview on another computer can't open the Mac's capture devices, so it shows a placeholder.
+    this.cameras = opts.cameras ?? true;
+    this.show = null;
+    this.live = null;
+    this.items = new Map(); // key -> item {key, layer, cueId, seq, el, sig, ...}
+    this.streams = new Map(); // deviceId -> Promise<MediaStream>
+    this.root = el('div', 'wall-root');
+    this.layerEls = {};
+    for (const l of [...LAYER_ORDER, 'lyrics']) {
+      this.layerEls[l] = el('div', `wall-layer wall-layer-${l}`);
+      this.root.append(this.layerEls[l]);
+    }
+    this.masterEl = el('div', 'wall-master');
+    this.blackoutEl = el('div', 'wall-blackout');
+    this.testEl = el('div', 'wall-test');
+    this.maskEl = el('div', 'wall-mask');
+    this.root.append(this.masterEl, this.blackoutEl, this.maskEl, this.testEl);
+    host.append(this.root);
+    this.lyricsState = { key: null, node: null, captureEl: null };
+    this.audioSinkId = '';
+    this.loop = this.loop.bind(this);
+    requestAnimationFrame(this.loop);
+    if (this.role === 'output') this.timeTimer = setInterval(() => this.reportTime(), 250);
+  }
+
+  // ---------------------------------------------------------------- geometry
+  rectFor(target) {
+    const { canvas, screens } = this.show;
+    if (target === 'span' || target === 'all') return { x: 0, y: 0, w: canvas.w, h: canvas.h };
+    const s = screens.find((x) => x.id === target);
+    return s ? { x: s.x, y: s.y, w: s.w, h: s.h } : { x: 0, y: 0, w: canvas.w, h: canvas.h };
+  }
+  regionsFor(target) {
+    if (target === 'all') return this.show.screens.map((s) => ({ x: s.x, y: s.y, w: s.w, h: s.h }));
+    return [this.rectFor(target)];
+  }
+
+  // ---------------------------------------------------------------- state in
+  setShow(show) {
+    const prevSig = this.show ? JSON.stringify([this.show.canvas, this.show.screens]) : '';
+    this.show = show;
+    const { w, h } = show.canvas;
+    Object.assign(this.root.style, { width: `${w}px`, height: `${h}px` });
+    for (const l of LAYER_ORDER) this.layerEls[l].style.opacity = show.layers[l]?.opacity ?? 1;
+    this.layerEls.lyrics.style.opacity = show.lyrics.opacity;
+    if (prevSig !== JSON.stringify([show.canvas, show.screens])) {
+      this.drawMask();
+      this.drawTest();
+      // Regions moved: rebuild everything on screen.
+      for (const it of this.items.values()) this.removeItem(it, 0);
+      this.items.clear();
+      this.lyricsState.key = null;
+    }
+    if (this.live) this.sync();
+    this.setAudioSink(show.settings.audioSinkId);
+    this.onResize?.();
+  }
+
+  setLive(live) {
+    this.live = live;
+    if (this.show) this.sync();
+  }
+
+  sync() {
+    const { show, live } = this;
+    this.masterEl.style.opacity = String(1 - (live.master ?? 1));
+    this.blackoutEl.classList.toggle('on', Boolean(live.blackout));
+    this.testEl.classList.toggle('on', Boolean(live.test));
+
+    // Which cue instances should be on screen?
+    const want = new Map();
+    for (const layer of ['bg', 'camera', 'video']) {
+      const l = live.layers[layer];
+      if (l) want.set(`${layer}:${l.seq}`, { layer, ...l });
+    }
+    for (const g of live.layers.graphics || []) want.set(`graphics:${g.seq}`, { layer: 'graphics', ...g });
+
+    for (const [key, w] of want) {
+      const cue = show.cues.find((c) => c.id === w.cueId);
+      if (!cue) continue;
+      const sig = cueSig(cue, show);
+      const it = this.items.get(key);
+      if (it && it.sig === sig) continue;
+      if (it) {
+        // Same cue edited while live: update in place where possible.
+        if (it.mediaSig === mediaSig(cue)) { this.updateItem(it, cue); it.sig = sig; continue; }
+        this.removeItem(it, 0.2);
+        this.items.delete(key);
+      }
+      const fade = cue.fade ?? show.layers[w.layer]?.fade ?? 0.5;
+      const item = this.createItem(key, w, cue);
+      this.items.set(key, item);
+      // Crossfade: the new one fades in on top; older ones on the same (non-graphics) layer fade away.
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        item.el.style.transition = `opacity ${fade}s ease`;
+        item.el.style.opacity = '1';
+      }));
+      if (w.layer !== 'graphics') {
+        for (const other of this.items.values()) {
+          if (other !== item && other.layer === w.layer && !want.has(other.key)) {
+            this.removeItem(other, fade, true);
+            this.items.delete(other.key);
+          }
+        }
+      }
+    }
+    for (const it of [...this.items.values()]) {
+      if (!want.has(it.key)) {
+        const cue = show.cues.find((c) => c.id === it.cueId);
+        this.removeItem(it, cue?.fade ?? show.layers[it.layer]?.fade ?? 0.5);
+        this.items.delete(it.key);
+      }
+    }
+    this.syncLyrics();
+  }
+
+  // ---------------------------------------------------------------- cue items
+  createItem(key, w, cue) {
+    const item = { key, layer: w.layer, cueId: cue.id, seq: w.seq, sig: cueSig(cue, this.show), mediaSig: mediaSig(cue), el: el('div', 'wall-item'), regions: [], primary: null, mirrors: [], ended: false };
+    item.el.style.opacity = '0';
+    this.layerEls[w.layer].append(item.el);
+    this.buildContent(item, cue);
+    return item;
+  }
+
+  buildContent(item, cue) {
+    item.el.textContent = '';
+    item.regions = [];
+    item.mirrors = [];
+    item.primary = null;
+    const media = cue.kind === 'media' ? this.show.media.find((m) => m.id === cue.mediaId) : null;
+    const regions = this.regionsFor(cue.target);
+    regions.forEach((r, i) => {
+      const reg = el('div', 'wall-region');
+      Object.assign(reg.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
+      const box = el('div', 'wall-box');
+      reg.append(box);
+      item.el.append(reg);
+      item.regions.push({ reg, box, rect: r });
+      let node;
+      if (cue.kind === 'color') {
+        node = el('div', 'wall-fill');
+      } else if (cue.kind === 'text') {
+        node = el('div', 'wall-text');
+        node.append(el('div', 'wall-text-inner'));
+      } else if (cue.kind === 'camera') {
+        node = document.createElement('video');
+        node.muted = true;
+        node.playsInline = true;
+        node.autoplay = true;
+        box.append(node);
+        this.attachCamera(node, cue.deviceId, cue.deviceLabel);
+        node = box.lastChild;
+      } else if (media?.kind === 'image') {
+        node = document.createElement('img');
+        node.src = this.mediaBase + encodeURIComponent(media.file);
+        node.draggable = false;
+      } else if (media?.kind === 'video' || media?.kind === 'audio') {
+        if (i === 0) {
+          node = document.createElement('video');
+          node.src = this.mediaBase + encodeURIComponent(media.file);
+          node.playsInline = true;
+          node.preload = 'auto';
+          node.loop = cue.loop || cue.end === 'loop';
+          node.muted = this.role !== 'output' || !cue.audio;
+          node.volume = cue.volume;
+          if (this.role === 'output' && this.audioSinkId && node.setSinkId) node.setSinkId(this.audioSinkId).catch(() => {});
+          node.addEventListener('ended', () => {
+            if (item.ended) return;
+            item.ended = true;
+            if (this.role === 'output') this.report({ type: 'ended', layer: item.layer, seq: item.seq, cueId: item.cueId });
+          });
+          node.addEventListener('loadedmetadata', () => { item.duration = node.duration; });
+          const p = node.play();
+          if (p) p.catch(() => { node.muted = true; node.play().catch(() => {}); });
+          item.primary = node;
+          if (media.kind === 'audio') node.style.display = 'none';
+        } else {
+          // Other screens copy frames from the first video, so they stay in sync and it decodes once.
+          node = document.createElement('canvas');
+          item.mirrors.push({ canvas: node, rect: r });
+        }
+      } else {
+        node = el('div', 'wall-missing');
+        node.textContent = cue.kind === 'media' ? 'Missing media' : '';
+      }
+      node.classList.add('wall-content');
+      box.append(node);
+      item.regions[i].node = node;
+    });
+    this.updateItem(item, cue);
+  }
+
+  updateItem(item, cue) {
+    const fx = cue.fx;
+    const filters = [];
+    if (fx.blur) filters.push(`blur(${fx.blur}px)`);
+    if (fx.brightness !== 1) filters.push(`brightness(${fx.brightness})`);
+    if (fx.contrast !== 1) filters.push(`contrast(${fx.contrast})`);
+    if (fx.saturate !== 1) filters.push(`saturate(${fx.saturate})`);
+    if (fx.hue) filters.push(`hue-rotate(${fx.hue}deg)`);
+    item.el.style.filter = filters.join(' ');
+    item.el.style.setProperty('--item-opacity', fx.opacity);
+    item.fit = cue.fit;
+    for (const r of item.regions) {
+      const b = cue.box;
+      Object.assign(r.box.style, { left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%`, opacity: fx.opacity });
+      const n = r.node;
+      if (!n) continue;
+      n.style.transform = fx.mirror ? 'scaleX(-1)' : '';
+      if (n.tagName === 'VIDEO' || n.tagName === 'IMG') n.style.objectFit = cue.fit === 'stretch' ? 'fill' : cue.fit;
+      if (cue.kind === 'color') n.style.background = cue.color2 ? `linear-gradient(135deg, ${cue.color}, ${cue.color2})` : cue.color;
+      if (cue.kind === 'text') this.styleText(n, cue.text, cue.textStyle, r.rect, b);
+    }
+    if (item.primary) {
+      item.primary.playbackRate = fx.speed;
+      item.primary.loop = cue.loop || cue.end === 'loop';
+      item.primary.volume = cue.volume;
+      item.primary.muted = this.role !== 'output' || !cue.audio;
+    }
+  }
+
+  removeItem(item, fade = 0.5, under = false) {
+    const node = item.el;
+    item.removed = true;
+    if (under) node.style.zIndex = '-1';
+    node.style.transition = `opacity ${fade}s ease`;
+    node.style.opacity = '0';
+    // Fade the sound with the picture.
+    const v = item.primary;
+    if (v && !v.muted && fade > 0) {
+      const start = v.volume;
+      const t0 = performance.now();
+      const step = () => {
+        const k = Math.min(1, (performance.now() - t0) / (fade * 1000));
+        v.volume = Math.max(0, start * (1 - k));
+        if (k < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    }
+    setTimeout(() => {
+      for (const r of item.regions) {
+        if (r.node?.tagName === 'VIDEO') { r.node.pause(); r.node.removeAttribute('src'); r.node.srcObject = null; r.node.load?.(); }
+      }
+      node.remove();
+    }, fade * 1000 + 60);
+  }
+
+  // ---------------------------------------------------------------- cameras
+  getStream(deviceId) {
+    const key = deviceId || 'default';
+    if (!this.streams.has(key)) {
+      const p = navigator.mediaDevices?.getUserMedia({
+        audio: false,
+        video: { deviceId: deviceId ? { exact: deviceId } : undefined, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 60 } },
+      }) ?? Promise.reject(new Error('No camera support here'));
+      p.catch(() => this.streams.delete(key));
+      this.streams.set(key, p);
+    }
+    return this.streams.get(key);
+  }
+  attachCamera(video, deviceId, label = '') {
+    if (!this.cameras) {
+      const ph = Object.assign(el('div', 'wall-camera-ph wall-content'), { textContent: `📷 ${label || 'Camera'}` });
+      video.replaceWith(ph);
+      return;
+    }
+    this.getStream(deviceId).then((s) => { video.srcObject = s; video.play().catch(() => {}); }).catch((err) => {
+      video.replaceWith(Object.assign(el('div', 'wall-missing'), { textContent: `Camera: ${err.message}` }));
+    });
+  }
+  releaseUnusedStreams() {
+    const used = new Set();
+    for (const it of this.items.values()) {
+      const c = this.show.cues.find((x) => x.id === it.cueId);
+      if (c?.kind === 'camera') used.add(c.deviceId || 'default');
+    }
+    if (this.show.lyrics.source === 'capture' && this.live?.lyrics.on) used.add(this.show.lyrics.captureDeviceId || 'default');
+    for (const [k, p] of this.streams) {
+      if (!used.has(k)) { p.then((s) => s.getTracks().forEach((t) => t.stop())).catch(() => {}); this.streams.delete(k); }
+    }
+  }
+
+  // ---------------------------------------------------------------- lyrics
+  syncLyrics() {
+    const { show, live } = this;
+    const ly = show.lyrics;
+    const layer = this.layerEls.lyrics;
+    const st = this.lyricsState;
+    const on = live.lyrics.on && ly.source !== 'off';
+    const rect = this.rectFor(ly.target);
+
+    if (ly.source === 'capture') {
+      const capKey = `${ly.captureDeviceId}|${ly.target}|${JSON.stringify(ly.box)}|${ly.captureBlend}|${ly.captureFit}|${JSON.stringify(show.screens)}`;
+      if (st.captureKey !== capKey || !st.captureEl) {
+        st.captureEl?.remove();
+        this.clearLyricText(0);
+        const reg = el('div', 'wall-region');
+        Object.assign(reg.style, { left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.w}px`, height: `${rect.h}px`, mixBlendMode: ly.captureBlend === 'normal' ? 'normal' : ly.captureBlend });
+        const box = el('div', 'wall-box');
+        Object.assign(box.style, { left: `${ly.box.x * 100}%`, top: `${ly.box.y * 100}%`, width: `${ly.box.w * 100}%`, height: `${ly.box.h * 100}%` });
+        const v = document.createElement('video');
+        v.muted = true; v.autoplay = true; v.playsInline = true;
+        v.className = 'wall-content';
+        v.style.objectFit = ly.captureFit === 'stretch' ? 'fill' : ly.captureFit;
+        box.append(v);
+        reg.append(box);
+        layer.append(reg);
+        reg.style.transition = `opacity ${Math.max(0.15, ly.fade)}s ease`;
+        st.captureEl = reg;
+        st.captureKey = capKey;
+        this.attachCamera(v, ly.captureDeviceId, ly.captureDeviceLabel || 'Lyrics capture');
+      }
+      st.captureEl.style.opacity = on ? '1' : '0';
+      layer.style.mixBlendMode = ly.captureBlend === 'normal' ? 'normal' : ly.captureBlend;
+      this.releaseUnusedStreams();
+      return;
+    }
+    layer.style.mixBlendMode = '';
+    if (st.captureEl) { st.captureEl.remove(); st.captureEl = null; st.captureKey = null; this.releaseUnusedStreams(); }
+
+    const text = on ? (live.lyrics.text || '') : '';
+    const key = `${text}|${JSON.stringify(ly.style)}|${JSON.stringify(ly.box)}|${ly.target}|${JSON.stringify(rect)}`;
+    if (key === st.key) return;
+    const onlyStyle = st.text === text && st.node;
+    st.key = key;
+    st.text = text;
+    if (onlyStyle) {
+      this.placeLyricNode(st.node, rect, ly);
+      return;
+    }
+    this.clearLyricText(ly.fade);
+    if (!text) return;
+    const reg = el('div', 'wall-region');
+    reg.style.opacity = '0';
+    layer.append(reg);
+    st.node = reg;
+    this.placeLyricNode(reg, rect, ly, text);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      reg.style.transition = `opacity ${ly.fade}s ease`;
+      reg.style.opacity = '1';
+    }));
+  }
+  placeLyricNode(reg, rect, ly, text) {
+    Object.assign(reg.style, { left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.w}px`, height: `${rect.h}px` });
+    let box = reg.firstChild;
+    if (!box) {
+      box = el('div', 'wall-box');
+      const t = el('div', 'wall-text');
+      t.append(el('div', 'wall-text-inner'));
+      box.append(t);
+      reg.append(box);
+    }
+    Object.assign(box.style, { left: `${ly.box.x * 100}%`, top: `${ly.box.y * 100}%`, width: `${ly.box.w * 100}%`, height: `${ly.box.h * 100}%` });
+    this.styleText(box.firstChild, text ?? this.lyricsState.text, ly.style, rect, ly.box);
+  }
+  clearLyricText(fade) {
+    const st = this.lyricsState;
+    if (st.node) {
+      const n = st.node;
+      n.style.transition = `opacity ${fade}s ease`;
+      n.style.opacity = '0';
+      setTimeout(() => n.remove(), fade * 1000 + 60);
+      st.node = null;
+    }
+  }
+
+  /** Apply a text look and shrink the text until it fits its box (when auto-fit is on). */
+  styleText(node, text, s, rect, box) {
+    const inner = node.firstChild;
+    inner.textContent = s.uppercase ? String(text).toUpperCase() : String(text);
+    Object.assign(node.style, {
+      justifyContent: { top: 'flex-start', middle: 'center', bottom: 'flex-end' }[s.valign],
+      textAlign: s.align,
+      background: s.bg ? hexA(s.bgColor, s.bgOpacity) : 'transparent',
+    });
+    Object.assign(inner.style, {
+      fontFamily: `"${s.font}", "Helvetica Neue", Helvetica, Arial, sans-serif`,
+      fontWeight: s.weight,
+      fontStyle: s.italic ? 'italic' : 'normal',
+      color: s.color,
+      lineHeight: String(s.lineHeight),
+      textShadow: s.shadow ? `0 ${2 + s.size * 0.03}px ${4 + s.size * 0.12}px rgba(0,0,0,${s.shadow})` : 'none',
+      WebkitTextStroke: s.outline ? `${s.outline}px ${s.outlineColor}` : '0',
+      paintOrder: 'stroke fill',
+    });
+    let size = s.size;
+    inner.style.fontSize = `${size}px`;
+    if (s.autoFit && text) {
+      const maxW = rect.w * box.w - 16;
+      const maxH = rect.h * box.h - 8;
+      // Measure while laid out at full size (works inside a scaled preview too).
+      let lo = 6, hi = size, guard = 0;
+      if (inner.scrollWidth > maxW + 1 || inner.scrollHeight > maxH + 1) {
+        while (hi - lo > 1 && guard++ < 14) {
+          const mid = Math.floor((lo + hi) / 2);
+          inner.style.fontSize = `${mid}px`;
+          if (inner.scrollWidth > maxW + 1 || inner.scrollHeight > maxH + 1) hi = mid; else lo = mid;
+        }
+        size = lo;
+        inner.style.fontSize = `${size}px`;
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- frame loop
+  loop() {
+    for (const it of this.items.values()) {
+      if (!it.mirrors.length || !it.primary || it.primary.readyState < 2) continue;
+      const v = it.primary;
+      for (const m of it.mirrors) {
+        const c = m.canvas;
+        const box = c.parentElement;
+        const bw = box?.clientWidth || m.rect.w;
+        const bh = box?.clientHeight || m.rect.h;
+        if (c.width !== bw || c.height !== bh) { c.width = bw; c.height = bh; }
+        drawFit(c.getContext('2d'), v, bw, bh, it.fit);
+      }
+    }
+    requestAnimationFrame(this.loop);
+  }
+
+  reportTime() {
+    const cur = this.live?.layers?.video;
+    if (!cur) return;
+    const it = this.items.get(`video:${cur.seq}`);
+    const v = it?.primary;
+    if (!v || !Number.isFinite(v.duration)) return;
+    this.report({ type: 'time', cueId: cur.cueId, seq: cur.seq, t: v.currentTime, d: v.duration });
+  }
+
+  setAudioSink(id) {
+    if (this.role !== 'output' || id === this.audioSinkId) return;
+    this.audioSinkId = id || '';
+    for (const it of this.items.values()) if (it.primary?.setSinkId) it.primary.setSinkId(this.audioSinkId).catch(() => {});
+  }
+
+  // ---------------------------------------------------------------- mask + test pattern
+  /** Black everywhere that isn't an LED screen, so the preview shows the real shapes. */
+  drawMask() {
+    const { canvas, screens } = this.show;
+    const holes = screens.map((s) => `M${s.x} ${s.y}h${s.w}v${s.h}h${-s.w}z`).join('');
+    this.maskEl.innerHTML = `<svg width="${canvas.w}" height="${canvas.h}" viewBox="0 0 ${canvas.w} ${canvas.h}"><path fill-rule="evenodd" d="M0 0h${canvas.w}v${canvas.h}h${-canvas.w}z${holes}" fill="${this.role === 'output' ? '#000' : 'rgba(10,12,16,0.92)'}"/></svg>`;
+  }
+  drawTest() {
+    const { canvas, screens } = this.show;
+    const parts = [`<svg width="${canvas.w}" height="${canvas.h}" viewBox="0 0 ${canvas.w} ${canvas.h}" font-family="Helvetica, Arial, sans-serif">`,
+      `<defs><pattern id="g" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#555" stroke-width="1"/></pattern></defs>`,
+      `<rect width="${canvas.w}" height="${canvas.h}" fill="#111"/><rect width="${canvas.w}" height="${canvas.h}" fill="url(#g)"/>`];
+    for (const s of screens) {
+      const fs = Math.max(10, Math.min(s.w / 9, s.h / 5, 64));
+      const vertical = s.h > s.w * 1.6;
+      parts.push(`<rect x="${s.x + 1}" y="${s.y + 1}" width="${s.w - 2}" height="${s.h - 2}" fill="${s.color}" fill-opacity="0.25" stroke="${s.color}" stroke-width="2"/>`,
+        `<line x1="${s.x}" y1="${s.y}" x2="${s.x + s.w}" y2="${s.y + s.h}" stroke="${s.color}" stroke-opacity="0.7"/>`,
+        `<line x1="${s.x + s.w}" y1="${s.y}" x2="${s.x}" y2="${s.y + s.h}" stroke="${s.color}" stroke-opacity="0.7"/>`,
+        `<circle cx="${s.x + s.w / 2}" cy="${s.y + s.h / 2}" r="${Math.min(s.w, s.h) * 0.3}" fill="none" stroke="#fff" stroke-opacity="0.6" stroke-width="2"/>`);
+      const label = `<tspan x="0" dy="0">${esc(s.name)}</tspan><tspan x="0" dy="${fs * 1.1}" font-size="${fs * 0.55}">${s.w}×${s.h} @ ${s.x},${s.y}</tspan>`;
+      const tx = s.x + s.w / 2, ty = s.y + s.h / 2 - fs * 0.2;
+      parts.push(`<text transform="translate(${tx} ${ty})${vertical ? ' rotate(-90)' : ''}" fill="#fff" font-size="${fs}" font-weight="700" text-anchor="middle" stroke="#000" stroke-width="3" paint-order="stroke">${label}</text>`);
+      // Corner marks so you can check nothing is cut off on the LED processor.
+      for (const [cx, cy] of [[s.x, s.y], [s.x + s.w, s.y], [s.x, s.y + s.h], [s.x + s.w, s.y + s.h]]) {
+        parts.push(`<circle cx="${cx}" cy="${cy}" r="10" fill="#fff"/>`);
+      }
+    }
+    parts.push('</svg>');
+    this.testEl.innerHTML = parts.join('');
+  }
+}
+
+// ---------------------------------------------------------------- helpers
+function el(tag, cls) { const e = document.createElement(tag); if (cls) e.className = cls; return e; }
+function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function hexA(hex, a) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+  if (!m) return hex;
+  const n = parseInt(m[1], 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
+function mediaSig(cue) { return JSON.stringify([cue.kind, cue.mediaId, cue.deviceId, cue.target]); }
+function cueSig(cue, show) {
+  const m = cue.mediaId ? show.media.find((x) => x.id === cue.mediaId)?.file : '';
+  return JSON.stringify([cue, m]);
+}
+function drawFit(ctx, v, w, h, fit) {
+  const vw = v.videoWidth, vh = v.videoHeight;
+  if (!vw || !vh) return;
+  ctx.fillStyle = '#000';
+  if (fit === 'stretch') { ctx.drawImage(v, 0, 0, w, h); return; }
+  const s = fit === 'contain' ? Math.min(w / vw, h / vh) : Math.max(w / vw, h / vh);
+  const dw = vw * s, dh = vh * s;
+  if (fit === 'contain') ctx.clearRect(0, 0, w, h);
+  ctx.drawImage(v, (w - dw) / 2, (h - dh) / 2, dw, dh);
+}
