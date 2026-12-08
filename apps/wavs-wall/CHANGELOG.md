@@ -2,6 +2,29 @@
 
 Newest first. Each version below becomes the notes on its GitHub Release, so write them for the church tech director, not for developers.
 
+## 0.2.2
+
+Makes the wall sturdier for the event: double clicks, restarts after a crash, and the ProPresenter lyrics feed.
+
+What's new:
+- Wall > Reopen Automatically After a Crash. When it is on, the app opens itself again if it crashes. It gives up after 4 crashes in 5 minutes so it can't loop forever. It is off by default. It has not been tested on the Mac Studio yet, so please try it there before relying on it.
+- A banner tells you when the wall was restored after the app restarted.
+- Any show in the Shows list can now be duplicated: right-click it. It no longer has to be the open show.
+
+Fixes:
+- A fast double click no longer fires a scene or cue twice.
+- Questions like "Delete this?" now appear inside the app window instead of in a system pop-up.
+- ProPresenter lyrics feed is more reliable. It tries again when a song can't be read, copes with ProPresenter versions that end the live feed, and reopens the slide feed if it drops.
+- Clear messages when the ProPresenter port is wrong, the connection is refused, or the computer name can't be found.
+- You can now paste a full address (a URL) into the ProPresenter host box and it works.
+
+For the operator:
+- The Volunteer operator guide is updated.
+- New overnight soak test script, and the Mac Studio checklist is reordered. These are for testing only and change nothing on the wall.
+
+Good to know:
+- Tested in the browser and with automated tests. Not yet checked on the Mac Studio.
+
 ## 0.2.1
 
 Fixes the buttons that did nothing in the Mac app, and adds show folders.

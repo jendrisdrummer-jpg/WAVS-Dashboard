@@ -8,7 +8,7 @@ Only the Lead edits this file; owners send it updates.
 | 1 | App launches from .dmg / launcher | n/a | ✅ user's Mac, first build and 0.1.0 release dmg (Dec 8): Open Anyway needed | ❌ | .dmg builds in CI ✅; quit/⌘W/display fixes (#26, #28, #29) code-only so far |
 | 2 | Output fullscreen on chosen display, 1:1 pixels | ✅ canvas only | ❌ | ❌ | Retina compensation untested on a real display |
 | 2b | Test pattern / mapping to VX400 | ✅ | ✅ windowed (Dec 8) | ❌ | |
-| 3 | ProPresenter lyrics: streaming | ✅ fake PP | ❌ | ❌ | |
+| 3 | ProPresenter lyrics: streaming | ✅ fake PP | ❌ | ❌ | 0.2.2: retry on failed song read, one-shot feed falls back to polling, slide feed reopens, clear 401/403/404 messages (automated) |
 | 3b | ProPresenter lyrics: polling fallback, reconnect | ✅ fake PP | ❌ | ❌ | |
 | 3c | ProPresenter triggers (group/song/text) | ✅ fake PP | ❌ | ❌ | |
 | 4 | Capture device (ATEM through USB) | ✅ fake device, incl. unplug/replug | ✅ built-in webcam (Dec 8) | ❌ | Reconnects by itself (#27) |
@@ -21,13 +21,13 @@ Only the Lead edits this file; owners send it updates.
 | 6c | Audio to the chosen output device | ❌ | ❌ | ❌ | |
 | 7 | Companion HTTP | ✅ automated (graphic off fixed, #31) | ❌ | ❌ | |
 | 7b | Companion OSC | ✅ automated | ❌ | ❌ | |
-| 8 | Show saving (atomic), shows list/new/open | ✅ automated | ❌ | ❌ | |
+| 8 | Show saving (atomic), shows list/new/open | ✅ automated | ❌ | ❌ | Folders, move, duplicate (incl. closed shows): 16 tests |
 | 8a | Quit asks once; Cancel keeps running (#26) | n/a | ✅ 0.1.0 (Dec 8): asks once, Cancel keeps it running | ❌ | |
 | 8b | Recovery after crash or restart restores the wall | ✅ automated (engine) | ❌ | ❌ | Backgrounds, cameras, graphics, lyrics on/off, blackout, brightness come back; play-once clips don't restart. Auto-relaunch after a full app crash not built yet |
 | 8c | In-app update (Check for Updates → Install) | n/a | ✅ 0.1.0 → 0.2.0 on the user's Mac (Dec 8) | ❌ | Roll Back not yet tried |
 | 11 | Numbered layers (single/stack, add/rename/reorder), 0.1 show conversion | ✅ 54 tests + Chromium renderer/control checks | ❌ re-check on 0.2.0 | ❌ | Rows 2–8 were verified on 0.1.0; the playback core changed in 0.2.0, so re-check them |
 | 12 | Service list: scenes, sections, Space/arrows, /api/next·prev, scene editor | ✅ automated + Chromium | ❌ | ❌ | |
-| 9 | 8-hour soak, memory/CPU | ✅ 10 min (286 cmds, p95 4 ms, no growth) | ❌ | ❌ | scripts/soak.mjs; 8 h run on the Mac Studio still needed |
+| 9 | 8-hour soak, memory/CPU | ✅ 10 min (286 cmds, p95 4 ms, no growth); 0.2 script: 2×2 min PASS, forced leak FAILs | ❌ | ❌ | scripts/soak.mjs (runs with the app's own Node: ELECTRON_RUN_AS_NODE=1, untested on Mac) or soak-lite.sh; 8 h run on the Mac Studio still needed |
 | 10 | Volunteer can run a service from the guide | ❌ | ❌ | ❌ | |
 
 _Last updated: Dec 8, 2026_
