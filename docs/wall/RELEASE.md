@@ -66,6 +66,10 @@ If the menu item is missing or the app will not open, roll back by hand:
 
 Shows and media live in `~/Documents/WAVS Wall`, outside the app, so installing, updating or rolling back does not delete them. Never delete that folder as part of a rollback. A show saved by a newer version should still open in an older one because the show file format only changes backwards compatibly, but copy the folder before rolling back across versions if you are unsure. Note: 0.2.0 converts 0.1 shows to numbered layers on open, so copy the folder before rolling back from 0.2.0 to 0.1.0 in case 0.1.0 cannot read a show saved by 0.2.0.
 
+Roll Back only offers 0.2.0 or newer, never a 0.1.x version. Before any update or Roll Back, the app copies your shows to `~/Documents/WAVS Wall/backups/shows-<version>-<date>/` first; if that copy fails, nothing is installed. The newest 5 of these copies are kept.
+
+The app also keeps its own per-show backups in `~/Documents/WAVS Wall/show-backups/` (the 10 newest per show). To restore one: copy the backup file into `~/Documents/WAVS Wall/shows/` with a new name (so it doesn't replace the current show), then open it from the Shows list.
+
 The updater only moves forward, so after rolling back, Check for Updates... will offer the newer version again. Ignore it until the Lead says otherwise.
 
 ## Freeze rule

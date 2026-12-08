@@ -1,7 +1,7 @@
 {
   "name": "wavs-wall",
   "productName": "WAVS Wall",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Simple LED wall playback for church services and live events: layers, cued clips, background loops, ProPresenter lyrics, cameras and Companion control.",
   "private": true,
   "type": "module",

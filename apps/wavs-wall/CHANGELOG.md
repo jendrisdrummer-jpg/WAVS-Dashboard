@@ -2,6 +2,33 @@
 
 Newest first. Each version below becomes the notes on its GitHub Release, so write them for the church tech director, not for developers.
 
+## 0.2.3
+
+A safety review of the whole app. Nothing new to learn: it makes the wall harder to break, and tells you clearly when something is wrong.
+
+Fixes:
+- A bad network message can no longer crash the app.
+- If a show file can't be read, it is kept aside and never overwritten, and a red banner tells you.
+- Shows are backed up automatically into the show-backups folder (the 10 newest per show are kept). A copy of all shows is also made before any update or Roll Back.
+- You now get a warning when saving fails (for example a full disk).
+- Web pages on other sites can no longer control the wall. Companion is not affected.
+- Uploads stop before the disk gets full, so shows can still save.
+- A missing or unplayable video keeps the previous picture on the wall and shows an amber warning.
+- A video that has stalled is restarted.
+- Reloading the output page now resumes clips where they were, instead of restarting them with sound.
+- The Quit question can no longer risk reloading the wall.
+- Cmd+B, Cmd+T and Cmd+Shift+Backspace are removed, because they were too easy to hit by accident. Use Wall > Clear Everything... instead; it asks first when a video is live.
+- Opening another show now says it clears the wall.
+- Settings changes that affect the wall now ask first.
+- Roll Back never offers a 0.1.x version.
+- A second output page opened on another computer no longer takes over from the wall.
+
+For the operator:
+- New Stream Deck guide.
+
+Good to know:
+- Tested in the browser and with automated tests. Not yet checked on the Mac Studio.
+
 ## 0.2.2
 
 Makes the wall sturdier for the event: double clicks, restarts after a crash, and the ProPresenter lyrics feed.
