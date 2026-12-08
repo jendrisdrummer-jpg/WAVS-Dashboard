@@ -30,23 +30,29 @@ async function start() {
     const r = await j('PUT', '/api/show', { slug: st.slug, show: { ...st.show, layers: defaultLayers(4), lyrics: { ...st.show.lyrics, source: lyricsSource }, ...patch } });
     assert.equal(r.status, 200);
   };
-  const media = (id, file) => ({ id, name: id, file, kind: 'video' });
+  /** Media can only join a show through the library (PUT /api/show ignores media changes): put the file on disk, add it, return its id. */
+  const addMedia = async (file) => {
+    fs.mkdirSync(path.join(dataDir, 'media'), { recursive: true });
+    fs.writeFileSync(path.join(dataDir, 'media', file), 'x');
+    const r = await j('POST', '/api/library/add', { file });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    return r.body.media.id;
+  };
   const withMain = async () => {
     const ws = new WebSocket(`ws://127.0.0.1:${port}/ws?role=output&main=1`);
     await new Promise((res, rej) => { ws.once('open', res); ws.once('error', rej); });
     await until(() => wall.live.outputs >= 1);
     return ws;
   };
-  return { wall, dataDir, check, put, media, withMain };
+  return { wall, dataDir, check, put, addMedia, j, withMain };
 }
 const kinds = (c, kind) => c.problems.filter((p) => p.kind === kind);
 
 test('check: a clean show with scenes and an output has no problems (apart from disk)', async () => {
   const t = await start();
   try {
-    fs.mkdirSync(path.join(t.dataDir, 'media'), { recursive: true });
-    fs.writeFileSync(path.join(t.dataDir, 'media', 'a.webm'), 'x');
-    await t.put({ media: [t.media('m1', 'a.webm')], cues: [{ id: 'c1', name: 'Alpha', kind: 'media', mediaId: 'm1', layer: 'l1' }],
+    const m1 = await t.addMedia('a.webm');
+    await t.put({ cues: [{ id: 'c1', name: 'Alpha', kind: 'media', mediaId: m1, layer: 'l1' }],
       scenes: [{ id: 's1', kind: 'scene', name: 'Open', set: { l1: 'c1' } }] });
     const ws = await t.withMain();
     const c = await t.check();
@@ -60,7 +66,9 @@ test('check: a clean show with scenes and an output has no problems (apart from 
 test('check: a media cue whose file is missing on disk is an error on the cue and on the scene using it', async () => {
   const t = await start();
   try {
-    await t.put({ media: [t.media('m1', 'gone.webm')], cues: [{ id: 'c1', name: 'Gone clip', kind: 'media', mediaId: 'm1', layer: 'l2' }],
+    const m1 = await t.addMedia('gone.webm');
+    fs.unlinkSync(path.join(t.dataDir, 'media', 'gone.webm'));
+    await t.put({ cues: [{ id: 'c1', name: 'Gone clip', kind: 'media', mediaId: m1, layer: 'l2' }],
       scenes: [{ id: 's1', kind: 'scene', name: 'Sermon', set: { l2: 'c1' } }] });
     const c = await t.check();
     const cue = kinds(c, 'cue');
@@ -73,7 +81,6 @@ test('check: a media cue whose file is missing on disk is an error on the cue an
     assert.match(sc[0].text, /Sermon/);
     assert.equal(c.ok, false);
     // The file appears: both problems go away.
-    fs.mkdirSync(path.join(t.dataDir, 'media'), { recursive: true });
     fs.writeFileSync(path.join(t.dataDir, 'media', 'gone.webm'), 'x');
     const c2 = await t.check();
     assert.equal(kinds(c2, 'cue').length + kinds(c2, 'scene').length, 0);
@@ -83,8 +90,11 @@ test('check: a media cue whose file is missing on disk is an error on the cue an
 test('check: a cue whose media record was removed is an error; a scene on a stack layer using it too', async () => {
   const t = await start();
   try {
-    await t.put({ media: [], cues: [{ id: 'c1', name: 'Orphan', kind: 'media', mediaId: 'nope', layer: 'l1' }],
+    const m1 = await t.addMedia('orphan.webm');
+    await t.put({ cues: [{ id: 'c1', name: 'Orphan', kind: 'media', mediaId: m1, layer: 'l1' }],
       scenes: [{ id: 's1', kind: 'scene', name: 'Welcome', set: { l1: { on: ['c1'], only: false } } }] });
+    assert.equal((await t.j('DELETE', `/api/media/${m1}`)).status, 200); // record removed, file stays in the library
+    assert.equal(fs.existsSync(path.join(t.dataDir, 'media', 'orphan.webm')), true);
     const c = await t.check();
     const cue = kinds(c, 'cue');
     assert.equal(cue.length, 1);
@@ -209,11 +219,12 @@ test('check: ok is false only with errors (warnings alone leave ok true)', async
   } finally { await t.wall.stop(); }
 });
 
-test('check: is read-only (does not change the show revision) and works with no show edits', async () => {
+test('check: is read-only (the show revision and live state do not change)', async () => {
   const t = await start();
   try {
-    const before = JSON.stringify(t.wall.live);
+    const st = async () => { const b = (await t.j('GET', '/api/state')).body; return JSON.stringify({ rev: b.rev, show: b.show, layers: b.live.layers }); };
+    const before = await st();
     await t.check(); await t.check();
-    assert.equal(JSON.stringify(t.wall.live), before.replace(/"at":\d+/g, '"at":0') === before ? before : JSON.stringify(t.wall.live));
+    assert.equal(await st(), before);
   } finally { await t.wall.stop(); }
 });
