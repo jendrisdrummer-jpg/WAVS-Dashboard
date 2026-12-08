@@ -13,7 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { WebSocketServer } from 'ws';
-import { LAYERS, LAYER_IDS, defaultShow, layerAlias, mediaKind, newId, normalizeShow, resolveCue, resolveScene, normalizeScene, LAYERS as L } from './show.js';
+import { LAYERS, defaultShow, mediaKind, newId, normalizeShow, resolveCue, resolveScene, resolveLayer, normalizeScene, playableScenes } from './show.js';
 import { LyricsFeed } from './propresenter.js';
 import { startOscServer } from './osc.js';
 
@@ -82,7 +82,7 @@ export function createWall(opts = {}) {
 
   // ---------- Live state ----------
   const live = {
-    layers: { bg: null, camera: null, video: null, graphics: [] },
+    layers: {}, // per layer id: { cueId, seq, at } or null; a 'stack' layer holds a list. Filled by emptyLayers().
     lyrics: { on: true, text: '', notes: '', presentation: null, group: null, index: null, at: 0 },
     blackout: false,
     test: false,
@@ -90,7 +90,7 @@ export function createWall(opts = {}) {
     pp: { state: 'off', error: null },
     outputs: 0,
     controls: 0,
-    time: null,
+    time: null, // the clip being timed: { layer, cueId, seq, t, d, at }
     devices: { video: [], audioout: [], at: 0 },
     displays: [],
     seq: 0,
@@ -112,7 +112,7 @@ export function createWall(opts = {}) {
   const liveFile = path.join(dataDir, 'live.json');
   let liveSaveTimer = null;
   function liveSnapshot() {
-    return { slug, at: Date.now(), layers: live.layers, lyricsOn: live.lyrics.on, blackout: live.blackout, master: live.master };
+    return { slug, at: Date.now(), layers: live.layers, lyricsOn: live.lyrics.on, blackout: live.blackout, master: live.master, scene: live.scene };
   }
   function writeLiveSync() {
     fs.writeFileSync(liveFile + '.tmp', JSON.stringify(liveSnapshot()));
@@ -131,15 +131,21 @@ export function createWall(opts = {}) {
     let snap;
     try { snap = JSON.parse(fs.readFileSync(liveFile, 'utf8')); } catch { return false; }
     if (!snap || snap.slug !== slug || !(Date.now() - snap.at < 12 * 3600_000)) return false;
-    const ok = (l) => l && typeof l.cueId === 'string' && show.cues.some((c) => c.id === l.cueId);
-    const take = (l) => { live.seq++; return { cueId: l.cueId, seq: live.seq, at: Date.now() }; };
+    const ok = (e) => e && typeof e.cueId === 'string' && findCue(e.cueId);
+    const again = (e) => { live.seq++; return { cueId: e.cueId, seq: live.seq, at: Date.now() }; };
     const L = snap.layers || {};
-    for (const k of ['bg', 'camera']) if (ok(L[k])) live.layers[k] = take(L[k]);
-    if (ok(L.video) && show.cues.find((c) => c.id === L.video.cueId)?.loop) live.layers.video = take(L.video);
-    live.layers.graphics = (Array.isArray(L.graphics) ? L.graphics : []).filter(ok).map(take);
+    for (const l of show.layers) {
+      const v = L[l.id];
+      if (l.mode === 'stack') live.layers[l.id] = (Array.isArray(v) ? v : v ? [v] : []).filter(ok).filter((e) => !playsOnce(findCue(e.cueId))).map(again);
+      else {
+        const e = Array.isArray(v) ? v.at(-1) : v;
+        if (ok(e) && !playsOnce(findCue(e.cueId))) live.layers[l.id] = again(e);
+      }
+    }
     if (typeof snap.lyricsOn === 'boolean') live.lyrics.on = snap.lyricsOn;
     if (typeof snap.blackout === 'boolean') live.blackout = snap.blackout;
     if (Number.isFinite(snap.master)) live.master = Math.min(1, Math.max(0, snap.master));
+    if (snap.scene && typeof snap.scene.id === 'string') live.scene = snap.scene;
     live.restored = snap.at;
     log('Restored what was on the wall before the restart.');
     return true;
@@ -152,14 +158,54 @@ export function createWall(opts = {}) {
 
   // ---------- Commands ----------
   const findCue = (id) => show.cues.find((c) => c.id === id);
-
-  function take(layer, cue) {
-    live.seq++;
-    live.layers[layer] = { cueId: cue.id, seq: live.seq, at: Date.now() };
+  const layerById = (id) => show.layers.find((l) => l.id === id);
+  /** A clip that plays once (with sound, usually): not brought back after a restart, restarts when fired again. */
+  function playsOnce(cue) {
+    if (!cue || cue.loop || cue.kind === 'camera') return false;
+    const m = cue.kind === 'media' ? show.media.find((x) => x.id === cue.mediaId) : null;
+    return !(m && m.kind === 'image');
+  }
+  function emptyLayers() {
+    const o = {};
+    for (const l of show.layers) o[l.id] = l.mode === 'stack' ? [] : null;
+    return o;
+  }
+  live.layers = emptyLayers();
+  function entry(cue) { live.seq++; return { cueId: cue.id, seq: live.seq, at: Date.now() }; }
+  function stopTime(layerId) { if (live.time && live.time.layer === layerId) live.time = null; }
+  function clearLayer(id) {
+    const l = layerById(id);
+    if (!l) return;
+    live.layers[id] = l.mode === 'stack' ? [] : null;
+    stopTime(id);
+  }
+  /** Which layer a command means: an explicit one (id, name, number) or the cue's own. */
+  function layerFor(cue, layerRef) {
+    if (layerRef === undefined || layerRef === null || layerRef === '') return cue.layer;
+    const id = resolveLayer(show, layerRef);
+    if (!id || id === 'lyrics' || id === 'all') throw new Error(`No layer called "${layerRef}"`);
+    return id;
+  }
+  /** Put a cue on a layer. A stack layer adds it (or, if it's already on and toggle is set, takes it off). */
+  function put(layerId, cue, { toggle = false } = {}) {
+    const l = layerById(layerId);
+    if (l.mode === 'stack') {
+      const list = live.layers[layerId] || (live.layers[layerId] = []);
+      const on = list.some((e) => e.cueId === cue.id);
+      if (on && toggle) live.layers[layerId] = list.filter((e) => e.cueId !== cue.id);
+      else if (!on) list.push(entry(cue));
+      return;
+    }
+    const cur = live.layers[layerId];
+    // Firing what's already showing: a loop, picture or camera stays as it is; a play-once clip restarts.
+    if (cur?.cueId === cue.id && !playsOnce(cue)) return;
+    live.layers[layerId] = entry(cue);
+    stopTime(layerId);
   }
 
   const commands = {
-    fire(ref, { from } = {}) {
+    /** Fire a cue on its layer (or on another one: fire(ref, { layer })). On a stack layer it's an on/off switch. */
+    fire(ref, { from, layer } = {}) {
       const cue = typeof ref === 'object' && ref ? ref : resolveCue(show, ref);
       if (!cue) {
         // Companion's "fire/NAME" also works for a scene.
@@ -167,22 +213,7 @@ export function createWall(opts = {}) {
         if (scene && !/^\d+$/.test(String(ref).trim())) return commands.scene(scene);
         throw new Error(`No cue called "${ref}"`);
       }
-      const layer = cue.layer;
-      if (layer === 'graphics') {
-        const on = live.layers.graphics.some((g) => g.cueId === cue.id);
-        if (on && from !== 'trigger') live.layers.graphics = live.layers.graphics.filter((g) => g.cueId !== cue.id);
-        else if (!on) { live.seq++; live.layers.graphics.push({ cueId: cue.id, seq: live.seq, at: Date.now() }); }
-      } else if (layer === 'camera') {
-        const cur = live.layers.camera;
-        if (cur?.cueId === cue.id && from !== 'trigger') live.layers.camera = null;
-        else if (cur?.cueId !== cue.id) take(layer, cue);
-      } else {
-        const cur = live.layers[layer];
-        // Re-firing a looping background does nothing; re-firing a clip restarts it.
-        if (cur?.cueId === cue.id && cue.loop) return cue;
-        take(layer, cue);
-        if (layer === 'video') live.time = null;
-      }
+      put(layerFor(cue, layer), cue, { toggle: from !== 'trigger' });
       liveChanged();
       return cue;
     },
@@ -192,69 +223,98 @@ export function createWall(opts = {}) {
      */
     scene(ref) {
       const scene = typeof ref === 'object' && ref ? ref : resolveScene(show, ref);
-      if (!scene) throw new Error(`No scene called "${ref}"`);
-      const cues = scene.cueIds.map(findCue).filter(Boolean);
-      for (const l of ['bg', 'camera', 'video']) {
-        const want = cues.filter((c) => c.layer === l).at(-1);
-        if (want) { if (live.layers[l]?.cueId !== want.id) { take(l, want); if (l === 'video') live.time = null; } }
-        else if (scene.clear.includes(l)) { live.layers[l] = null; if (l === 'video') live.time = null; }
-      }
-      const gfx = cues.filter((c) => c.layer === 'graphics');
-      if (scene.clear.includes('graphics')) live.layers.graphics = live.layers.graphics.filter((g) => gfx.some((c) => c.id === g.cueId));
-      for (const c of gfx) {
-        if (!live.layers.graphics.some((g) => g.cueId === c.id)) { live.seq++; live.layers.graphics.push({ cueId: c.id, seq: live.seq, at: Date.now() }); }
+      if (!scene || scene.kind === 'header') throw new Error(`No scene called "${ref}"`);
+      for (const l of show.layers) {
+        if (!(l.id in scene.set)) continue;
+        const v = scene.set[l.id];
+        if (v === null) { clearLayer(l.id); continue; }
+        if (l.mode === 'stack') {
+          const want = v.on.map(findCue).filter(Boolean);
+          let list = live.layers[l.id] || [];
+          if (v.only) list = list.filter((e) => want.some((c) => c.id === e.cueId));
+          for (const c of want) if (!list.some((e) => e.cueId === c.id)) list.push(entry(c));
+          live.layers[l.id] = list;
+        } else {
+          const c = findCue(v);
+          if (c && live.layers[l.id]?.cueId !== c.id) { live.layers[l.id] = entry(c); stopTime(l.id); }
+        }
       }
       if (scene.lyrics !== 'keep') live.lyrics.on = scene.lyrics === 'on';
-      live.scene = { id: scene.id, at: Date.now() };
+      live.scene = { id: scene.id, at: Date.now(), index: playableScenes(show).findIndex((k) => k.id === scene.id) };
       liveChanged();
       return scene;
     },
-    /** Save what's on the wall now as a new scene (it reproduces the wall exactly: empty layers get cleared). */
+    /** Next / previous scene in the service list (from the last one fired). */
+    go(dir = 1) {
+      const d = dir === 'prev' || dir === 'previous' || Number(dir) < 0 ? -1 : 1;
+      const list = playableScenes(show);
+      if (!list.length) throw new Error('The service list has no scenes yet');
+      const i = list.findIndex((k) => k.id === live.scene?.id);
+      const was = live.scene?.index;
+      let n;
+      if (i >= 0) n = Math.min(list.length - 1, Math.max(0, i + d));
+      // The current scene was deleted mid-service: carry on from where it was, not from the top.
+      else if (Number.isInteger(was)) n = Math.min(list.length - 1, Math.max(0, d > 0 ? was : was - 1));
+      else n = d > 0 ? 0 : list.length - 1;
+      return commands.scene(list[n]);
+    },
+    /** Save what's on the wall now as a new scene at the end of the service (it reproduces the wall exactly). */
     saveScene(name) {
-      const cueIds = [];
-      for (const l of ['bg', 'camera', 'video']) if (live.layers[l]) cueIds.push(live.layers[l].cueId);
-      for (const g of live.layers.graphics) cueIds.push(g.cueId);
-      const n = (show.scenes?.length || 0) + 1;
+      const set = {};
+      for (const l of show.layers) {
+        const v = live.layers[l.id];
+        if (l.mode === 'stack') set[l.id] = (v || []).length ? { on: v.map((e) => e.cueId), only: true } : null;
+        else set[l.id] = v ? v.cueId : null;
+      }
+      const n = playableScenes(show).length + 1;
       const scene = normalizeScene({
         name: (typeof name === 'string' && name.trim()) || `Scene ${n}`,
-        cueIds,
-        clear: ['bg', 'camera', 'video', 'graphics'],
+        set,
         lyrics: live.lyrics.on ? 'on' : 'off',
-      }, show.cues.map((c) => c.id));
+      }, show.cues, show.layers);
       show.scenes = [...(show.scenes || []), scene];
       showChanged();
       return scene;
     },
-    /** Turn a graphic on or off explicitly (Companion buttons). */
-    graphic(ref, on) {
+    /** Turn a cue on or off explicitly (Companion buttons). Named for the 0.1 Graphics row; works on any layer. */
+    graphic(ref, on, layer) {
       const cue = resolveCue(show, ref);
-      if (!cue || cue.layer !== 'graphics') throw new Error(`No graphic called "${ref}"`);
-      const isOn = live.layers.graphics.some((g) => g.cueId === cue.id);
+      if (!cue) throw new Error(`No cue called "${ref}"`);
+      const id = layerFor(cue, layer);
+      const v = live.layers[id];
+      const isOn = Array.isArray(v) ? v.some((e) => e.cueId === cue.id) : v?.cueId === cue.id;
       const want = toggleVal(on, isOn); // 'on'/'off'/'true'/'false'/'1'/'0' from HTTP, booleans from OSC
-      if (want !== isOn) commands.fire(cue);
+      if (want && !isOn) put(id, cue);
+      else if (!want && isOn) {
+        if (Array.isArray(v)) live.layers[id] = v.filter((e) => e.cueId !== cue.id);
+        else clearLayer(id);
+      }
+      liveChanged();
       return want;
     },
     clear(layer = 'all') {
-      const l = layer === 'all' ? 'all' : layerAlias(layer);
+      const l = layer === 'all' ? 'all' : resolveLayer(show, layer);
       if (!l) throw new Error(`No layer called "${layer}"`);
-      if (l === 'all') {
-        live.layers = { bg: null, camera: null, video: null, graphics: [] };
-        live.time = null;
-      } else if (l === 'lyrics') live.lyrics.on = false;
-      else if (l === 'graphics') live.layers.graphics = [];
-      else { live.layers[l] = null; if (l === 'video') live.time = null; }
+      if (l === 'all') { live.layers = emptyLayers(); live.time = null; }
+      else if (l === 'lyrics') live.lyrics.on = false;
+      else clearLayer(l);
       liveChanged();
     },
+    /** Next / previous cue on one layer. With no layer: next / previous scene in the service list. */
     next(layer, dir = 1) {
-      const l = layerAlias(layer);
-      if (!l || l === 'lyrics') throw new Error(`No layer called "${layer}"`);
+      if (layer === undefined || layer === null || layer === '') return commands.go(dir);
+      const l = resolveLayer(show, layer);
+      if (!l || l === 'lyrics' || l === 'all') throw new Error(`No layer called "${layer}"`);
       const list = show.cues.filter((c) => c.layer === l);
       if (!list.length) return null;
-      const curId = l === 'graphics' ? live.layers.graphics.at(-1)?.cueId : live.layers[l]?.cueId;
+      const v = live.layers[l];
+      const curId = Array.isArray(v) ? v.at(-1)?.cueId : v?.cueId;
       const i = list.findIndex((c) => c.id === curId);
       const n = list[(i + dir + list.length) % list.length];
-      if (l === 'graphics') { live.layers.graphics = []; }
-      return commands.fire(n);
+      if (Array.isArray(v)) live.layers[l] = [];
+      put(l, n);
+      liveChanged();
+      return n;
     },
     blackout(v = 'toggle') { live.blackout = toggleVal(v, live.blackout); liveChanged(); return live.blackout; },
     lyrics(v = 'toggle') { live.lyrics.on = toggleVal(v, live.lyrics.on); liveChanged(); return live.lyrics.on; },
@@ -269,13 +329,13 @@ export function createWall(opts = {}) {
       return live.master;
     },
     opacity(layer, v) {
-      const l = layerAlias(layer);
-      if (!l || l === 'lyrics') { show.lyrics.opacity = clamp01(v); }
-      else show.layers[l].opacity = clamp01(v);
+      const l = resolveLayer(show, layer);
+      if (!l || l === 'lyrics' || l === 'all') { show.lyrics.opacity = clamp01(v); }
+      else layerById(l).opacity = clamp01(v);
       showChanged();
     },
     panic() {
-      live.layers = { bg: null, camera: null, video: null, graphics: [] };
+      live.layers = emptyLayers();
       live.blackout = false;
       live.test = false;
       live.time = null;
@@ -298,9 +358,17 @@ export function createWall(opts = {}) {
 
   // Remove stale live references when cues are deleted.
   function pruneLive() {
-    for (const l of ['bg', 'camera', 'video']) if (live.layers[l] && !findCue(live.layers[l].cueId)) live.layers[l] = null;
-    live.layers.graphics = live.layers.graphics.filter((g) => findCue(g.cueId));
+    // Layers can be added, removed or switched between single and stack; cues can be deleted.
+    const next = {};
+    for (const l of show.layers) {
+      const v = live.layers[l.id];
+      const list = (Array.isArray(v) ? v : v ? [v] : []).filter((e) => findCue(e.cueId));
+      next[l.id] = l.mode === 'stack' ? list : list.at(-1) || null;
+    }
+    live.layers = next;
+    if (live.time && !show.layers.some((l) => l.id === live.time.layer)) live.time = null;
   }
+
 
   // ---------- ProPresenter lyrics + triggers ----------
   const feed = opts.lyricsFeed || new LyricsFeed();
@@ -394,6 +462,9 @@ export function createWall(opts = {}) {
     app[method]('/api/clear/:layer', cmd((req) => run('clear', req.params.layer)));
     app[method]('/api/next/:layer', cmd((req) => run('next', req.params.layer, 1)));
     app[method]('/api/prev/:layer', cmd((req) => run('next', req.params.layer, -1)));
+    app[method]('/api/next', cmd(() => run('go', 1)));
+    app[method]('/api/prev', cmd(() => run('go', -1)));
+    app[method]('/api/fire/:ref/:layer', cmd((req) => run('fire', req.params.ref, { layer: req.params.layer })));
     app[method]('/api/blackout', cmd(() => run('blackout', 'toggle')));
     app[method]('/api/blackout/:v', cmd((req) => run('blackout', req.params.v)));
     app[method]('/api/lyrics', cmd(() => run('lyrics', 'toggle')));
@@ -471,7 +542,8 @@ export function createWall(opts = {}) {
     const fresh = req.body.copy ? normalizeShow({ ...JSON.parse(JSON.stringify(show)), name }) : normalizeShow({ ...defaultShow(name), screens: show.screens, canvas: show.canvas, lyrics: show.lyrics, settings: show.settings });
     slug = s;
     show = fresh;
-    live.layers = { bg: null, camera: null, video: null, graphics: [] };
+    live.layers = emptyLayers();
+    live.scene = null;
     writeSync();
     applyLyricsSource();
     showChanged();
@@ -484,7 +556,8 @@ export function createWall(opts = {}) {
     writeSync();
     try { show = normalizeShow(JSON.parse(fs.readFileSync(showPath(s), 'utf8'))); } catch (err) { return res.status(500).json({ ok: false, error: `Could not read that show: ${err.message}` }); }
     slug = s;
-    live.layers = { bg: null, camera: null, video: null, graphics: [] };
+    live.layers = emptyLayers();
+    live.scene = null;
     writeSync();
     applyLyricsSource();
     events.emit('settings', show.settings);
@@ -548,15 +621,19 @@ export function createWall(opts = {}) {
     if (ws.role !== 'output') return;
     // Only the main output window reports what happened (time, clip ended, devices).
     if (m.type === 'time' && ws.isMain) {
-      live.time = { cueId: m.cueId, seq: m.seq, t: Number(m.t) || 0, d: Number(m.d) || 0, at: Date.now() };
+      live.time = { layer: typeof m.layer === 'string' ? m.layer : null, cueId: m.cueId, seq: m.seq, t: Number(m.t) || 0, d: Number(m.d) || 0, at: Date.now() };
       broadcast({ type: 'time', time: live.time }, (c) => c.role === 'control');
     } else if (m.type === 'ended' && ws.isMain) {
-      const cur = live.layers[m.layer];
+      const v = live.layers[m.layer];
+      const cur = Array.isArray(v) ? v.find((e) => e.seq === m.seq) : v;
       if (!cur || cur.seq !== m.seq) return;
       const cue = findCue(cur.cueId);
       if (!cue) return;
-      if (cue.end === 'clear') { live.layers[m.layer] = null; if (m.layer === 'video') live.time = null; liveChanged(); }
-      else if (cue.end === 'next') commands.next(m.layer, 1);
+      if (cue.end === 'clear') {
+        if (Array.isArray(v)) live.layers[m.layer] = v.filter((e) => e.seq !== m.seq);
+        else clearLayer(m.layer);
+        liveChanged();
+      } else if (cue.end === 'next') commands.next(m.layer, 1);
     } else if (m.type === 'devices') {
       const clean = (list) => (Array.isArray(list) ? list.slice(0, 50).map((d) => ({ id: String(d.id || '').slice(0, 300), label: String(d.label || '').slice(0, 200) })) : []);
       live.devices = { video: clean(m.video), audioout: clean(m.audioout), at: Date.now() };
@@ -583,11 +660,17 @@ export function createWall(opts = {}) {
     const a0 = args[0];
     const flag = a0 === undefined || a0 === null ? 'toggle' : a0 === true || Number(a0) >= 1 || a0 === 'on' ? 'on' : 'off';
     switch ((name || '').toLowerCase()) {
-      case 'fire': case 'cue': case 'go': run('fire', pathArg ?? a0); break;
+      case 'go': {
+        const v = pathArg ?? a0;
+        if (v === undefined || v === 'next' || v === 'prev' || v === 'previous') run('go', v === undefined ? 1 : v);
+        else run('fire', v);
+        break;
+      }
+      case 'fire': case 'cue': run('fire', pathArg ?? a0); break;
       case 'scene': run('scene', pathArg ?? a0); break;
       case 'graphic': run('graphic', pathArg ?? a0, pathArg !== undefined ? (a0 === undefined ? 'toggle' : flag === 'on') : 'toggle'); break;
       case 'clear': run('clear', pathArg ?? a0 ?? 'all'); break;
-      case 'next': run('next', pathArg ?? a0, 1); break;
+      case 'next': run('next', pathArg ?? a0, 1); break; // no layer: next scene
       case 'prev': case 'previous': run('next', pathArg ?? a0, -1); break;
       case 'blackout': run('blackout', flag === 'toggle' ? 'toggle' : flag === 'on'); break;
       case 'lyrics': run('lyrics', flag === 'toggle' ? 'toggle' : flag === 'on'); break;
@@ -627,4 +710,4 @@ export function createWall(opts = {}) {
   };
 }
 
-export { LAYERS, LAYER_IDS, L };
+export { LAYERS };

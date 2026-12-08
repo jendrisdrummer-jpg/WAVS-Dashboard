@@ -164,6 +164,35 @@ A scene puts several things on the wall in one press (a background, a graphic, a
 - Expect: `Test one` is still in the list and still works.
 - [ ] Pass  [ ] Fail  Note: ____________________
 
+### Service list and layers (Electron level, your own Mac)
+
+The service list is the list of scenes in service order, with section headers between them (for example **Before service**, **Worship**, **Message**). Make a list with a header, three scenes, a header, and two more scenes. Layers are the numbered rows (Layer 1 is on top).
+
+**A18e. Step through the service with the keyboard**
+- Do: click the control page so it has focus (not a text box). Press **Space** (or the right arrow) four times, then the left arrow twice. Then press **Space** past the last scene.
+- Expect: each press goes to the next scene, headers are skipped (never "fired"), the current scene is marked in the list. Left arrow goes back one scene. At the last scene a further press does nothing (the list does not start over from the top). On the very first press with nothing fired, the first scene comes on (not the header).
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**A18f. Next and Previous from a browser**
+- Do: open `http://localhost:7300/api/next` three times, then `http://localhost:7300/api/prev` once.
+- Expect: each shows `{"ok":true` and the wall follows the service one scene at a time. The control page marks the same scene. On an empty service list the page shows an error and the wall does not change.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**A18g. Add and rename a layer**
+- Do: in the control page open the layers settings. Add a layer (it appears as the bottom or next number), rename it `Lower thirds`, and switch it to **stack**. Put two cues on it. Fire both, then fire one of them again.
+- Expect: the new layer shows in the cue list and on the wall at the right depth (Layer 1 over Layer 2 over Layer 3). The name sticks after you click elsewhere. On a stack both cues are on at once and firing one again switches only that one off. The control page and the wall agree. Removing the layer while a cue from it is on the wall takes that cue off without the wall flickering, and the other layers keep playing.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**A18h. Layers by number and name from a browser**
+- Do: with something on Layers 1 and 2, open `/api/clear/2`, then `/api/clear/Lower%20thirds`, then `/api/fire/<cue name>/2` (a cue sent to another layer), then `/api/clear/nothing`.
+- Expect: the first three act on the layer named, the last shows an error and nothing changes.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**A18i. Quit and start again with the service list**
+- Do: step to the third scene, quit WAVS Wall (Cmd+Q, **Quit**), open it again, press **Space**.
+- Expect: the wall comes back as it was; the next press goes to the fourth scene, not the first.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
 ### Quit and start again
 
 **A19a. Cancel quitting**
@@ -366,6 +395,28 @@ Needs at least two scenes saved, for example **Walk in** (background + logo + cl
 **B21e. Scenes keep working after the network comes back and after a crash**
 - Do: pull the network cable for 30 seconds, plug it back in, press a scene Stream Deck button. Then force-quit WAVS Wall (Activity Monitor > Quit > Force Quit), open it again, and press a scene.
 - Expect: the button works without restarting anything. After the force quit the scenes are all still listed and the wall comes back as it was (a clip that was playing does not start again).
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+### Service list and layers on the real wall
+
+**B21f. Space and arrows during a rehearsal**
+- Do: on the Mac Studio with the wall lit, step through a full service list with **Space** and the arrow keys (include a header between scenes).
+- Expect: each press changes the wall at once, with the fades starting together. Headers are skipped. Nothing fires twice when you press quickly (try three fast presses). The end of the list is a stop, not a wrap.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**B21g. Stream Deck Next and Prev buttons**
+- Do: in Companion add two **Generic: HTTP** GET buttons: `/api/next` and `/api/prev`. Press Next through the list, press Prev once, press Next again, also while a clip is playing and right after a pulled network cable has been plugged back in.
+- Expect: the wall follows one scene per press, the control page marks the same scene, a play-once clip from the previous scene is not restarted by a scene that keeps it. A button press at the end of the list does nothing and does not turn anything off.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**B21h. OSC next (optional)**
+- Do: in **Generic: OSC** add buttons `/wall/next` (no text) and `/wall/prev`, or `/wall/go` with the text `next`.
+- Expect: same as B21g.
+- [ ] Pass  [ ] Fail  [ ] Skipped  Note: ____________________
+
+**B21i. Layers on the LED wall**
+- Do: with the show's layers (rename one, add one, put a background on the bottom, a camera in the middle and a logo on Layer 1), fire cues on each. Then reorder the layers in settings while everything is on.
+- Expect: the stacking order on the LED matches the layer numbers (Layer 1 on top). Reordering changes only the stacking, nothing restarts or goes black. Removing a layer takes only its cues off.
 - [ ] Pass  [ ] Fail  Note: ____________________
 
 ### Sound

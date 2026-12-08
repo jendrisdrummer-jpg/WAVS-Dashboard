@@ -5,8 +5,19 @@
  */
 import crypto from 'node:crypto';
 
-/** Layers from bottom to top. Lyrics always sit on top of these and have their own settings. */
-export const LAYERS = [
+/**
+ * Layers. A show has its own list, TOP FIRST (show.layers[0] is Layer 1, drawn over everything else).
+ * Lyrics always sit on top of all of them and have their own settings.
+ * Any cue can go on any layer. A layer is 'single' (one thing at a time; firing replaces it with a crossfade)
+ * or 'stack' (several things at once, each an on/off switch; e.g. logos and lower thirds).
+ *
+ * Shows from 0.1.x had four fixed rows. They load as four layers with the same ids (so cues, triggers,
+ * Companion buttons like /api/clear/bg and saved wall state keep working): LEGACY_LAYERS, bottom to top.
+ */
+export const MAX_LAYERS = 12;
+export const LAYER_MODES = ['single', 'stack'];
+export const GENERIC_DEFAULTS = { target: 'all', fit: 'cover', loop: true, audio: false, end: 'loop' };
+export const LEGACY_LAYERS = [
   { id: 'bg', name: 'Backgrounds', hint: 'Loops that run behind everything',
     defaults: { target: 'all', fit: 'cover', loop: true, audio: false, end: 'loop' } },
   { id: 'camera', name: 'Camera', hint: 'Live video from the ATEM or a capture device',
@@ -16,7 +27,57 @@ export const LAYERS = [
   { id: 'graphics', name: 'Graphics', hint: 'Logos, titles and pictures placed where you want them. On/off switches.',
     defaults: { target: 'main', fit: 'contain', loop: true, audio: false, end: 'loop' } },
 ];
-export const LAYER_IDS = LAYERS.map((l) => l.id);
+export const LAYERS = LEGACY_LAYERS; // old name, kept for anything that imported it
+const LEGACY_IDS = LEGACY_LAYERS.map((l) => l.id);
+
+/** New shows: Layer 1 (top) to Layer n, one thing at a time on each; the operator renames, adds and switches modes. */
+export function defaultLayers(n = 4) {
+  return Array.from({ length: n }, (_, i) => ({
+    id: `l${i + 1}`, name: `Layer ${i + 1}`, mode: 'single', fade: 1, opacity: 1, defaults: { ...GENERIC_DEFAULTS },
+  }));
+}
+
+function normDefaults(d, def = GENERIC_DEFAULTS) {
+  d = obj(d);
+  return {
+    target: str(d.target, def.target, 40) || def.target,
+    fit: oneOf(d.fit, ['cover', 'contain', 'stretch'], def.fit),
+    loop: bool(d.loop, def.loop),
+    audio: bool(d.audio, def.audio),
+    end: oneOf(d.end, ['loop', 'clear', 'hold', 'next'], def.end),
+  };
+}
+
+/** Accepts the new list, an 0.1.x object ({ bg: { fade, opacity }, ... }), or nothing. */
+export function normalizeLayers(input, hasLegacyCues = false) {
+  if (Array.isArray(input) && input.length) {
+    const seen = new Set(['all', 'lyrics', 'span']);
+    return input.slice(0, MAX_LAYERS).map((l, i) => {
+      l = obj(l);
+      let id = (str(l.id, '', 40) || `l${i + 1}`).replace(/[^\w-]/g, '_');
+      while (seen.has(id)) id = `${id}_${i + 1}`;
+      seen.add(id);
+      const legacy = LEGACY_LAYERS.find((x) => x.id === id);
+      return {
+        id,
+        name: str(l.name, '', 40).trim() || legacy?.name || `Layer ${i + 1}`,
+        mode: oneOf(l.mode, LAYER_MODES, id === 'graphics' ? 'stack' : 'single'),
+        fade: num(l.fade, id === 'video' ? 0.5 : 1, 0, 30),
+        opacity: num(l.opacity, 1, 0, 1),
+        defaults: normDefaults(l.defaults, legacy?.defaults || GENERIC_DEFAULTS),
+      };
+    });
+  }
+  const old = obj(input);
+  if (!hasLegacyCues && !Object.keys(old).some((k) => LEGACY_IDS.includes(k))) return defaultLayers(4);
+  return [...LEGACY_LAYERS].reverse().map((l) => {
+    const v = obj(old[l.id]);
+    return {
+      id: l.id, name: l.name, mode: l.id === 'graphics' ? 'stack' : 'single',
+      fade: num(v.fade, l.id === 'video' ? 0.5 : 1, 0, 30), opacity: num(v.opacity, 1, 0, 1), defaults: { ...l.defaults },
+    };
+  });
+}
 
 export const VIDEO_EXT = ['mp4', 'm4v', 'mov', 'webm', 'mkv'];
 export const IMAGE_EXT = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'avif'];
@@ -78,10 +139,12 @@ function normFx(f) {
 
 export const CUE_KINDS = ['media', 'color', 'camera', 'text'];
 
-export function normalizeCue(c, screenIds = []) {
+export function normalizeCue(c, screenIds = [], layers = normalizeLayers(null, true)) {
   c = obj(c);
-  const layer = oneOf(c.layer, LAYER_IDS, 'bg');
-  const d = LAYERS.find((l) => l.id === layer).defaults;
+  // A cue whose layer was removed goes to the bottom layer.
+  const L = layers.find((l) => l.id === c.layer) || layers.at(-1);
+  const layer = L.id;
+  const d = L.defaults;
   const targets = ['all', 'span', ...screenIds];
   return {
     id: str(c.id, '', 40) || newId('c_'),
@@ -169,19 +232,16 @@ export function normalizeShow(input) {
     };
   }).filter((m) => m.file && !m.file.includes('/') && !m.file.includes('\\') && !m.file.startsWith('.'));
 
+  const rawCues = arr(s.cues).slice(0, 2000);
+  const layers = normalizeLayers(s.layers, rawCues.some((c) => LEGACY_IDS.includes(obj(c).layer)));
+  const layerIds = layers.map((l) => l.id);
   const cueIds = new Set();
-  const cues = arr(s.cues).slice(0, 2000).map((c) => normalizeCue(c, screenIds)).filter((c) => {
+  const cues = rawCues.map((c) => normalizeCue(c, screenIds, layers)).filter((c) => {
     if (cueIds.has(c.id)) return false;
     cueIds.add(c.id);
     return true;
   });
 
-  const layers = {};
-  const sl = obj(s.layers);
-  for (const l of LAYERS) {
-    const v = obj(sl[l.id]);
-    layers[l.id] = { fade: num(v.fade, l.id === 'video' ? 0.5 : 1, 0, 30), opacity: num(v.opacity, 1, 0, 1) };
-  }
 
   const ly = obj(s.lyrics);
   const pp = obj(ly.pp);
@@ -201,7 +261,7 @@ export function normalizeShow(input) {
 
   const cueIdList = cues.map((c) => c.id);
   const sceneIds = new Set();
-  const scenes = arr(s.scenes).slice(0, 500).map((k) => normalizeScene(k, cueIdList)).filter((k) => {
+  const scenes = arr(s.scenes).slice(0, 1000).map((k) => normalizeScene(k, cues, layers)).filter((k) => {
     if (sceneIds.has(k.id)) return false;
     sceneIds.add(k.id);
     return true;
@@ -217,7 +277,7 @@ export function normalizeShow(input) {
       action: oneOf(t.action, ['fire', 'clear', 'scene'], 'fire'),
       cueId: cueIdList.includes(t.cueId) ? t.cueId : null,
       sceneId: sceneIds.has(t.sceneId) ? t.sceneId : null,
-      layer: oneOf(t.layer, LAYER_IDS, 'bg'),
+      layer: [...layerIds, 'lyrics', 'all'].includes(t.layer) ? t.layer : layerIds.at(-1),
     };
   });
 
@@ -238,7 +298,7 @@ export function normalizeShow(input) {
   };
 
   return {
-    version: 1,
+    version: 2,
     name: str(s.name, 'My show', 80) || 'My show',
     canvas: { w: Math.round(num(canvas.w, 1792, 16, 16384)), h: Math.round(num(canvas.h, 512, 16, 16384)) },
     screens,
@@ -252,26 +312,75 @@ export function normalizeShow(input) {
   };
 }
 
-/** Layers a scene can set. Lyrics is on/off only. */
-export const SCENE_LAYERS = ['bg', 'camera', 'video', 'graphics', 'lyrics'];
-
 /**
- * A scene fires several things at once: it takes the wall to a state.
- *   cueIds: what to put on (at most one per layer for bg/camera/video; any number of graphics).
- *   clear:  layers to empty if the scene puts nothing on them (for graphics: remove graphics not in the scene).
+ * The service list: scenes in service order, with section headers between them (like a ProPresenter playlist).
+ * A scene takes the wall to a state in one step:
+ *   set[layerId]: missing = leave that layer alone; null = clear it;
+ *     single layer: a cue id;  stack layer: { on: [cue ids], only: true|false } (only: turn off the others).
  *   lyrics: 'on' | 'off' | 'keep'.
+ * A header ({ kind: 'header', name, color }) just labels a section.
+ * Scenes saved by builds before 0.2 ({ cueIds, clear }) are converted.
  */
-export function normalizeScene(k, cueIdList = []) {
+export function normalizeScene(k, cues = [], layers = normalizeLayers(null, true)) {
   k = obj(k);
-  const ids = [...new Set(arr(k.cueIds).filter((id) => typeof id === 'string' && cueIdList.includes(id)))].slice(0, 50);
-  return {
+  const kind = oneOf(k.kind, ['scene', 'header'], 'scene');
+  const base = {
     id: str(k.id, '', 40) || newId('s_'),
-    name: str(k.name, 'Scene', 120) || 'Scene',
+    kind,
+    name: str(k.name, '', 120).trim() || (kind === 'header' ? 'Section' : 'Scene'),
     color: /^#[0-9a-f]{6}$/i.test(k.color) ? k.color : '',
-    cueIds: ids,
-    clear: [...new Set(arr(k.clear).filter((l) => SCENE_LAYERS.includes(l) && l !== 'lyrics'))],
-    lyrics: oneOf(k.lyrics, ['on', 'off', 'keep'], 'keep'),
   };
+  if (kind === 'header') return base;
+  const cueById = new Map(cues.map((c) => [c.id, c]));
+  const set = {};
+  const raw = obj(k.set);
+  if (!Object.keys(raw).length && (Array.isArray(k.cueIds) || Array.isArray(k.clear))) {
+    // Old form: cueIds go on their own layers; 'clear' layers empty if nothing goes on them.
+    const clear = arr(k.clear);
+    for (const id of arr(k.cueIds)) {
+      const c = cueById.get(id);
+      if (!c) continue;
+      const L = layers.find((l) => l.id === c.layer);
+      if (!L) continue;
+      if (L.mode === 'stack') { raw[L.id] ??= { on: [], only: clear.includes(L.id) }; raw[L.id].on.push(id); }
+      else raw[L.id] = id;
+    }
+    for (const l of layers) if (clear.includes(l.id) && !(l.id in raw)) raw[l.id] = null;
+  }
+  for (const l of layers) {
+    if (!(l.id in raw)) continue;
+    const v = raw[l.id];
+    if (v === null) { set[l.id] = null; continue; }
+    if (l.mode === 'stack') {
+      // A plain id or list (e.g. the layer was switched from single to stack) means "just these".
+      const list = typeof v === 'string' ? [v] : Array.isArray(v) ? v : arr(obj(v).on);
+      const on = [...new Set(list.filter((id) => cueById.has(id)))].slice(0, 50);
+      set[l.id] = { on, only: typeof v === 'object' && !Array.isArray(v) ? bool(v.only, true) : true };
+    } else {
+      const id = typeof v === 'string' ? v : Array.isArray(v) ? v.at(-1) : obj(v).on?.at?.(-1);
+      if (cueById.has(id)) set[l.id] = id;
+    }
+  }
+  return { ...base, set, lyrics: oneOf(k.lyrics, ['on', 'off', 'keep'], 'keep'), notes: str(k.notes, '', 1000) };
+}
+
+/** The scenes you can fire, in service order (headers left out). */
+export const playableScenes = (show) => (show.scenes || []).filter((k) => k.kind !== 'header');
+
+/** Find a layer: id, name (any case), its number from the top ("1", "layer 2", "l2"), or an 0.1.x row name. */
+export function resolveLayer(show, ref) {
+  if (ref === undefined || ref === null) return null;
+  const r = String(ref).trim().toLowerCase();
+  if (!r) return null;
+  if (r === 'lyrics' || r === 'text') return 'lyrics';
+  if (r === 'all') return 'all';
+  const layers = show.layers || [];
+  const hit = layers.find((l) => l.id.toLowerCase() === r) || layers.find((l) => l.name.toLowerCase() === r);
+  if (hit) return hit.id;
+  const m = /^(?:layer\s*|l)?(\d+)$/.exec(r);
+  if (m) return layers[Number(m[1]) - 1]?.id || null;
+  const legacy = layerAlias(r);
+  return legacy && layers.some((l) => l.id === legacy) ? legacy : null;
 }
 
 /** Find a scene: id, exact name (any case), "scene/2", or its number in the list. */
@@ -279,7 +388,7 @@ export function resolveScene(show, ref) {
   if (ref === undefined || ref === null) return null;
   const r = String(ref).trim();
   if (!r) return null;
-  const scenes = show.scenes || [];
+  const scenes = playableScenes(show);
   const byId = scenes.find((k) => k.id === r);
   if (byId) return byId;
   const lower = r.toLowerCase();
@@ -300,10 +409,10 @@ export function resolveCue(show, ref) {
   const lower = r.toLowerCase();
   const byName = show.cues.find((c) => c.name.toLowerCase() === lower);
   if (byName) return byName;
-  const m = /^([a-z]+)\s*[/:.\s]\s*(\d+)$/i.exec(r);
+  const m = /^((?:layer\s*)?[a-z0-9][\w-]*)\s*[/:.\s]\s*(\d+)$/i.exec(r);
   if (m) {
-    const layer = layerAlias(m[1]);
-    if (layer) return show.cues.filter((c) => c.layer === layer)[Number(m[2]) - 1] || null;
+    const layer = resolveLayer(show, m[1]);
+    if (layer && layer !== 'lyrics' && layer !== 'all') return show.cues.filter((c) => c.layer === layer)[Number(m[2]) - 1] || null;
   }
   if (/^\d+$/.test(r)) return orderedCues(show)[Number(r) - 1] || null;
   return null;
@@ -311,7 +420,7 @@ export function resolveCue(show, ref) {
 
 /** Cues in the order the operator sees them: by layer from the top row down, then as listed. */
 export function orderedCues(show) {
-  return LAYERS.flatMap((l) => show.cues.filter((c) => c.layer === l.id));
+  return (show.layers || []).flatMap((l) => show.cues.filter((c) => c.layer === l.id));
 }
 
 export function layerAlias(name) {

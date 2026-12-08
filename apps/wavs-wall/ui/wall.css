@@ -12,6 +12,12 @@
 .wall-blackout { position: absolute; inset: 0; background: #000; opacity: 0; transition: opacity .5s ease; pointer-events: none; }
 .wall-blackout.on { opacity: 1; }
 .wall-mask, .wall-test { position: absolute; inset: 0; pointer-events: none; }
+/* Stacking: layers get z-index 1..12 from the show (Layer 1 highest), lyrics 100 (renderer.js);
+   these always sit above them, in this order. */
+.wall-master { z-index: 200; }
+.wall-blackout { z-index: 201; }
+.wall-mask { z-index: 202; }
+.wall-test { z-index: 203; }
 .wall-mask svg, .wall-test svg { display: block; }
 .wall-test { display: none; }
 .wall-test.on { display: block; }

@@ -80,7 +80,8 @@ test('normalizeShow fills defaults and keeps this month\'s screen layout', () =>
   assert.deepEqual([left.x, left.y, left.w, left.h], [0, 64, 128, 384]);
   // Junk in, safe show out.
   const n = normalizeShow({ cues: [{ layer: 'nope', target: 'nowhere', fx: { blur: 9999 } }, null], media: [{ file: '../etc/passwd' }] });
-  assert.equal(n.cues[0].layer, 'bg');
+  assert.equal(n.cues[0].layer, 'l4', 'a cue on an unknown layer goes to the bottom layer');
+  assert.deepEqual(n.layers.map((l) => l.id), ['l1', 'l2', 'l3', 'l4'], 'new shows get four numbered layers');
   assert.equal(n.cues[0].target, 'all');
   assert.equal(n.cues[0].fx.blur, 100);
   assert.equal(n.media.length, 0, 'paths are not allowed in media file names');
@@ -96,7 +97,9 @@ test('resolveCue by id, name, row/number and overall number', () => {
   assert.equal(resolveCue(s, 'walk in').id, 'a');
   assert.equal(resolveCue(s, 'bg/2').id, 'c');
   assert.equal(resolveCue(s, 'background:1').id, 'b');
-  assert.equal(resolveCue(s, '1').id, 'b', 'numbers count from the Backgrounds row');
+  assert.equal(resolveCue(s, '1').id, 'a', 'numbers count from the top layer (Videos is above Backgrounds on a converted show)');
+  assert.equal(resolveCue(s, '2').id, 'b');
+  assert.equal(resolveCue(s, '3').id, 'c');
   assert.equal(resolveCue(s, 'missing'), null);
 });
 
@@ -160,7 +163,7 @@ test('HTTP commands for Companion: fire, toggle graphics, clear, next, blackout,
   const { wall, base } = await startWall();
   try {
     const st = await get(`${base}/api/state`);
-    const show = { ...st.show, lyrics: { ...st.show.lyrics, source: 'off' }, cues: [
+    const show = { ...st.show, layers: undefined, lyrics: { ...st.show.lyrics, source: 'off' }, cues: [
       { id: 'bg1', name: 'Blue', layer: 'bg', kind: 'color' },
       { id: 'bg2', name: 'Red', layer: 'bg', kind: 'color' },
       { id: 'logo', name: 'Logo', layer: 'graphics', kind: 'color' },
@@ -212,7 +215,7 @@ test('OSC over UDP fires cues', async () => {
   const sock = dgram.createSocket('udp4');
   try {
     const st = await get(`${base}/api/state`);
-    await put(`${base}/api/show`, { show: { ...st.show, lyrics: { ...st.show.lyrics, source: 'off' }, cues: [{ id: 'x', name: 'Loop', layer: 'bg', kind: 'color' }] } });
+    await put(`${base}/api/show`, { show: { ...st.show, layers: undefined, lyrics: { ...st.show.lyrics, source: 'off' }, cues: [{ id: 'x', name: 'Loop', layer: 'bg', kind: 'color' }] } });
     sock.send(buildOsc('/wall/fire', ['Loop']), oscPort, '127.0.0.1');
     await until(() => wall.live.layers.bg?.cueId === 'x');
     sock.send(buildOsc('/wall/blackout', [1]), oscPort, '127.0.0.1');
@@ -232,7 +235,7 @@ test('ProPresenter triggers fire once when a group starts, and lyrics reach the 
   try {
     const st = await get(`${base}/api/state`);
     await put(`${base}/api/show`, { show: {
-      ...st.show,
+      ...st.show, layers: undefined,
       lyrics: { ...st.show.lyrics, source: 'network', pp: { host: '127.0.0.1', port: ppPort } },
       cues: [{ id: 'chorusbg', name: 'Chorus loop', layer: 'bg', kind: 'color' }, { id: 'hit', name: 'Hit', layer: 'video', kind: 'color', loop: false }],
       triggers: [
@@ -259,7 +262,7 @@ test('clip end: the main output reports it and the clip fades out', async () => 
   await new Promise((r) => ws.on('open', r));
   try {
     const st = await get(`${base}/api/state`);
-    await put(`${base}/api/show`, { show: { ...st.show, lyrics: { ...st.show.lyrics, source: 'off' }, cues: [
+    await put(`${base}/api/show`, { show: { ...st.show, layers: undefined, lyrics: { ...st.show.lyrics, source: 'off' }, cues: [
       { id: 'a', name: 'A', layer: 'video', kind: 'color', loop: false, end: 'clear' },
       { id: 'b', name: 'B', layer: 'video', kind: 'color', loop: false, end: 'next' },
       { id: 'c', name: 'C', layer: 'video', kind: 'color', loop: false, end: 'hold' },
@@ -326,7 +329,7 @@ test('recovery: after a restart the wall comes back (but a play-once clip does n
   let wall = createWall(opts);
   let base = `http://127.0.0.1:${await wall.start()}`;
   const st = await get(`${base}/api/state`);
-  await put(`${base}/api/show`, { show: { ...st.show, lyrics: { ...st.show.lyrics, source: 'off' }, cues: [
+  await put(`${base}/api/show`, { show: { ...st.show, layers: undefined, lyrics: { ...st.show.lyrics, source: 'off' }, cues: [
     { id: 'bg', name: 'Loop', layer: 'bg', kind: 'color' },
     { id: 'logo', name: 'Logo', layer: 'graphics', kind: 'color' },
     { id: 'clip', name: 'Walk In', layer: 'video', kind: 'color', loop: false },
@@ -365,25 +368,25 @@ const SCENES = [
 ];
 async function putScenes(base, extra = {}) {
   const st = await get(`${base}/api/state`);
-  const r = await put(`${base}/api/show`, { show: { ...st.show, lyrics: { ...st.show.lyrics, source: 'off' }, cues: SCENE_CUES, scenes: SCENES, ...extra } });
+  const r = await put(`${base}/api/show`, { show: { ...st.show, layers: undefined, lyrics: { ...st.show.lyrics, source: 'off' }, cues: SCENE_CUES, scenes: SCENES, ...extra } });
   assert.equal(r.ok, true);
 }
 
-test('scenes: normalize drops unknown cues, bad clear values and duplicate ids, resolves by id/name/number', () => {
+test('scenes: normalize converts the old { cueIds, clear } form, drops unknown cues and duplicate ids, resolves by id/name/number', () => {
   const s = normalizeShow({ cues: SCENE_CUES, scenes: [
-    { id: 'x', name: 'One', cueIds: ['bg1', 'nope', 'bg1', 42, 'g1'], clear: ['bg', 'lyrics', 'sparkles', 'bg', 'graphics'], lyrics: 'loud' },
+    { id: 'x', name: 'One', cueIds: ['bg1', 'nope', 'bg1', 42, 'g1'], clear: ['bg', 'lyrics', 'sparkles', 'bg', 'graphics', 'camera'], lyrics: 'loud' },
     { id: 'x', name: 'Dup id', cueIds: [] },
     { name: '', cueIds: 'not-an-array', clear: 'nope' },
     null,
   ] });
   assert.equal(s.scenes[0].id, 'x');
-  assert.deepEqual(s.scenes[0].cueIds, ['bg1', 'g1'], 'unknown and duplicate cue ids dropped');
-  assert.deepEqual(s.scenes[0].clear, ['bg', 'graphics'], 'bad layers, "lyrics" and duplicates dropped from clear');
+  assert.equal(s.scenes[0].kind, 'scene');
+  assert.deepEqual(s.scenes[0].set, { graphics: { on: ['g1'], only: true }, camera: null, bg: 'bg1' }, 'old form converts: stack layer in clear = only, clear of an unused layer = null');
   assert.equal(s.scenes[0].lyrics, 'keep', 'bad lyrics value becomes keep');
   assert.ok(!s.scenes.some((k) => k.name === 'Dup id'), 'a second scene with the same id is dropped');
   const blank = s.scenes.find((k) => k.id !== 'x');
   assert.equal(blank.name, 'Scene');
-  assert.deepEqual(blank.cueIds, []); assert.deepEqual(blank.clear, []);
+  assert.deepEqual(blank.set, {});
   assert.ok(blank.id, 'a scene without an id gets one');
   const n = normalizeShow({ cues: SCENE_CUES, scenes: SCENES });
   assert.equal(resolveScene(n, 'sB').id, 'sB');
@@ -451,7 +454,7 @@ test('scenes: fire/NAME falls back to a scene, but a cue with the same name wins
     assert.equal(wall.live.layers.bg.cueId, 'bg1', 'a cue name still fires the cue');
     assert.equal(wall.live.scene.id, 'sB', 'firing a cue is not a scene');
     // "1" means cue number 1 (Backgrounds row), never scene 1.
-    await get(`${base}/api/fire/2`);
+    await get(`${base}/api/fire/5`); // converted show, top layer first: Logo, Socials, Clip, Blue, Red
     assert.equal(wall.live.layers.bg.cueId, 'bg2');
     assert.equal(wall.live.scene.id, 'sB');
     // A cue and a scene with the same name: the cue wins on /api/fire.
@@ -538,7 +541,8 @@ test('scenes: saveScene reproduces the wall, over HTTP too', async () => {
     wall.run('lyrics', false);
     const s = wall.run('saveScene', 'Now');
     assert.equal(s.name, 'Now');
-    assert.deepEqual([...s.cueIds].sort(), ['bg2', 'g1', 'g2', 'v1']);
+    assert.equal(s.kind, 'scene');
+    assert.deepEqual(s.set, { graphics: { on: ['g1', 'g2'], only: true }, video: 'v1', camera: null, bg: 'bg2' });
     assert.equal(s.lyrics, 'off');
     assert.equal(wall.show.scenes.length, 1);
     wall.run('clear', 'all'); wall.run('lyrics', true);
@@ -553,7 +557,7 @@ test('scenes: saveScene reproduces the wall, over HTTP too', async () => {
     wall.run('clear', 'all');
     const empty = wall.run('saveScene');
     assert.equal(empty.name, 'Scene 2', 'default name counts scenes');
-    assert.deepEqual(empty.cueIds, []);
+    assert.deepEqual(empty.set, { graphics: null, video: null, camera: null, bg: null });
     wall.run('fire', 'Blue'); wall.run('fire', 'Logo');
     wall.run('scene', empty.id);
     assert.equal(wall.live.layers.bg, null);
@@ -586,8 +590,8 @@ test('scenes: deleting a cue removes it from scenes; a deleted trigger target sc
     const st = await get(`${base}/api/state`);
     await put(`${base}/api/show`, { show: { ...st.show, cues: SCENE_CUES.filter((c) => c.id !== 'g1' && c.id !== 'bg2') } });
     const a = wall.show.scenes.find((k) => k.id === 'sA'), b = wall.show.scenes.find((k) => k.id === 'sB');
-    assert.deepEqual(a.cueIds, ['bg1', 'v1']);
-    assert.deepEqual(b.cueIds, ['g2']);
+    assert.deepEqual(a.set, { graphics: { on: [], only: true }, video: 'v1', camera: null, bg: 'bg1' });
+    assert.deepEqual(b.set, { graphics: { on: ['g2'], only: true }, video: null });
     wall.run('scene', 'Walk in'); // still fires, without the deleted cues
     assert.equal(wall.live.layers.bg.cueId, 'bg1');
     assert.equal(wall.live.layers.graphics.length, 0);

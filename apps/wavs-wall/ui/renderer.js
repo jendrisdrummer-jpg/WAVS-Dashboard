@@ -3,7 +3,14 @@
  * The same code runs in the output window (full size, with sound) and in the control page's preview
  * (scaled down, muted), so what the operator sees is what's on the wall.
  */
+/**
+ * Layers come from the show (show.layers, TOP FIRST: layers[0] is drawn over everything; lyrics above all).
+ * LAYER_ORDER is the 0.1 fixed order (bottom to top), kept only for anything that still imports it.
+ * @deprecated use show.layers
+ */
 export const LAYER_ORDER = ['bg', 'camera', 'video', 'graphics'];
+const LEGACY_MODES = { bg: 'single', camera: 'single', video: 'single', graphics: 'stack' };
+const LYRICS_Z = 100; // above every layer (at most 12), below master/blackout/mask/test (wall.css)
 
 export class Renderer {
   /**
@@ -25,11 +32,13 @@ export class Renderer {
     this.camAttach = new Set(); // every <video> that wants a camera: {video, ph, key, deviceId, label, stream}
     this.camRetryTimer = null;
     this.root = el('div', 'wall-root');
+    // layerId -> container. Stacking is by z-index (set in setShow), so reordering never moves playing
+    // <video> elements in the page. 'lyrics' is fixed and always on top of the layers.
     this.layerEls = {};
-    for (const l of [...LAYER_ORDER, 'lyrics']) {
-      this.layerEls[l] = el('div', `wall-layer wall-layer-${l}`);
-      this.root.append(this.layerEls[l]);
-    }
+    this.layerList = []; // [{ id, mode, fade, opacity }] top first, from the show
+    this.layerEls.lyrics = el('div', 'wall-layer wall-layer-lyrics');
+    this.layerEls.lyrics.style.zIndex = String(LYRICS_Z);
+    this.root.append(this.layerEls.lyrics);
     this.masterEl = el('div', 'wall-master');
     this.blackoutEl = el('div', 'wall-blackout');
     this.testEl = el('div', 'wall-test');
@@ -72,7 +81,7 @@ export class Renderer {
     this.show = show;
     const { w, h } = show.canvas;
     Object.assign(this.root.style, { width: `${w}px`, height: `${h}px` });
-    for (const l of LAYER_ORDER) this.layerEls[l].style.opacity = show.layers[l]?.opacity ?? 1;
+    this.syncLayers(show);
     this.layerEls.lyrics.style.opacity = show.lyrics.opacity;
     if (prevSig !== JSON.stringify([show.canvas, show.screens])) {
       this.drawMask();
@@ -87,6 +96,41 @@ export class Renderer {
     this.onResize?.();
   }
 
+  /** Make the layer containers match show.layers: add, remove, reorder, opacity. Items on unchanged layers are left alone. */
+  syncLayers(show) {
+    const list = layersOf(show);
+    const ids = new Set(list.map((l) => l.id));
+    // Removed layers: take their items off (stopping media and freeing cameras), then drop the container.
+    for (const id of Object.keys(this.layerEls)) {
+      if (id === 'lyrics' || ids.has(id)) continue;
+      const box = this.layerEls[id];
+      delete this.layerEls[id];
+      let longest = 0;
+      for (const it of [...this.items.values()]) {
+        if (it.layer !== id) continue;
+        const cue = show.cues.find((c) => c.id === it.cueId);
+        const fade = cue?.fade ?? 0.5;
+        longest = Math.max(longest, fade);
+        this.removeItem(it, fade);
+        this.items.delete(it.key);
+      }
+      setTimeout(() => box.remove(), longest * 1000 + 120);
+    }
+    const n = list.length;
+    list.forEach((l, i) => {
+      let box = this.layerEls[l.id];
+      if (!box) {
+        box = el('div', `wall-layer wall-layer-${l.id}`);
+        this.layerEls[l.id] = box;
+        this.root.insertBefore(box, this.layerEls.lyrics);
+      }
+      box.style.zIndex = String(n - i); // layers[0] highest
+      box.style.opacity = String(l.opacity ?? 1);
+      box.dataset.mode = l.mode;
+    });
+    this.layerList = list;
+  }
+
   setLive(live) {
     this.live = live;
     if (this.show) this.sync();
@@ -99,12 +143,16 @@ export class Renderer {
     this.testEl.classList.toggle('on', Boolean(live.test));
 
     // Which cue instances should be on screen?
+    // Only layers the show has; a stale live entry for a removed layer is ignored. Accepts either shape
+    // (single object or list) because the show and the live state arrive in separate messages.
     const want = new Map();
-    for (const layer of ['bg', 'camera', 'video']) {
-      const l = live.layers[layer];
-      if (l) want.set(`${layer}:${l.seq}`, { layer, ...l });
+    const layerOf = new Map(this.layerList.map((l) => [l.id, l]));
+    for (const L of this.layerList) {
+      const v = live.layers?.[L.id];
+      let list = (Array.isArray(v) ? v : v ? [v] : []).filter((e) => e && e.cueId != null);
+      if (L.mode !== 'stack') list = list.slice(-1);
+      for (const e of list) want.set(`${L.id}:${e.seq}`, { layer: L.id, ...e });
     }
-    for (const g of live.layers.graphics || []) want.set(`graphics:${g.seq}`, { layer: 'graphics', ...g });
 
     for (const [key, w] of want) {
       const cue = show.cues.find((c) => c.id === w.cueId);
@@ -118,15 +166,15 @@ export class Renderer {
         this.removeItem(it, 0.2);
         this.items.delete(key);
       }
-      const fade = cue.fade ?? show.layers[w.layer]?.fade ?? 0.5;
+      const fade = cue.fade ?? layerOf.get(w.layer)?.fade ?? 0.5;
       const item = this.createItem(key, w, cue);
       this.items.set(key, item);
-      // Crossfade: the new one fades in on top; older ones on the same (non-graphics) layer fade away.
+      // Crossfade: the new one fades in on top; on a single layer the older one fades away underneath.
       requestAnimationFrame(() => requestAnimationFrame(() => {
         item.el.style.transition = `opacity ${fade}s ease`;
         item.el.style.opacity = '1';
       }));
-      if (w.layer !== 'graphics') {
+      if (layerOf.get(w.layer)?.mode !== 'stack') {
         for (const other of this.items.values()) {
           if (other !== item && other.layer === w.layer && !want.has(other.key)) {
             this.removeItem(other, fade, true);
@@ -138,7 +186,7 @@ export class Renderer {
     for (const it of [...this.items.values()]) {
       if (!want.has(it.key)) {
         const cue = show.cues.find((c) => c.id === it.cueId);
-        this.removeItem(it, cue?.fade ?? show.layers[it.layer]?.fade ?? 0.5);
+        this.removeItem(it, cue?.fade ?? layerOf.get(it.layer)?.fade ?? 0.5);
         this.items.delete(it.key);
       }
     }
@@ -149,7 +197,7 @@ export class Renderer {
   createItem(key, w, cue) {
     const item = { key, layer: w.layer, cueId: cue.id, seq: w.seq, sig: cueSig(cue, this.show), mediaSig: mediaSig(cue), el: el('div', 'wall-item'), regions: [], primary: null, mirrors: [], ended: false };
     item.el.style.opacity = '0';
-    this.layerEls[w.layer].append(item.el);
+    this.layerEls[w.layer].append(item.el); // sync() only asks for layers that have a container
     this.buildContent(item, cue);
     return item;
   }
@@ -511,13 +559,18 @@ export class Renderer {
     requestAnimationFrame(this.loop);
   }
 
+  /** The clip to time: the newest one on screen that doesn't loop, else the newest video (any layer). */
   reportTime() {
-    const cur = this.live?.layers?.video;
-    if (!cur) return;
-    const it = this.items.get(`video:${cur.seq}`);
-    const v = it?.primary;
-    if (!v || !Number.isFinite(v.duration)) return;
-    this.report({ type: 'time', cueId: cur.cueId, seq: cur.seq, t: v.currentTime, d: v.duration });
+    let once = null, any = null;
+    for (const it of this.items.values()) {
+      const v = it.primary;
+      if (it.removed || !v || !Number.isFinite(v.duration) || !(v.duration > 0)) continue;
+      if (!any || it.seq > any.seq) any = it;
+      if (!v.loop && (!once || it.seq > once.seq)) once = it;
+    }
+    const it = once || any;
+    if (!it) return;
+    this.report({ type: 'time', layer: it.layer, cueId: it.cueId, seq: it.seq, t: it.primary.currentTime, d: it.primary.duration });
   }
 
   setAudioSink(id) {
@@ -559,6 +612,13 @@ export class Renderer {
 }
 
 // ---------------------------------------------------------------- helpers
+/** show.layers as a list, top first. Accepts the 0.1 object form ({ bg: {...}, ... }) just in case. */
+function layersOf(show) {
+  const L = show?.layers;
+  if (Array.isArray(L)) return L.filter((l) => l && typeof l.id === 'string' && l.id && l.id !== 'lyrics');
+  const o = L && typeof L === 'object' ? L : {};
+  return [...LAYER_ORDER].reverse().map((id) => ({ id, mode: LEGACY_MODES[id], fade: o[id]?.fade, opacity: o[id]?.opacity ?? 1 }));
+}
 function el(tag, cls) { const e = document.createElement(tag); if (cls) e.className = cls; return e; }
 function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 function hexA(hex, a) {
