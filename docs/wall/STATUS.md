@@ -24,7 +24,7 @@ Only the Lead edits this file; owners send it updates.
 | 8 | Show saving (atomic), shows list/new/open | ✅ automated | ❌ | ❌ | Folders, move, duplicate (incl. closed shows): 16 tests |
 | 8a | Quit asks once; Cancel keeps running (#26) | n/a | ✅ 0.1.0 (Dec 8): asks once, Cancel keeps it running | ❌ | |
 | 8b | Recovery after crash or restart restores the wall | ✅ automated (engine) | ❌ | ❌ | Backgrounds, cameras, graphics, lyrics on/off, blackout, brightness come back; play-once clips don't restart. Auto-relaunch after a full app crash not built yet |
-| 8c | In-app update (Check for Updates → Install) | n/a | ✅ 0.1.0 → 0.2.0 on the user's Mac (Dec 8) | ❌ | Roll Back not yet tried |
+| 8c | In-app update (Check for Updates → Install) | n/a | ✅ 0.1.0 → 0.2.0, and to 0.2.3, on the user's Mac (Dec 8) | ❌ | Roll Back not yet tried |
 | 11 | Numbered layers (single/stack, add/rename/reorder), 0.1 show conversion | ✅ 54 tests + Chromium renderer/control checks | ❌ re-check on 0.2.0 | ❌ | Rows 2–8 were verified on 0.1.0; the playback core changed in 0.2.0, so re-check them |
 | 12 | Service list: scenes, sections, Space/arrows, /api/next·prev, scene editor | ✅ automated + Chromium | ❌ | ❌ | |
 | 9 | 8-hour soak, memory/CPU | ✅ 10 min (286 cmds, p95 4 ms, no growth); 0.2 script: 2×2 min PASS, forced leak FAILs | ❌ | ❌ | scripts/soak.mjs (runs with the app's own Node: ELECTRON_RUN_AS_NODE=1, untested on Mac) or soak-lite.sh; 8 h run on the Mac Studio still needed |
