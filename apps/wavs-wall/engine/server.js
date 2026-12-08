@@ -592,19 +592,69 @@ export function createWall(opts = {}) {
   app.delete('/api/media/:id', async (req, res) => {
     const m = show.media.find((x) => x.id === req.params.id);
     if (!m) return res.status(404).json({ ok: false, error: 'Not found' });
+    // Removing media from a show keeps the file in the library (DELETE /api/library/:file deletes files).
     show.media = show.media.filter((x) => x.id !== m.id);
-    const usedElsewhere = await mediaUsedByOtherShows(m.file);
-    if (!usedElsewhere) await fsp.unlink(path.join(mediaDir, m.file)).catch(() => {});
     showChanged();
     res.json({ ok: true });
   });
-  async function mediaUsedByOtherShows(file) {
+  // Media library: every media file in the data folder, whatever show is open. Files are shared by all shows;
+  // a show lists the ones it uses in show.media.
+  app.get('/api/library', async (req, res) => {
+    const byFile = new Map();
+    for (const f of await fsp.readdir(mediaDir)) {
+      if (f.startsWith('.') || !mediaKind(f)) continue;
+      try {
+        const st = await fsp.stat(path.join(mediaDir, f));
+        if (!st.isFile()) continue;
+        byFile.set(f, { file: f, name: f.replace(/\.[^.]+$/, ''), kind: mediaKind(f), size: st.size, modified: st.mtimeMs, shows: [], inShow: null });
+      } catch { /* skip */ }
+    }
+    const note = (s, sl) => {
+      for (const m of Array.isArray(s.media) ? s.media : []) {
+        const x = byFile.get(m?.file);
+        if (!x) continue;
+        if (!x.shows.includes(sl)) x.shows.push(sl);
+        if (typeof m.name === 'string' && m.name.trim() && x.name === x.file.replace(/\.[^.]+$/, '')) x.name = m.name;
+      }
+    };
     for (const f of await fsp.readdir(showsDir)) {
       if (!f.endsWith('.json') || f === `${slug}.json`) continue;
-      try { if (JSON.parse(await fsp.readFile(path.join(showsDir, f), 'utf8')).media?.some((m) => m.file === file)) return true; } catch { /* skip */ }
+      try { note(JSON.parse(await fsp.readFile(path.join(showsDir, f), 'utf8')), f.replace(/\.json$/, '')); } catch { /* skip broken */ }
     }
-    return false;
-  }
+    note(show, slug); // the open show from memory (it may have unsaved edits); its names win
+    for (const m of show.media) { const x = byFile.get(m.file); if (x) { x.inShow = m.id; x.name = m.name; } }
+    res.json({ media: [...byFile.values()].sort((a, b) => b.modified - a.modified) });
+  });
+  /** Add a library file to the open show (no upload). Returns the show's media record; adding twice returns the same one. */
+  app.post('/api/library/add', (req, res) => {
+    const file = String(req.body?.file || '');
+    if (!file || file !== path.basename(file) || file.startsWith('.') || !mediaKind(file) || !fs.existsSync(path.join(mediaDir, file))) {
+      return res.status(404).json({ ok: false, error: 'That file is not in the media library.' });
+    }
+    const have = show.media.find((m) => m.file === file);
+    if (have) return res.json({ ok: true, media: have, added: false });
+    const name = String(req.body?.name || file.replace(/\.[^.]+$/, '')).slice(0, 120);
+    const m = { id: newId('m_'), name, file, kind: mediaKind(file), size: fs.statSync(path.join(mediaDir, file)).size };
+    show.media.push(m);
+    show = normalizeShow(show);
+    showChanged();
+    res.json({ ok: true, media: show.media.find((x) => x.id === m.id) || m, added: true });
+  });
+  /** Delete a file from the library: only when no show uses it. */
+  app.delete('/api/library/:file', async (req, res) => {
+    const file = req.params.file;
+    if (!file || file !== path.basename(file) || file.startsWith('.') || !mediaKind(file)) return res.status(404).json({ ok: false, error: 'Not found' });
+    const users = [];
+    if (show.media.some((m) => m.file === file)) users.push(show.name);
+    for (const f of await fsp.readdir(showsDir)) {
+      if (!f.endsWith('.json') || f === `${slug}.json`) continue;
+      try { const s = JSON.parse(await fsp.readFile(path.join(showsDir, f), 'utf8')); if (s.media?.some((m) => m.file === file)) users.push(s.name || f); } catch { /* skip */ }
+    }
+    if (users.length) return res.status(409).json({ ok: false, error: `Still used by: ${users.join(', ')}. Remove it from those shows first.`, shows: users });
+    await fsp.unlink(path.join(mediaDir, file)).catch(() => {});
+    res.json({ ok: true });
+  });
+
 
   // Shows: list, new, open, rename, delete.
   app.get('/api/shows', async (req, res) => {

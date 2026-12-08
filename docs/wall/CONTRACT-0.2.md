@@ -45,3 +45,10 @@ Owner: Lead. Everything here is backwards compatible with 0.1 show files (they l
 - `GET /api/shows` → `{ current, shows: [{ slug, name, folder, modified, cues }], folders: [names] }`.
 - `POST /api/shows { name, folder?, copy?, from? }`: a new show goes in `folder` (default: the current show's) and keeps this venue's screens, layers, lyrics style and settings, and opens. `copy: true` duplicates the open show (and opens the copy); `copy: true, from: slug` duplicates another saved show WITHOUT opening it (returns `opened: false`; the wall is untouched).
 - `POST /api/folders { name }`, `DELETE /api/folders/:name` (refused while shows are in it), `POST /api/shows/move { slug, folder }`.
+
+## Media library (0.2.4, Dec 8)
+All media files live in `<data>/media/` and are shared by every show. A show lists the files it uses in `show.media` (unchanged).
+- `GET /api/library` → `{ media: [{ file, name, kind, size, modified, shows: [slug…], inShow: <this show's media id> | null }] }`, newest first. `shows` lists the shows that use the file (the open show included).
+- `POST /api/library/add {file, name?}` → adds that library file to the open show's `media` (no upload) and returns `{ ok, media, added }`. Adding a file the show already has returns its existing record with `added: false`. Unknown file or a path → 404.
+- `DELETE /api/library/:file` → deletes the file only when no show uses it; otherwise 409 `{ ok:false, error, shows:[names] }`.
+- Change: `DELETE /api/media/:id` now only removes the media from the open show; the file stays in the library.
