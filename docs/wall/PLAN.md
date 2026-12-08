@@ -27,8 +27,8 @@
 
 ## Work queue (Lead keeps this current)
 ### Now (M1)
-- [ ] release-manager: get the GitHub .dmg build green
-- [ ] output-engineer: launch the Electron app on the dev Mac; fix startup, window and permission problems; add a log file
+- [x] release-manager: get the GitHub .dmg build green (Dec 8, first run)
+- [ ] **User** + output-engineer: launch the Electron app on the user's Mac (Remote Control isn't available for this session, so the user runs it and reports back); fix startup, window and permission problems; add a log file
 - [ ] qa-engineer: write the hardware checklist (`docs/wall/HARDWARE-TESTS.md`); Electron smoke test on the dev Mac
 - [ ] Lead + output-engineer: restore the wall after a crash or restart (keep live state, relaunch on crash)
 ### Next (M2)

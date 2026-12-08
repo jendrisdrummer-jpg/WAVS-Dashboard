@@ -5,7 +5,7 @@ Only the Lead edits this file; owners send it updates.
 
 | # | Area | Browser | Electron | Hardware | Notes |
 |---|---|---|---|---|---|
-| 1 | App launches from .dmg / launcher | n/a | ❌ | ❌ | Never launched yet (no Electron binary in the cloud) |
+| 1 | App launches from .dmg / launcher | n/a | ❌ | ❌ | .dmg builds in CI ✅ (run 48120504514); never launched yet |
 | 2 | Output fullscreen on chosen display, 1:1 pixels | ✅ canvas only | ❌ | ❌ | Retina compensation untested on a real display |
 | 2b | Test pattern / mapping to VX400 | ✅ | ❌ | ❌ | |
 | 3 | ProPresenter lyrics: streaming | ✅ fake PP | ❌ | ❌ | |
