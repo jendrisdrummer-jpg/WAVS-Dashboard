@@ -54,7 +54,7 @@ const S = {
   sel: null, // cue id open in the inspector
   selScene: null, // scene id open in the inspector
   advOpen: false,
-  shows: null, folders: [], folderOpen: (() => { try { return JSON.parse(localStorage.getItem('wavs.folderOpen') || '{}'); } catch { return {}; } })(), showCur: '', offline: false, binTab: 'media', binQ: '',
+  shows: null, folders: [], folderOpen: (() => { try { return JSON.parse(localStorage.getItem('wavs.folderOpen') || '{}'); } catch { return {}; } })(), showCur: '', offline: false, binTab: 'media', binQ: '', lib: null, libFilter: 'all', libSig: '',
   selScreen: null,
   displays: [],
   previewOn: localStorage.getItem('wall.preview') !== '0',
@@ -149,9 +149,11 @@ function connect() {
       renderAlerts();
       renderStatus(false);
       loadShowsSoon();
+      loadLibrary();
     } else if (m.type === 'show') {
       S.rev = m.rev;
       S.slug = m.slug;
+      libCheck(m);
       if (m.from === S.clientId) {
         // Our own change coming back: keep what we have (we may already be typing the next letter),
         // but take the server's media list.
@@ -702,6 +704,7 @@ function serviceBlock() {
   const end = h('button', { class: 'addcue', onclick: addScene, title: 'Add a scene, or drop one here to move it to the end' }, ic('plus'), n ? 'Add a scene' : 'Add your first scene', h('span', { style: { color: 'var(--faint)', fontSize: '11px' } }, 'or save the wall as one'));
   end.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('text/scene')) e.preventDefault(); });
   end.addEventListener('drop', (e) => { const id = e.dataTransfer.getData('text/scene'); if (id) { e.preventDefault(); moveScene(id, null, 'before'); } });
+  wireMediaDrop(end, () => ({ at: null, where: 'before' }), () => 'end');
   grid.append(end);
   return block;
 }
@@ -711,9 +714,14 @@ function moveScene(id, targetId, where) {
     const i = a.findIndex((x) => x.id === id);
     if (i < 0 || id === targetId) return;
     const [m] = a.splice(i, 1);
-    const j = targetId ? a.findIndex((x) => x.id === targetId) : -1;
-    if (j < 0) a.push(m); else a.splice(where === 'after' ? j + 1 : j, 0, m);
+    insertSceneAt(s, m, targetId, where);
   }, { render: 'layers' });
+}
+/** Put a scene (or section) in the service list: before/after the target, or at the end when there is no target. */
+function insertSceneAt(s, k, targetId, where) {
+  const a = s.scenes;
+  const j = targetId ? a.findIndex((x) => x.id === targetId) : -1;
+  if (j < 0) a.push(k); else a.splice(where === 'after' ? j + 1 : j, 0, k);
 }
 function newSceneObj(extra = {}) {
   return { id: uid('s_'), kind: 'scene', name: `Scene ${playable().length + 1}`, color: '', set: {}, lyrics: 'keep', notes: '', ...extra };
@@ -748,6 +756,7 @@ function sectionBar(k, cnt) {
     e.preventDefault();
     moveScene(id, k.id, e.dataTransfer.types.includes('text/header') ? 'before' : 'after');
   });
+  wireMediaDrop(bar, () => ({ at: k.id, where: 'after' }), () => 'after');
   return bar;
 }
 function sceneCues(k) {
@@ -782,6 +791,8 @@ function sceneTile(k, num) {
   card.addEventListener('dragend', () => card.classList.remove('dragging'));
   card.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('text/scene')) e.preventDefault(); });
   card.addEventListener('drop', (e) => { const id = e.dataTransfer.getData('text/scene'); if (!id) return; e.preventDefault(); e.stopPropagation(); moveScene(id, k.id, 'before'); });
+  // Media from the library or Finder: left edge = new scene before, right edge = new scene after, middle = add to this scene.
+  wireMediaDrop(card, (rel) => (rel < 0.25 ? { at: k.id, where: 'before' } : rel > 0.75 ? { at: k.id, where: 'after' } : { scene: k.id }), (rel) => (rel < 0.25 ? 'before' : rel > 0.75 ? 'after' : 'into'));
   return card;
 }
 
@@ -848,29 +859,134 @@ function laneBlock(l, idx) {
         h('button', { class: 'xbtn', title: `Fade ${l.name} off the wall`, onclick: () => send('clear', l.id) }, 'Clear'))),
     h('div', { class: 'lane-cues' }, cues.map((c, i) => cueTile(c, i, { mini: true })),
       h('button', { class: 'addcue mini', title: 'Add a cue to this layer, or drop media here', onclick: () => addCueDialog(l.id) }, ic('plus', 's'), 'Add')));
-  lane.addEventListener('dragover', (e) => { const t = e.dataTransfer.types; if (t.includes('Files') || t.includes('text/media') || t.includes('text/new') || t.includes('text/cam')) { e.preventDefault(); lane.classList.add('drop'); } });
+  lane.addEventListener('dragover', (e) => { if (canDrop(e.dataTransfer)) { e.preventDefault(); lane.classList.add('drop'); } });
   lane.addEventListener('dragleave', (e) => { if (!lane.contains(e.relatedTarget)) lane.classList.remove('drop'); });
   lane.addEventListener('drop', (e) => { lane.classList.remove('drop'); dropOnLayer(l.id, e); });
   return lane;
 }
 
+/** What is being dragged: Finder files, a library tile, a tile of this show's media, a camera or a color/text tile. Read it before any await. */
+function dropPayload(dt) {
+  const p = { files: [...dt.files], lib: dt.getData('text/lib'), mediaId: dt.getData('text/media'), fresh: dt.getData('text/new'), cam: dt.getData('text/cam') };
+  return p.files.length || p.lib || p.mediaId || p.fresh || p.cam ? p : null;
+}
+const canDrop = (dt) => ['Files', 'text/lib', 'text/media', 'text/new', 'text/cam'].some((t) => dt.types.includes(t));
+/** Turn a drop into cue settings (uploading, or adding the library file to this show first). Resolves to a list. */
+async function resolveDrop(p) {
+  if (p.files.length) return (await uploadFiles(p.files)).map((m) => ({ kind: 'media', mediaId: m.id, name: m.name }));
+  if (p.lib) { const m = await libMedia(p.lib); return m ? [{ kind: 'media', mediaId: m.id, name: m.name }] : []; }
+  if (p.cam) { const d = JSON.parse(p.cam); return [{ kind: 'camera', name: d.label || 'Camera', deviceId: d.id || null, deviceLabel: d.label || '' }]; }
+  if (p.mediaId) { const m = mediaById(p.mediaId); return m ? [{ kind: 'media', mediaId: m.id, name: m.name }] : []; }
+  if (p.fresh === 'text') return [{ kind: 'text', name: 'Title', text: 'Welcome' }];
+  return [p.fresh === 'black' ? { kind: 'color', name: 'Black', color: '#000000' } : p.fresh === 'gradient' ? { kind: 'color', name: 'Gradient', color: '#1e3a8a', color2: '#7c3aed' } : { kind: 'color', name: 'Color', color: '#1e3a8a' }];
+}
 /** Files from Finder, or a tile from the media bin, dropped on a layer: make cues that live on it. */
 async function dropOnLayer(layerId, e) {
-  const dt = e.dataTransfer;
-  const add = (extras) => edit((s) => { for (const x of extras) s.cues.push(newCue(layerId, x)); }, { render: 'layers' });
-  if (dt.files.length) {
-    e.preventDefault();
-    const uploaded = await uploadFiles([...dt.files]);
-    if (uploaded.length) add(uploaded.map((m) => ({ kind: 'media', mediaId: m.id, name: m.name })));
-    return;
-  }
-  const mediaId = dt.getData('text/media'), fresh = dt.getData('text/new'), cam = dt.getData('text/cam');
-  if (!mediaId && !fresh && !cam) return;
+  const p = dropPayload(e.dataTransfer);
+  if (!p) return;
   e.preventDefault();
-  if (cam) { const d = JSON.parse(cam); return add([{ kind: 'camera', name: d.label || 'Camera', deviceId: d.id || null, deviceLabel: d.label || '' }]); }
-  if (mediaId) { const m = mediaById(mediaId); return m && add([{ kind: 'media', mediaId: m.id, name: m.name }]); }
-  if (fresh === 'text') return add([{ kind: 'text', name: 'Title', text: 'Welcome' }]);
-  add([fresh === 'black' ? { kind: 'color', name: 'Black', color: '#000000' } : fresh === 'gradient' ? { kind: 'color', name: 'Gradient', color: '#1e3a8a', color2: '#7c3aed' } : { kind: 'color', name: 'Color', color: '#1e3a8a' }]);
+  const extras = await resolveDrop(p);
+  if (extras.length) edit((s) => { for (const x of extras) s.cues.push(newCue(layerId, x)); }, { render: 'layers' });
+}
+
+// ---- dropping media on the service list
+const clearIns = () => { for (const el of document.querySelectorAll('.ins-b, .ins-a, .into')) el.classList.remove('ins-b', 'ins-a', 'into'); };
+document.addEventListener('dragend', clearIns, true);
+document.addEventListener('drop', clearIns, true);
+/**
+ * Make `el` accept media. `where(rel)` says what a drop at that horizontal position means: { scene } (add to that scene)
+ * or { at, where } (new scene there); `mark(rel)` names the cue to show: 'before' | 'after' | 'into' | 'end'.
+ */
+function wireMediaDrop(el, where, mark) {
+  const rel = (e) => { const r = el.getBoundingClientRect(); return r.width ? (e.clientX - r.left) / r.width : 0.5; };
+  el.addEventListener('dragover', (e) => {
+    if (!canDrop(e.dataTransfer)) return;
+    e.preventDefault();
+    clearIns();
+    const m = mark(rel(e));
+    el.classList.add(m === 'before' ? 'ins-b' : m === 'into' ? 'into' : 'ins-a');
+  });
+  el.addEventListener('dragleave', (e) => { if (!el.contains(e.relatedTarget)) el.classList.remove('ins-b', 'ins-a', 'into'); });
+  el.addEventListener('drop', (e) => {
+    const p = dropPayload(e.dataTransfer);
+    if (!p) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dropMediaOnService(p, where(rel(e)), e.clientX, e.clientY);
+  });
+}
+async function dropMediaOnService(p, target, x, y) {
+  const extras = await resolveDrop(p);
+  if (!extras.length) return;
+  const first = extras[0];
+  const kind = first.kind === 'media' ? mediaById(first.mediaId)?.kind || 'video' : first.kind;
+  const layerId = await pickLayer(x, y, kind, first.name);
+  if (!layerId) return;
+  const L = layerById(layerId);
+  const cues = extras.map((x2) => newCue(layerId, x2));
+  const ids = cues.map((c) => c.id);
+  const put = (set) => {
+    if (L.mode === 'stack') {
+      const cur = set[layerId];
+      const have = typeof cur === 'string' ? { on: [cur] } : cur && typeof cur === 'object' && !Array.isArray(cur) ? cur : { on: [] };
+      set[layerId] = { ...have, on: [...(have.on || []), ...ids] };
+    } else set[layerId] = ids[0];
+  };
+  let scene = null;
+  edit((s) => {
+    s.cues.push(...cues);
+    if (target.scene) {
+      scene = s.scenes.find((k) => k.id === target.scene);
+      if (scene) { scene.set = { ...(scene.set || {}) }; put(scene.set); }
+    } else {
+      scene = newSceneObj({ name: first.name || 'New scene', set: {} });
+      put(scene.set);
+      insertSceneAt(s, scene, target.at, target.where);
+    }
+  }, { render: 'layers' });
+  if (scene) {
+    requestAnimationFrame(() => document.getElementById(`row-${scene.id}`)?.scrollIntoView({ block: 'nearest' }));
+    toast(target.scene ? `Added "${first.name}" to "${scene.name}" on ${L.name}` : `New scene "${scene.name}" on ${L.name}`);
+  }
+}
+const lastLayer = () => { try { return JSON.parse(localStorage.getItem('wavs.lastLayer') || '{}'); } catch { return {}; } };
+/** A small popover at the drop point: which layer should this go on? Resolves to a layer id, or null (Escape / click away). */
+function pickLayer(x, y, kind, name) {
+  return new Promise((resolve) => {
+    closeMenu();
+    const layers = layersOf();
+    const last = lastLayer()[kind];
+    let cur = Math.max(0, layers.findIndex((l) => l.id === (last || 'bg')));
+    if (!last && !layers.some((l) => l.id === 'bg')) cur = layers.length - 1;
+    let done = false;
+    const finish = (id) => {
+      if (done) return;
+      done = true;
+      document.removeEventListener('keydown', onKey, true);
+      bg.remove();
+      if (id) { const m = lastLayer(); m[kind] = id; try { localStorage.setItem('wavs.lastLayer', JSON.stringify(m)); } catch { /* ignore */ } }
+      resolve(id);
+    };
+    const btns = layers.map((l, i) => h('button', { class: i === cur ? 'def' : '', 'data-layer': l.id, onclick: () => finish(l.id) },
+      h('span', { class: 'lnum', style: { background: lcol(l.id) } }, i + 1), h('b', {}, l.name), h('span', { class: 'n' }, l.mode === 'stack' ? 'several' : 'one')));
+    const mark = () => btns.forEach((b, i) => b.classList.toggle('def', i === cur));
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); finish(null); }
+      else if (e.key === 'Enter') { e.preventDefault(); e.stopImmediatePropagation(); finish(layers[cur].id); }
+      else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopImmediatePropagation(); cur = (cur + (e.key === 'ArrowDown' ? 1 : -1) + layers.length) % layers.length; mark(); btns[cur].focus(); }
+      else if (/^[1-9]$/.test(e.key) && layers[Number(e.key) - 1]) { e.preventDefault(); e.stopImmediatePropagation(); finish(layers[Number(e.key) - 1].id); }
+      else if (e.key !== 'Tab') e.stopImmediatePropagation();
+    };
+    document.addEventListener('keydown', onKey, true);
+    const pop = h('div', { class: 'lpick', role: 'dialog', 'aria-label': 'Choose a layer', style: { left: `${x}px`, top: `${y}px` } },
+      h('div', { class: 'lp-h' }, `Put “${name || 'this'}” on which layer?`), btns, h('div', { class: 'lp-f' }, 'Enter = highlighted · Esc = cancel'));
+    const bg = h('div', { class: 'modal-bg lpick-bg', onclick: (e) => { if (e.target === bg) finish(null); } }, pop);
+    document.body.append(bg);
+    const r = pop.getBoundingClientRect();
+    pop.style.left = `${Math.max(8, Math.min(x - 20, innerWidth - r.width - 8))}px`;
+    pop.style.top = `${Math.max(8, Math.min(y - 20, innerHeight - r.height - 8))}px`;
+    btns[cur].focus();
+  });
 }
 
 // ---- thumbnails: one frame per video, grabbed once and kept as a small picture (no videos left running)
@@ -1137,14 +1253,16 @@ function renderTime() {
 // ---- media bin
 function bin() {
   const tabs = h('div', { class: 'tabs' }, [['media', 'Media'], ['cams', 'Cameras'], ['colors', 'Colors & text']].map(([id, label]) =>
-    h('button', { class: S.binTab === id ? 'on' : '', 'data-tab': id, onclick: () => { S.binTab = id; for (const b of tabs.children) b.classList.toggle('on', b.dataset.tab === id); renderBinItems(); } }, label)));
+    h('button', { class: S.binTab === id ? 'on' : '', 'data-tab': id, onclick: () => { S.binTab = id; for (const b of tabs.children) b.classList.toggle('on', b.dataset.tab === id); renderBinItems(); if (id === 'media') loadLibrary(); } }, label)));
+  const filter = h('div', { class: 'seg binfilter', id: 'binFilter', title: 'All media in the library, or only what this show uses' }, [['all', 'All media'], ['show', 'This show']].map(([id, label]) =>
+    h('button', { class: S.libFilter === id ? 'on' : '', 'data-f': id, onclick: () => { S.libFilter = id; for (const b of filter.children) b.classList.toggle('on', b.dataset.f === id); renderBinItems(); } }, label)));
   const search = h('label', { class: 'search', id: 'binSearch' }, ic('search', 's'), h('input', { placeholder: 'Search media', value: S.binQ, oninput: (e) => { S.binQ = e.target.value; renderBinItems(); } }));
   const items = h('div', { class: 'binitems', id: 'binItems' });
   items.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); items.classList.add('drop'); } });
   items.addEventListener('dragleave', () => items.classList.remove('drop'));
   items.addEventListener('drop', async (e) => { items.classList.remove('drop'); if (!e.dataTransfer.files.length) return; e.preventDefault(); await uploadFiles([...e.dataTransfer.files]); renderBinItems(); });
   const fold = h('button', { class: 'binfold', title: 'Show or hide the media bin', onclick: () => { S.binOpen = !S.binOpen; localStorage.setItem('wall.bin', S.binOpen ? '1' : '0'); document.getElementById('bin').classList.toggle('closed', !S.binOpen); } }, ic('chevron', 's'));
-  return h('div', { class: `bin${S.binOpen ? '' : ' closed'}`, id: 'bin' }, h('div', { class: 'binhead' }, fold, tabs, h('span', { class: 'drophint', id: 'binHint' }), search), items);
+  return h('div', { class: `bin${S.binOpen ? '' : ' closed'}`, id: 'bin' }, h('div', { class: 'binhead' }, fold, tabs, h('span', { class: 'drophint', id: 'binHint' }), filter, search), items);
 }
 function binTile(th, name, drag) {
   const t = h('div', { class: 'mi', title: name, draggable: true }, th, h('div', { class: 'nm' }, name));
@@ -1156,6 +1274,7 @@ function renderBinItems() {
   if (!box) return;
   const hint = document.getElementById('binHint');
   document.getElementById('binSearch').style.visibility = S.binTab === 'media' ? '' : 'hidden';
+  document.getElementById('binFilter').style.visibility = S.binTab === 'media' ? '' : 'hidden';
   if (S.binTab === 'cams') {
     hint.textContent = 'Drag onto a layer to make a cue';
     const list = S.live.devices?.video || [];
@@ -1175,18 +1294,80 @@ function renderBinItems() {
       binTile(h('div', { class: 'th checker', style: { color: '#fff', fontWeight: 800 } }, 'Text'), 'Text (Graphics)', { 'text/new': 'text' }));
     return;
   }
-  hint.textContent = 'Drag onto a layer to make a cue';
+  hint.textContent = 'Drag onto a layer or a scene';
   const q = (S.binQ || '').trim().toLowerCase();
-  const list = S.show.media.filter((m) => !q || m.name.toLowerCase().includes(q));
+  const list = libItems().filter((m) => (S.libFilter === 'all' || m.inShow) && (!q || m.name.toLowerCase().includes(q)));
   const input = h('input', { type: 'file', multiple: true, accept: 'video/*,image/*,audio/*,.mov,.mp4,.m4v,.webm', style: { display: 'none' }, onchange: async (e) => { await uploadFiles([...e.target.files]); renderBinItems(); } });
-  const t = list.map((m) => {
-    const th = mediaTh(m);
-    if (m.kind === 'video') { const d = h('span', { class: 'dur', 'data-vdur': m.file }, durText(m)); d.dataset.static = d.textContent; th.append(d); }
-    return binTile(th, m.name, { 'text/media': m.id });
-  });
-  box.replaceChildren(...t,
+  box.replaceChildren(...list.map(libTile),
     h('div', { class: 'mi add', title: 'Add videos, pictures or sound files (or drop them here)', onclick: () => input.click() }, h('div', { class: 'th' }, ic('upload', 'l')), h('div', { class: 'nm' }, 'Add files…'), input),
-    ...(q && !list.length ? [h('span', { class: 'bin-empty' }, 'No media matches')] : []));
+    ...(!list.length ? [h('span', { class: 'bin-empty' }, q ? 'No media matches' : S.libFilter === 'show' ? 'Nothing in this show yet. Choose All media to see every file.' : 'No media yet. Add files, or drop them here.')] : []));
+}
+
+// ---- media library: every file in the data folder, whatever show is open
+/** The library as tiles know it: the server list, plus anything this show has that the list has not caught up with yet. */
+function libItems() {
+  const out = new Map();
+  for (const f of S.lib || []) out.set(f.file, f);
+  for (const m of S.show.media) if (!out.has(m.file)) out.set(m.file, { file: m.file, name: m.name, kind: m.kind, size: m.size, shows: [], modified: Date.now() });
+  return [...out.values()].map((f) => {
+    const mine = S.show.media.find((m) => m.file === f.file);
+    return { ...f, name: mine?.name || f.name, inShow: mine?.id || null };
+  });
+}
+async function loadLibrary() {
+  try { S.lib = (await api('/api/library')).media; } catch { return; }
+  renderBinItems();
+}
+let libTimer;
+const loadLibrarySoon = () => { clearTimeout(libTimer); libTimer = setTimeout(loadLibrary, 400); };
+/** Refresh the library when the open show or its media list changed (not on every edit). */
+function libCheck(m) {
+  const sig = `${m.slug}|${(m.show.media || []).map((x) => x.id + x.file).join(',')}`;
+  if (sig !== S.libSig) { S.libSig = sig; loadLibrarySoon(); }
+}
+/** The show's media record for a library file, adding the file to this show first when needed. */
+async function libMedia(file) {
+  const have = S.show.media.find((m) => m.file === file);
+  if (have) return have;
+  try {
+    await flushSave();
+    const r = await api('/api/library/add', { method: 'POST', body: JSON.stringify({ file }) });
+    if (!S.show.media.some((x) => x.id === r.media.id)) S.show.media.push(r.media);
+    loadLibrarySoon();
+    return r.media;
+  } catch (err) { toast(`Could not add that file: ${err.message}`, true); return null; }
+}
+function libTile(it) {
+  const th = mediaTh(it);
+  if (it.kind === 'video') { const d = h('span', { class: 'dur', 'data-vdur': it.file }, durText(it)); d.dataset.static = d.textContent; th.append(d); }
+  if (it.inShow) th.append(h('span', { class: 'inshow', title: 'In this show' }));
+  const t = h('div', { class: `mi lib${it.inShow ? ' in' : ''}`, 'data-file': it.file, title: `${it.name}${it.inShow ? ' (in this show)' : ''}\nDrag onto a layer or a scene. Right-click for more.`, draggable: true }, th, h('div', { class: 'nm' }, it.name));
+  t.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/lib', it.file); if (it.inShow) e.dataTransfer.setData('text/media', it.inShow); e.dataTransfer.effectAllowed = 'copy'; });
+  t.addEventListener('contextmenu', (e) => { e.preventDefault(); libMenu(e.clientX, e.clientY, it); });
+  return t;
+}
+function libMenu(x, y, it) {
+  popMenu(x, y, [
+    { label: 'Add to this show', icon: 'plus', disabled: Boolean(it.inShow), title: it.inShow ? 'Already in this show' : '', onclick: async () => { if (await libMedia(it.file)) { toast(`Added "${it.name}" to this show`); renderBinItems(); } } },
+    { label: 'Remove from this show', disabled: !it.inShow, title: it.inShow ? '' : 'Not in this show', onclick: () => removeFromShow(it) },
+    'hr',
+    { label: 'Delete file…', danger: true, onclick: () => deleteLibraryFile(it) }]);
+}
+async function removeFromShow(it) {
+  const m = S.show.media.find((x) => x.file === it.file);
+  if (!m) return;
+  const n = S.show.cues.filter((c) => c.mediaId === m.id).length;
+  const ok = await askConfirm({ title: `Remove "${m.name}" from this show?`, label: n ? `${n} cue${n === 1 ? ' uses' : 's use'} it and will show "Missing media". The file stays in the library.` : 'The file stays in the library and other shows keep it.', okLabel: 'Remove from show', danger: n > 0, safe: n > 0 });
+  if (!ok) return;
+  try { await flushSave(); await api(`/api/media/${m.id}`, { method: 'DELETE' }); S.show.media = S.show.media.filter((x) => x.id !== m.id); toast(`Removed "${m.name}" from this show`); } catch (err) { toast(err.message, true); }
+  await loadLibrary();
+  renderLayers();
+}
+async function deleteLibraryFile(it) {
+  if (!(await askConfirm({ title: `Delete the file "${it.name}"?`, label: 'The file is deleted from the computer and cannot be brought back. It is refused if any show still uses it.', okLabel: 'Delete file', danger: true, safe: true }))) return;
+  try { await flushSave(); await api(`/api/library/${encodeURIComponent(it.file)}`, { method: 'DELETE' }); toast(`Deleted "${it.name}"`); }
+  catch (err) { await askConfirm({ title: 'Cannot delete that file', label: err.message, okLabel: 'OK', safe: true }); }
+  loadLibrary();
 }
 
 // ------------------------------------------------------------------ adding cues
@@ -1267,7 +1448,7 @@ async function uploadFiles(files) {
       if (!S.show.media.some((x) => x.id === m.id)) S.show.media.push(m);
     } catch (err) { toast(`${f.name}: ${err.message}`, true); }
   }
-  if (out.length) toast(`Added ${out.length} file${out.length > 1 ? 's' : ''}`);
+  if (out.length) { toast(`Added ${out.length} file${out.length > 1 ? 's' : ''}`); loadLibrarySoon(); }
   return out;
 }
 
@@ -1738,7 +1919,7 @@ function pageMedia() {
         h('select', { style: { fontSize: '12px', padding: '3px' }, onchange: (e) => { if (!e.target.value) return; const layer = e.target.value; edit((s) => { s.cues.push(newCue(layer, { kind: 'media', mediaId: m.id, name: m.name })); }); toast(`Added to ${layerById(layer).name}`); } },
           h('option', { value: '' }, 'Add to…'), layersOf().map((l) => h('option', { value: l.id }, l.name))),
         h('button', { class: 'btn small danger', onclick: async () => {
-          if (!(await askConfirm({ title: `Remove ${m.name}?`, label: used(m) ? `${used(m)} cue(s) use it and will stop working.` : 'The file is deleted from this show.', okLabel: 'Remove media', danger: true }))) return;
+          if (!(await askConfirm({ title: `Remove ${m.name}?`, label: used(m) ? `${used(m)} cue(s) use it and will stop working. The file stays in the library.` : 'It is taken out of this show. The file stays in the library.', okLabel: 'Remove media', danger: true }))) return;
           await flushSave();
           await api(`/api/media/${m.id}`, { method: 'DELETE' }).catch((err) => toast(err.message, true));
         } }, 'Remove')));
