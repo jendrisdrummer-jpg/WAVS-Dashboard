@@ -1,30 +1,60 @@
 /**
  * WAVS Wall control page: run the show (Live), set up screens, lyrics, ProPresenter cues, media and settings.
  * Works in the Mac app's main window and in any browser on the network.
+ * Layout follows ProPresenter: toolbar on top, show sidebar left, cue rows in the middle with a media bin
+ * under them, "on the wall" preview + clear buttons on the right.
  */
 import { Renderer } from './renderer.js';
 
-// ------------------------------------------------------------------ constants
-const LAYERS = [
-  { id: 'bg', name: 'Backgrounds', hint: 'Loops behind everything', icon: '🌌' },
-  { id: 'camera', name: 'Camera', hint: 'ATEM / capture device', icon: '📷' },
-  { id: 'video', name: 'Videos', hint: 'Clips that play once, with sound', icon: '🎬' },
-  { id: 'graphics', name: 'Graphics', hint: 'On/off. Place them anywhere.', icon: '✨' },
-];
-const LAYER_DEFAULTS = {
-  bg: { target: 'all', fit: 'cover', loop: true, audio: false, end: 'loop' },
-  camera: { target: 'main', fit: 'cover', loop: true, audio: false, end: 'loop' },
-  video: { target: 'main', fit: 'cover', loop: false, audio: true, end: 'clear' },
-  graphics: { target: 'main', fit: 'contain', loop: true, audio: false, end: 'loop' },
+// ------------------------------------------------------------------ icons (inline SVG, Lucide-style strokes; no network)
+const ICONS = {
+  play: '<polygon points="6 3 20 12 6 21 6 3"/>',
+  screens: '<rect x="2" y="7" width="4" height="10"/><rect x="7" y="4" width="10" height="16"/><rect x="18" y="7" width="4" height="10"/>',
+  type: '<path d="M4 7V5h16v2"/><path d="M9 19h6"/><path d="M12 5v14"/>',
+  zap: '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>',
+  folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  grid: '<rect x="3" y="5" width="18" height="12" rx="1"/><path d="M3 9h18M9 5v12M15 5v12"/>',
+  ban: '<circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/>',
+  chevron: '<path d="m6 9 6 6 6-6"/>',
+  plus: '<path d="M5 12h14M12 5v14"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  volume: '<path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/>',
+  repeat: '<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
+  layers: '<path d="m12 2 10 5-10 5L2 7l10-5z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/>',
+  image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/>',
+  video: '<rect x="2" y="5" width="20" height="14" rx="2"/><polygon points="10 9 15 12 10 15 10 9"/>',
+  camera: '<path d="m22 8-6 4 6 4V8z"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
+  rotate: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
+  skip: '<polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/>',
+  sliders: '<line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/>',
+  trash: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+  copy: '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+  eye: '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+  eyeoff: '<path d="M9.9 4.2A10 10 0 0 1 12 5c7 0 10 7 10 7a13 13 0 0 1-1.7 2.7"/><path d="M6.6 6.6A13 13 0 0 0 2 12s3 7 10 7a10 10 0 0 0 5.4-1.6"/><path d="m2 2 20 20"/>',
+  palette: '<circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/>',
+  alignl: '<path d="M21 6H3M15 12H3M17 18H3"/>',
+  alignc: '<path d="M21 6H3M17 12H7M19 18H5"/>',
+  alignr: '<path d="M21 6H3M21 12H9M21 18H7"/>',
+  upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/>',
+  scenes: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
+  music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
 };
+const ic = (name, size = '') => h('span', { class: `ic ${size}`.trim(), html: `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>` });
+
+// ------------------------------------------------------------------ constants
 const FONTS = ['Helvetica Neue', 'Arial', 'Avenir Next', 'Futura', 'Gill Sans', 'Montserrat', 'Inter', 'Georgia', 'Times New Roman', 'Impact', 'Arial Black', 'Gotham', 'Proxima Nova', 'Bebas Neue'];
 const DEFAULT_FX = { blur: 0, brightness: 1, contrast: 1, saturate: 1, hue: 0, speed: 1, mirror: false, opacity: 1 };
-
 // ------------------------------------------------------------------ state
 const S = {
   show: null, live: null, rev: 0, slug: '', info: null, time: null,
   page: (location.hash.slice(1) || 'live'),
   sel: null, // cue id open in the inspector
+  selScene: null, // scene id open in the inspector
+  advOpen: false,
+  shows: null, showCur: '', offline: false, binTab: 'media', binQ: '',
   selScreen: null,
   displays: [],
   previewOn: localStorage.getItem('wall.preview') !== '0',
@@ -116,7 +146,8 @@ function connect() {
       Object.assign(S, { show: m.show, live: m.live, rev: m.rev, slug: m.slug, info: m.info });
       setupPreview();
       renderPage();
-      renderStatus();
+      renderStatus(false);
+      loadShowsSoon();
     } else if (m.type === 'show') {
       S.rev = m.rev;
       S.slug = m.slug;
@@ -130,6 +161,7 @@ function connect() {
       const focused = document.activeElement;
       S.show = m.show;
       preview?.setShow(withSample(S.show));
+      loadShowsSoon();
       // Don't redraw under someone typing.
       if (focused && /INPUT|TEXTAREA|SELECT/.test(focused.tagName) && $main.contains(focused)) renderLayers();
       else renderPage();
@@ -185,15 +217,19 @@ function withSampleLive(live) {
 }
 
 /** Preview with screen outlines and a draggable box for whatever is being positioned. */
-function previewBlock(label = 'ON THE WALL') {
+function previewBlock(label = 'On the wall') {
   const wrap = h('div', { class: 'preview-wrap' });
+  const toggle = () => { S.previewOn = !S.previewOn; localStorage.setItem('wall.preview', S.previewOn ? '1' : '0'); renderPage(); };
+  const head = h('div', { class: 'pvlabel' }, h('span', {}, label),
+    h('span', { class: 'pvs' }, h('span', { class: 'pill-live', 'data-pvstate': '' }, 'LIVE'),
+      h('button', { class: 'eyebtn', title: S.previewOn ? 'Hide the preview (saves this computer some work)' : 'Show the preview', onclick: toggle }, ic(S.previewOn ? 'eye' : 'eyeoff', 's'))));
   if (!S.previewOn) {
-    wrap.append(h('div', { class: 'preview-off', style: { aspectRatio: `${S.show.canvas.w} / ${S.show.canvas.h}` } }, 'Preview is off (saves this computer some work). ', h('button', { class: 'btn small', onclick: () => { S.previewOn = true; localStorage.setItem('wall.preview', '1'); renderPage(); } }, 'Turn on')));
-    return wrap;
+    wrap.append(h('div', { class: 'preview-off', style: { aspectRatio: `${S.show.canvas.w} / ${S.show.canvas.h}` } }, 'Preview is off.'));
+    return h('div', {}, head, wrap);
   }
-  wrap.append(h('div', { class: 'preview-label' }, label), previewHost, h('div', { class: 'overlay', id: 'overlay' }));
+  wrap.append(previewHost, h('div', { class: 'overlay', id: 'overlay' }));
   requestAnimationFrame(fitPreview);
-  return wrap;
+  return h('div', {}, head, wrap);
 }
 
 /** What can be dragged on the preview right now: the open cue, or the lyrics box on the Lyrics page. */
@@ -219,12 +255,15 @@ function rectOf(target) {
 function drawOverlay() {
   const ov = document.getElementById('overlay');
   if (!ov || !previewHost) return;
+  const editing = editTarget();
   const s = Number(previewHost.dataset.scale) || 1;
   ov.textContent = '';
+  // On the Live page the preview stays clean until something is being positioned.
+  if (S.page === 'live' && !editing) { ov.textContent = ''; return; }
   for (const sc of S.show.screens) {
     ov.append(h('div', { class: 'scr', style: { left: `${sc.x * s}px`, top: `${sc.y * s}px`, width: `${sc.w * s}px`, height: `${sc.h * s}px` } }, h('span', {}, sc.name)));
   }
-  const t = editTarget();
+  const t = editing;
   if (!t) return;
   const r = rectOf(t.target);
   const b = t.box;
@@ -270,161 +309,488 @@ function drawOverlay() {
   });
 }
 
-// ------------------------------------------------------------------ status bar
-function renderStatus(offline = false) {
-  const st = document.getElementById('status');
-  document.getElementById('showName').textContent = S.show ? `· ${S.show.name}` : '';
-  if (!S.live) return;
-  const pp = S.live.pp;
-  const ppDot = S.show.lyrics.source !== 'network' ? '' : pp.state === 'online' ? 'ok' : pp.state === 'connecting' ? 'warn' : 'bad';
-  st.replaceChildren(
-    offline ? h('span', {}, h('i', { class: 'dot bad' }), 'Disconnected') : h('span', { title: 'Server' }, h('i', { class: 'dot ok' }), 'Engine'),
-    h('span', { title: S.live.outputs ? 'The output window is connected' : 'No output window is open' }, h('i', { class: `dot ${S.live.outputs ? 'ok' : 'bad'}` }), S.live.outputs ? 'Output' : 'No output'),
-    S.show.lyrics.source === 'network' ? h('span', { title: pp.error || pp.state }, h('i', { class: `dot ${ppDot}` }), 'ProPresenter') : null,
-  );
+// ------------------------------------------------------------------ toolbar & status
+const TB = { pages: {}, dots: {} };
+const PAGES = [['live', 'Live', 'play'], ['screens', 'Screens', 'screens'], ['lyrics', 'Lyrics', 'type'], ['triggers', 'Cues', 'zap'], ['media', 'Media', 'folder'], ['settings', 'Settings', 'settings']];
+/** Fire-and-forget command from a button: errors are already toasted by cmd(). */
+const send = (name, ...args) => cmd(name, ...args).catch(() => {});
+
+function buildToolbar() {
+  const bar = document.getElementById('toolbar');
+  TB.bar = bar;
+  TB.name = h('span', {}, '');
+  const showBtn = h('button', { class: 'showname', title: 'Switch or create a show', onclick: (e) => openShowMenu(e.currentTarget) }, TB.name, ic('chevron', 's'));
+  const pageBtns = PAGES.map(([id, label, i]) => (TB.pages[id] = h('button', { class: 'tb', title: id === 'triggers' ? 'ProPresenter cues' : label, onclick: () => go(id) }, ic(i, 'l'), label)));
+  const light = (id, label) => { TB.dots[id] = h('i', { class: 'dot' }); return h('div', { class: 'tb light', 'data-light': id }, TB.dots[id], label); };
+  TB.test = h('button', { class: 'bigbtn', onclick: () => send('test', 'toggle') }, ic('grid'), h('span', {}, 'Test'));
+  TB.black = h('button', { class: 'bigbtn black', id: 'btnBlackout', onclick: () => send('blackout', 'toggle') }, ic('ban'), h('span', {}, 'Blackout'));
+  bar.replaceChildren(showBtn, ...pageBtns, h('div', { class: 'grow' }), h('div', { class: 'offline-chip' }, 'Not connected to WAVS Wall'),
+    light('output', 'Output'), light('pp', 'ProPresenter'), light('camera', 'Camera'), h('div', { class: 'sep' }), TB.test, TB.black);
 }
 
+function renderStatus(offline) {
+  if (offline !== undefined) S.offline = offline;
+  if (!TB.name) return;
+  TB.bar.classList.toggle('offline', Boolean(S.offline));
+  for (const [id, b] of Object.entries(TB.pages)) b.classList.toggle('on', id === S.page);
+  if (!S.live || !S.show) return;
+  TB.name.textContent = S.show.name;
+  const L = S.live, pp = L.pp, src = S.show.lyrics.source;
+  const dot = (id, cls, tip) => { TB.dots[id].className = `dot ${cls}`; TB.dots[id].parentElement.title = tip; };
+  dot('output', L.outputs ? 'ok' : 'bad', L.outputs ? 'The output window is connected' : 'No output window is open: nothing reaches the LED wall');
+  dot('pp', src !== 'network' ? '' : pp.state === 'online' ? 'ok' : pp.state === 'connecting' ? 'warn' : 'bad', src === 'network' ? (pp.state === 'online' ? 'ProPresenter is connected' : pp.error || pp.state) : 'Lyrics are not coming from ProPresenter');
+  const nCam = L.devices?.video?.length || 0;
+  dot('camera', !nCam && S.show.layers.some((l) => liveEntries(l.id).some((e) => cueById(e.cueId)?.kind === 'camera')) ? 'bad' : nCam ? 'ok' : '', nCam ? `${nCam} capture device${nCam > 1 ? 's' : ''} found` : 'No capture device found yet');
+  TB.test.classList.toggle('on', Boolean(L.test));
+  TB.test.lastChild.textContent = L.test ? 'Test ON' : 'Test';
+  TB.black.classList.toggle('on', Boolean(L.blackout));
+  TB.black.lastChild.textContent = L.blackout ? 'BLACKOUT ON' : 'Blackout';
+  const foot = document.getElementById('sideFoot');
+  if (foot) {
+    const row = (cls, text) => h('div', { class: 'st', title: text }, h('i', { class: cls }), text);
+    foot.replaceChildren(
+      row(S.offline ? 'bad' : 'ok', S.offline ? 'Engine not connected' : 'Engine connected'),
+      row(L.outputs ? 'ok' : 'bad', L.outputs ? `Wall output · ${S.show.canvas.w}×${S.show.canvas.h}` : 'No wall output'),
+      row(src !== 'network' ? '' : pp.state === 'online' ? 'ok' : 'bad', src !== 'network' ? 'ProPresenter · not used' : pp.state === 'online' ? `ProPresenter${L.group ? ` · ${L.group}` : ''}` : 'ProPresenter · offline'));
+  }
+}
+
+function closeMenu() { document.querySelector('.menu')?.remove(); }
+document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.menu') && !e.target.closest('.showname')) closeMenu(); });
+async function openShowMenu(anchor) {
+  closeMenu();
+  const { shows, current } = await api('/api/shows').catch(() => ({ shows: [], current: '' }));
+  const r = anchor.getBoundingClientRect();
+  const m = h('div', { class: 'menu', style: { left: `${r.left}px`, top: `${r.bottom + 4}px` } },
+    shows.map((s) => h('button', { class: s.slug === current ? 'cur' : '', onclick: () => { closeMenu(); if (s.slug !== current) openShow(s); } }, s.name, h('span', { class: 'n' }, s.slug === current ? 'open' : `${s.cues} cues`))),
+    h('hr'),
+    h('button', { onclick: () => { closeMenu(); newShow(false); } }, ic('plus', 's'), 'New show…'),
+    h('button', { onclick: () => { closeMenu(); newShow(true); } }, ic('copy', 's'), 'Duplicate this show…'));
+  document.body.append(m);
+}
+async function openShow(s) {
+  if (!confirm(`Switch to the show "${s.name}"?`)) return;
+  await flushSave();
+  await api('/api/shows/open', { method: 'POST', body: JSON.stringify({ slug: s.slug }) }).catch((err) => toast(err.message, true));
+  toast(`Opened ${s.name}`);
+  loadShowsList();
+}
+async function loadShowsList() {
+  try { const r = await api('/api/shows'); S.shows = r.shows; S.showCur = r.current; } catch { return; }
+  renderSideShows();
+}
+let showsTimer;
+const loadShowsSoon = () => { clearTimeout(showsTimer); showsTimer = setTimeout(loadShowsList, 1200); };
+
 // ------------------------------------------------------------------ pages
-document.getElementById('nav').addEventListener('click', (e) => {
-  const b = e.target.closest('button[data-page]');
-  if (!b) return;
-  go(b.dataset.page);
-});
 function go(page) {
   S.page = page;
   location.hash = page;
-  if (page !== 'live') S.sel = null;
+  if (page !== 'live') { S.sel = null; S.selScene = null; }
   renderPage();
 }
 window.addEventListener('hashchange', () => { const p = location.hash.slice(1); if (p && p !== S.page) go(p); });
 
 function renderPage() {
   if (!S.show) return;
-  for (const b of document.querySelectorAll('#nav button')) b.classList.toggle('on', b.dataset.page === S.page);
-  const scroll = $main.scrollTop;
+  if (!TB.bar) buildToolbar();
+  const scroller = () => document.getElementById('rows') || $main.firstElementChild;
+  const scroll = scroller()?.scrollTop || 0;
   const pages = { live: pageLive, screens: pageScreens, lyrics: pageLyrics, triggers: pageTriggers, media: pageMedia, settings: pageSettings };
   $main.replaceChildren((pages[S.page] || pageLive)());
-  document.body.classList.toggle('with-drawer', S.page === 'live' && Boolean(S.sel));
-  $main.scrollTop = scroll;
+  document.body.classList.toggle('with-drawer', S.page === 'live' && Boolean(S.sel || S.selScene));
+  queueMicrotask(() => { const sc = scroller(); if (sc) sc.scrollTop = scroll; });
   renderLive();
   renderStatus();
 }
 
 // ================================================================== LIVE
+const LCOLS = ['#bf5af2', '#ff9f0a', '#30b0c7', '#5e5ce6', '#ff375f', '#64d2ff', '#a2845e', '#32d74b', '#ffd60a', '#ac8e68', '#ff6482', '#8e8e93'];
+const layersOf = () => S.show.layers || [];
+const layerById = (id) => layersOf().find((l) => l.id === id);
+const lcol = (id) => LCOLS[Math.max(0, layersOf().findIndex((l) => l.id === id)) % LCOLS.length];
+const liveEntries = (id) => { const v = S.live.layers[id]; return Array.isArray(v) ? v : v ? [v] : []; };
+const isOnLayer = (layerId, cueId) => liveEntries(layerId).some((e) => e.cueId === cueId);
+const playable = () => (S.show.scenes || []).filter((k) => k.kind !== 'header');
+
 function pageLive() {
-  const page = h('div', { class: 'page' });
-  const master = h('div', { class: 'master', id: 'masterCol' });
-  page.append(h('div', { class: 'live-top' }, previewBlock(), master), h('div', { class: 'layers', id: 'layers' }));
-  page.append(inspector());
-  queueMicrotask(() => { renderMaster(); renderLayers(); });
-  return page;
+  const live = h('div', { class: 'livepage' }, sidebar(),
+    h('section', { class: 'centre' }, h('div', { class: 'rows', id: 'rows' }), layersStrip(), bin()), rightPanel(), inspector());
+  queueMicrotask(() => { renderLayers(); renderBinItems(); renderSideShows(); if (!S.shows) loadShowsList(); });
+  return live;
 }
 
-function renderMaster() {
-  const col = document.getElementById('masterCol');
-  if (!col) return;
-  const L = S.live;
-  col.replaceChildren(
-    h('button', { class: `btn big blackout${L.blackout ? ' on' : ''}`, id: 'btnBlackout', onclick: () => cmd('blackout', 'toggle') }, L.blackout ? 'BLACKOUT ON' : 'Blackout'),
-    h('button', { class: 'btn', onclick: () => cmd('clear', 'all') }, 'Clear everything'),
-    h('button', { class: `btn${L.test ? ' on' : ''}`, onclick: () => cmd('test', 'toggle') }, L.test ? 'Test pattern ON' : 'Test pattern'),
-    h('div', { class: 'card', style: { padding: '10px' } },
-      h('div', { class: 'slider' }, h('span', {}, 'Wall brightness'),
-        h('input', { type: 'range', min: 0, max: 100, value: Math.round(L.master * 100), oninput: (e) => { cmd('master', Number(e.target.value) / 100); e.target.nextSibling.textContent = `${e.target.value}%`; } }),
-        h('span', {}, `${Math.round(L.master * 100)}%`))),
-    h('label', { class: 'check hint' }, h('input', { type: 'checkbox', checked: S.previewOn, onchange: (e) => { S.previewOn = e.target.checked; localStorage.setItem('wall.preview', S.previewOn ? '1' : '0'); renderPage(); } }), 'Show preview'),
-  );
+/** Does the wall still look the way this scene sets it? */
+function sceneMatches(k) {
+  for (const l of layersOf()) {
+    if (!(l.id in k.set)) continue;
+    const v = k.set[l.id];
+    const on = liveEntries(l.id).map((e) => e.cueId);
+    if (v === null) { if (on.length) return false; continue; }
+    if (typeof v === 'string') { if (on.at(-1) !== v) return false; continue; }
+    if (!v.on.every((id) => on.includes(id))) return false;
+    if (v.only && on.some((id) => !v.on.includes(id))) return false;
+  }
+  return true;
+}
+const sceneIsLive = (k) => Boolean(S.live && k.kind !== 'header' && S.live.scene?.id === k.id && sceneMatches(k));
+function nextSceneId() {
+  const list = playable();
+  if (!list.length) return null;
+  const i = list.findIndex((k) => k.id === S.live.scene?.id);
+  return list[i + 1]?.id || (i < 0 ? list[0].id : null);
 }
 
-function renderLayers() {
-  const box = document.getElementById('layers');
+// ---- sidebar
+function sbItem(key, name, color, target) {
+  return h('button', { class: 'si', 'data-sb': key, title: `Jump to ${name}`, onclick: () => jumpTo(target || key) },
+    h('span', { class: 'sw', style: { background: color } }), h('span', { class: 'nm' }, name), h('span', { class: 'n' }), h('span', { class: 'livebadge' }, 'LIVE'));
+}
+function sidebar() {
+  return h('aside', { class: 'side' },
+    h('div', { class: 'sh' }, h('span', {}, 'Show')),
+    h('div', { id: 'sideItems' }),
+    h('div', { class: 'sh', style: { marginTop: '8px' } }, h('span', {}, 'Shows'), h('button', { title: 'New show', onclick: () => newShow(false) }, ic('plus', 's'))),
+    h('div', { id: 'sideShows' }),
+    h('div', { class: 'sidefoot', id: 'sideFoot' }));
+}
+function renderSideItems() {
+  const box = document.getElementById('sideItems');
   if (!box) return;
-  const rows = [lyricsRow(), ...[...LAYERS].reverse().map(layerRow)];
-  box.replaceChildren(...rows);
+  const items = [sbItem('lyrics', 'Lyrics', 'var(--c-lyr)', 'row-lyrics'), sbItem('svc', 'Service', 'var(--c-scene)', 'row-service')];
+  let secs = 0;
+  for (const k of S.show.scenes || []) if (k.kind === 'header') { secs++; const b = sbItem(`sec:${k.id}`, k.name, k.color || 'var(--c-scene)', `row-${k.id}`); b.classList.add('sub'); items.push(b); }
+  items.push(h('div', { class: 'sh', style: { paddingTop: '10px' } }, h('span', {}, 'Layers')));
+  for (const l of layersOf()) items.push(sbItem(`layer:${l.id}`, l.name, lcol(l.id), `lane-${l.id}`));
+  box.replaceChildren(...items);
+  const n = playable().length;
+  const svc = box.querySelector('[data-sb="svc"] .n'); if (svc) svc.textContent = n || '';
+  for (const l of layersOf()) { const e = box.querySelector(`[data-sb="layer:${l.id}"] .n`); if (e) e.textContent = S.show.cues.filter((c) => c.layer === l.id).length || ''; }
+}
+function renderSideShows() {
+  const box = document.getElementById('sideShows');
+  if (!box) return;
+  box.replaceChildren(...(S.shows || []).map((s) => h('button', { class: `si show${s.slug === S.showCur ? ' cur' : ''}`, title: s.slug === S.showCur ? 'This show is open' : `Open ${s.name}`, onclick: () => { if (s.slug !== S.showCur) openShow(s); } },
+    h('span', { class: 'nm' }, s.name), s.slug === S.showCur ? h('span', { class: 'n' }, 'open') : null)));
+  renderStatus();
+}
+function jumpTo(elId) {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  if (elId.startsWith('lane-') && !S.stripOpen) setStrip(true);
+  const box = elId.startsWith('lane-') ? document.getElementById('lanes') : document.getElementById('rows');
+  if (!box) return;
+  box.scrollTo({ top: el.offsetTop - (elId.startsWith('lane-') ? 0 : 0), behavior: 'smooth' });
+  if (elId.startsWith('lane-')) { el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 900); }
+}
+
+// ---- centre. Everything on the Live page's middle lives in renderLayers(): the service list, the lyrics bar and the layers strip.
+function renderLayers() {
+  const box = document.getElementById('rows');
+  if (!box) return;
+  box.replaceChildren(lyricsBlock(), serviceBlock());
+  renderLanes();
+  renderSideItems();
+  renderBinItems();
   renderLive();
 }
 
-function lyricsRow() {
+function rowHead(name, meta, ...acts) {
+  return h('div', { class: 'rowhead' }, h('span', { class: 'tag' }), h('b', {}, name), h('span', { class: 'meta' }, meta), h('div', { class: 'acts' }, acts));
+}
+
+// ---- service list
+function serviceBlock() {
+  const list = S.show.scenes || [];
+  const n = playable().length;
+  const head = rowHead('Service', `${n} scene${n === 1 ? '' : 's'} · Space or → for the next, ← for the last`,
+    h('button', { class: 'xbtn', title: 'Add an empty scene', onclick: addScene }, ic('plus', 's'), 'Scene'),
+    h('button', { class: 'xbtn', title: 'Save what is on the wall right now as a scene', onclick: saveWallAsScene }, ic('plus', 's'), 'Save wall as scene'),
+    h('button', { class: 'xbtn', title: 'Add a section heading', onclick: addSection }, ic('plus', 's'), 'Section'));
+  const block = h('section', { class: 'rowblock r-scene', id: 'row-service' }, head);
+  let grid = null, num = 0;
+  list.forEach((k, i) => {
+    if (k.kind === 'header') {
+      let cnt = 0;
+      for (let j = i + 1; j < list.length && list[j].kind !== 'header'; j++) cnt++;
+      block.append(sectionBar(k, cnt));
+      grid = null;
+    } else {
+      if (!grid) { grid = h('div', { class: 'grid' }); block.append(grid); }
+      grid.append(sceneTile(k, ++num));
+    }
+  });
+  if (!grid) { grid = h('div', { class: 'grid' }); block.append(grid); }
+  const end = h('button', { class: 'addcue', onclick: addScene, title: 'Add a scene, or drop one here to move it to the end' }, ic('plus'), n ? 'Add a scene' : 'Add your first scene', h('span', { style: { color: 'var(--faint)', fontSize: '11px' } }, 'or save the wall as one'));
+  end.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('text/scene')) e.preventDefault(); });
+  end.addEventListener('drop', (e) => { const id = e.dataTransfer.getData('text/scene'); if (id) { e.preventDefault(); moveScene(id, null, 'before'); } });
+  grid.append(end);
+  return block;
+}
+function moveScene(id, targetId, where) {
+  edit((s) => {
+    const a = s.scenes;
+    const i = a.findIndex((x) => x.id === id);
+    if (i < 0 || id === targetId) return;
+    const [m] = a.splice(i, 1);
+    const j = targetId ? a.findIndex((x) => x.id === targetId) : -1;
+    if (j < 0) a.push(m); else a.splice(where === 'after' ? j + 1 : j, 0, m);
+  }, { render: 'layers' });
+}
+function newSceneObj(extra = {}) {
+  return { id: uid('s_'), kind: 'scene', name: `Scene ${playable().length + 1}`, color: '', set: {}, lyrics: 'keep', notes: '', ...extra };
+}
+function addScene() {
+  const k = newSceneObj();
+  edit((s) => { s.scenes = [...(s.scenes || []), k]; }, { render: 'none' });
+  openSceneInspector(k.id);
+}
+function addSection() {
+  const name = prompt('Name for the new section:', 'Section');
+  if (name === null) return;
+  edit((s) => { s.scenes = [...(s.scenes || []), { id: uid('s_'), kind: 'header', name: name.trim() || 'Section', color: '' }]; }, { render: 'layers' });
+}
+async function saveWallAsScene() {
+  const n = playable().length + 1;
+  const name = prompt('Name for the new scene (it saves what is on the wall now):', `Scene ${n}`);
+  if (name === null) return;
+  await flushSave();
+  try { const k = await cmd('saveScene', name.trim() || `Scene ${n}`); toast(`Saved scene "${k?.name || name}"`); } catch { /* toasted */ }
+}
+function sectionBar(k, cnt) {
+  const bar = h('div', { class: `svchead${S.selScene === k.id ? ' sel' : ''}`, id: `row-${k.id}`, 'data-scene': k.id, draggable: true, style: { '--hc': k.color || 'var(--c-scene)' }, title: 'Drag to move this section; double-click to edit' },
+    h('span', { class: 'tag' }), h('b', {}, k.name), h('span', { class: 'meta' }, `${cnt} scene${cnt === 1 ? '' : 's'}`),
+    h('div', { class: 'acts' }, h('button', { class: 'gear', title: 'Edit section', onclick: (e) => { e.stopPropagation(); openSceneInspector(k.id); } }, ic('sliders', 's'))));
+  bar.addEventListener('dblclick', () => openSceneInspector(k.id));
+  bar.addEventListener('contextmenu', (e) => { e.preventDefault(); openSceneInspector(k.id); });
+  bar.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/scene', k.id); e.dataTransfer.setData('text/header', '1'); });
+  bar.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('text/scene')) e.preventDefault(); });
+  bar.addEventListener('drop', (e) => {
+    const id = e.dataTransfer.getData('text/scene');
+    if (!id) return;
+    e.preventDefault();
+    moveScene(id, k.id, e.dataTransfer.types.includes('text/header') ? 'before' : 'after');
+  });
+  return bar;
+}
+function sceneCues(k) {
+  const out = [];
+  for (const l of [...layersOf()].reverse()) {
+    const v = k.set[l.id];
+    const ids = typeof v === 'string' ? [v] : v && v.on ? v.on : [];
+    for (const id of ids) { const c = cueById(id); if (c) out.push(c); }
+  }
+  return out;
+}
+function sceneMix(k) {
+  const cues = sceneCues(k);
+  if (!cues.length) return h('div', { class: 'mix-empty' }, ic('x', 'l'), Object.keys(k.set).length ? 'Clears layers' : 'Empty scene');
+  const shown = cues.slice(0, cues.length > 4 ? 3 : 4);
+  const mix = h('div', { class: `mix n${Math.min(cues.length, 4)}` }, shown.map((c) => h('div', { class: 'm', style: { '--k': lcol(c.layer) }, title: c.name }, cueThumb(c))));
+  if (cues.length > 4) mix.append(h('div', { class: 'm more' }, `+${cues.length - 3}`));
+  return mix;
+}
+function sceneTile(k, num) {
+  const lyr = k.lyrics === 'on' ? 'Lyrics on' : k.lyrics === 'off' ? 'Lyrics off' : '';
+  const card = h('div', { class: `cue scene${S.selScene === k.id ? ' sel' : ''}`, 'data-scene': k.id, draggable: true, title: `${k.name}${k.notes ? `\n${k.notes}` : ''}\nClick to fire this scene`, style: { '--lb': k.color || 'var(--lb-scene)' } },
+    h('div', { class: 'th' }, sceneMix(k)),
+    lyr ? h('span', { class: 'lyr' }, lyr) : null,
+    h('span', { class: 'liveflag' }, 'LIVE'), h('span', { class: 'nextflag' }, 'NEXT'),
+    h('div', { class: 'lb' }, h('span', { class: 'num' }, num), h('span', { class: 'nm' }, k.name),
+      h('button', { class: 'gear', title: 'Edit scene', onclick: (e) => { e.stopPropagation(); openSceneInspector(k.id); } }, ic('sliders', 's'))));
+  card.addEventListener('click', () => send('scene', k.id));
+  card.addEventListener('dblclick', (e) => { e.preventDefault(); openSceneInspector(k.id); });
+  card.addEventListener('contextmenu', (e) => { e.preventDefault(); openSceneInspector(k.id); });
+  card.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/scene', k.id); card.classList.add('dragging'); });
+  card.addEventListener('dragend', () => card.classList.remove('dragging'));
+  card.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('text/scene')) e.preventDefault(); });
+  card.addEventListener('drop', (e) => { const id = e.dataTransfer.getData('text/scene'); if (!id) return; e.preventDefault(); e.stopPropagation(); moveScene(id, k.id, 'before'); });
+  return card;
+}
+
+// Space / right arrow: next scene; left arrow: the last one. Never while typing.
+document.addEventListener('keydown', (e) => {
+  if (S.page !== 'live' || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('.modal-bg')) return;
+  const t = e.target;
+  if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return;
+  if (e.key === ' ' || e.key === 'ArrowRight') { e.preventDefault(); if (!e.repeat) send('go', 1); }
+  else if (e.key === 'ArrowLeft') { e.preventDefault(); if (!e.repeat) send('go', -1); }
+});
+// A clicked button should not keep the keyboard (Space would press it again instead of going to the next scene).
+document.addEventListener('click', (e) => { const b = e.target.closest?.('button'); if (b && !b.closest('.menu')) b.blur(); });
+
+// ---- lyrics
+function lyricsBlock() {
   const ly = S.show.lyrics;
   const on = S.live.lyrics.on;
-  const row = h('div', { class: 'layer-row', style: { '--lc': 'var(--l-lyrics)' } });
-  row.style.setProperty('--lc', 'var(--l-lyrics)');
-  const text = S.live.lyrics.text;
-  row.append(
-    h('div', { class: 'layer-head' },
-      h('div', { class: 'name' }, '🎤 Lyrics', h('button', { class: `btn small lyr${on ? ' on' : ''}`, id: 'btnLyrics', onclick: () => cmd('lyrics', 'toggle') }, on ? 'On' : 'Off')),
-      h('div', { class: 'what' }, ly.source === 'off' ? 'Turned off in Lyrics' : ly.source === 'capture' ? 'From capture card' : `ProPresenter · ${targetName(ly.target)}`),
-      h('input', { type: 'range', min: 0, max: 100, value: Math.round(ly.opacity * 100), title: 'Lyrics opacity', oninput: (e) => edit((s) => { s.lyrics.opacity = Number(e.target.value) / 100; }, { render: 'none' }) })),
-    h('div', { class: 'lyric-now' },
-      h('div', { class: `text${text ? '' : ' empty'}`, id: 'lyricNow' }, lyricLabel()),
-      h('button', { class: 'btn small', onclick: () => go('lyrics') }, 'Lyrics look…')),
-  );
-  return row;
+  const meta = ly.source === 'off' ? 'turned off in Lyrics' : ly.source === 'capture' ? 'from capture card' : `from ProPresenter · ${targetName(ly.target)}`;
+  const head = rowHead('Lyrics', meta,
+    h('input', { class: 'opac', type: 'range', min: 0, max: 100, value: Math.round(ly.opacity * 100), title: 'Lyrics opacity', oninput: (e) => edit((s) => { s.lyrics.opacity = Number(e.target.value) / 100; }, { render: 'none' }) }),
+    h('button', { class: 'chip', onclick: () => go('lyrics') }, 'Style…'),
+    h('button', { class: 'xbtn', id: 'btnLyrics', title: 'Show or hide the lyrics on the wall', onclick: () => send('lyrics', 'toggle') }, on ? 'Hide' : 'Show'));
+  const line = h('div', { class: 'lyrline', id: 'lyrLine' }, h('span', { class: 'grp', id: 'lyrGroup' }), h('span', { class: 'txt', id: 'lyricNow' }));
+  return h('section', { class: 'rowblock r-lyrics', id: 'row-lyrics' }, head, line);
 }
+/** Lyrics count as on the wall only when there is something to show. */
+const lyricsShowing = () => Boolean(S.live.lyrics.on && (S.show.lyrics.source === 'capture' || (S.show.lyrics.source === 'network' && S.live.pp.state === 'online' && S.live.lyrics.text)));
 function lyricLabel() {
   const L = S.live.lyrics;
   if (S.show.lyrics.source === 'capture') return 'Showing the capture card input.';
-  if (S.show.lyrics.source === 'off') return 'Lyrics are off.';
+  if (S.show.lyrics.source === 'off') return 'Lyrics are turned off.';
   if (S.live.pp.state !== 'online') return S.live.pp.error || 'Waiting for ProPresenter…';
   return L.text || '(blank slide)';
 }
 
-function layerRow(layer) {
-  const cues = S.show.cues.filter((c) => c.layer === layer.id);
-  const row = h('div', { class: 'layer-row', 'data-layer': layer.id });
-  row.style.setProperty('--lc', `var(--l-${layer.id})`);
-  const ls = S.show.layers[layer.id];
-  row.append(
-    h('div', { class: 'layer-head' },
-      h('div', { class: 'name' }, `${layer.icon} ${layer.name}`, h('button', { class: 'btn small', title: 'Fade this layer out', onclick: () => cmd('clear', layer.id) }, 'Clear')),
-      h('div', { class: 'what', 'data-what': layer.id }, ''),
-      h('input', { type: 'range', min: 0, max: 100, value: Math.round(ls.opacity * 100), title: `${layer.name} opacity`, oninput: (e) => edit((s) => { s.layers[layer.id].opacity = Number(e.target.value) / 100; }, { render: 'none' }) }),
-      h('div', { class: 'mini' }, 'Fade', h('input', { type: 'number', min: 0, max: 30, step: 0.1, value: ls.fade, style: { width: '58px', padding: '2px 5px' }, onchange: (e) => edit((s) => { s.layers[layer.id].fade = Math.max(0, Number(e.target.value) || 0); }, { render: 'none' }) }), 's')),
-    h('div', { class: 'cues' }, cues.map((c) => cueCard(c)), h('div', { class: 'cue add', onclick: () => addCueDialog(layer.id) }, h('b', {}, '+'), cues.length ? 'Add' : `Add ${layer.name.toLowerCase()}`, h('span', { class: 'hint', style: { margin: 0 } }, 'or drop files here'))),
-  );
-  // Drop files from Finder straight onto a row.
-  row.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); row.classList.add('drop'); } });
-  row.addEventListener('dragleave', () => row.classList.remove('drop'));
-  row.addEventListener('drop', async (e) => {
-    row.classList.remove('drop');
-    if (!e.dataTransfer.files.length) return;
+// ---- layers strip: fire anything by hand onto a layer, clear one layer
+const targetShort = (t) => (t === 'all' ? 'All' : t === 'span' ? 'Span' : (S.show.screens.find((s) => s.id === t)?.name || '').split(' ')[0]);
+S.stripOpen = localStorage.getItem('wall.strip') !== '0';
+function setStrip(open) {
+  S.stripOpen = open;
+  localStorage.setItem('wall.strip', open ? '1' : '0');
+  document.getElementById('layerStrip')?.classList.toggle('closed', !open);
+}
+function layersStrip() {
+  return h('div', { class: `layerstrip${S.stripOpen ? '' : ' closed'}`, id: 'layerStrip' },
+    h('button', { class: 'striphead', onclick: () => setStrip(!S.stripOpen), title: 'Show or hide the layers' }, ic('chevron', 's'), h('b', {}, 'Layers'), h('span', { class: 'meta' }, 'fire a cue onto a layer by hand · top layer first')),
+    h('div', { class: 'lanes', id: 'lanes' }));
+}
+function renderLanes() {
+  const box = document.getElementById('lanes');
+  if (!box) return;
+  box.replaceChildren(...layersOf().map((l, i) => laneBlock(l, i)));
+}
+function laneBlock(l, idx) {
+  const cues = S.show.cues.filter((c) => c.layer === l.id);
+  const lane = h('div', { class: 'lane', id: `lane-${l.id}`, 'data-lane': l.id, style: { '--lc': lcol(l.id) } },
+    h('div', { class: 'lane-head' },
+      h('div', { class: 'lane-title' }, h('span', { class: 'lnum' }, idx + 1), h('b', {}, l.name), h('span', { class: 'lmode', title: l.mode === 'stack' ? 'Several things at once; click a cue to switch it on or off' : 'One thing at a time' }, l.mode === 'stack' ? 'several' : 'one')),
+      h('div', { class: 'lane-now', 'data-now': l.id }),
+      h('div', { class: 'lane-acts' },
+        h('input', { class: 'opac', type: 'range', min: 0, max: 100, value: Math.round(l.opacity * 100), title: `${l.name} opacity`, oninput: (e) => edit((s) => { const x = s.layers.find((y) => y.id === l.id); if (x) x.opacity = Number(e.target.value) / 100; }, { render: 'none' }) }),
+        h('button', { class: 'xbtn', title: `Fade ${l.name} off the wall`, onclick: () => send('clear', l.id) }, 'Clear'))),
+    h('div', { class: 'lane-cues' }, cues.map((c, i) => cueTile(c, i, { mini: true })),
+      h('button', { class: 'addcue mini', title: 'Add a cue to this layer, or drop media here', onclick: () => addCueDialog(l.id) }, ic('plus', 's'), 'Add')));
+  lane.addEventListener('dragover', (e) => { const t = e.dataTransfer.types; if (t.includes('Files') || t.includes('text/media') || t.includes('text/new') || t.includes('text/cam')) { e.preventDefault(); lane.classList.add('drop'); } });
+  lane.addEventListener('dragleave', (e) => { if (!lane.contains(e.relatedTarget)) lane.classList.remove('drop'); });
+  lane.addEventListener('drop', (e) => { lane.classList.remove('drop'); dropOnLayer(l.id, e); });
+  return lane;
+}
+
+/** Files from Finder, or a tile from the media bin, dropped on a layer: make cues that live on it. */
+async function dropOnLayer(layerId, e) {
+  const dt = e.dataTransfer;
+  const add = (extras) => edit((s) => { for (const x of extras) s.cues.push(newCue(layerId, x)); }, { render: 'layers' });
+  if (dt.files.length) {
     e.preventDefault();
-    const uploaded = await uploadFiles([...e.dataTransfer.files]);
-    if (uploaded.length) edit((s) => { for (const m of uploaded) s.cues.push(newCue(layer.id, { kind: 'media', mediaId: m.id, name: m.name })); }, { render: 'layers' });
-  });
-  return row;
-}
-
-function cueThumb(c) {
-  if (c.kind === 'color') return h('div', { class: 'thumb', style: { background: c.color2 ? `linear-gradient(135deg, ${c.color}, ${c.color2})` : c.color } });
-  if (c.kind === 'camera') return h('div', { class: 'thumb' }, '📷');
-  if (c.kind === 'text') return h('div', { class: 'thumb', style: { background: '#111' } }, h('div', { class: 'txt' }, c.text || 'Text'));
-  const m = mediaById(c.mediaId);
-  if (!m) return h('div', { class: 'thumb', style: { color: '#f87171', fontSize: '12px' } }, 'Missing media');
-  const src = `/media/${encodeURIComponent(m.file)}`;
-  if (m.kind === 'image') return h('div', { class: 'thumb', style: { background: 'repeating-conic-gradient(#222 0 25%, #333 0 50%) 0 0 / 12px 12px' } }, h('img', { src, loading: 'lazy' }));
-  if (m.kind === 'audio') return h('div', { class: 'thumb' }, '🔊');
-  return h('div', { class: 'thumb' }, h('video', { src: `${src}#t=1`, preload: 'metadata', muted: true }));
-}
-
-function cueCard(c) {
-  const tags = [];
-  if (c.kind === 'media' && mediaById(c.mediaId)?.kind === 'video') {
-    if (c.audio) tags.push('🔊');
-    if (c.loop || c.end === 'loop') tags.push('↻');
+    const uploaded = await uploadFiles([...dt.files]);
+    if (uploaded.length) add(uploaded.map((m) => ({ kind: 'media', mediaId: m.id, name: m.name })));
+    return;
   }
-  if (c.target !== LAYER_DEFAULTS[c.layer].target) tags.push(c.target === 'all' ? 'All' : c.target === 'span' ? 'Span' : (S.show.screens.find((s) => s.id === c.target)?.name || '').split(' ')[0]);
-  const card = h('div', { class: `cue${S.sel === c.id ? ' sel' : ''}`, 'data-cue': c.id, draggable: true, title: `${c.name}: click to put it on the wall` },
-    h('div', { class: 'badge' }, 'LIVE'),
-    h('div', { class: 'tags' }, tags.map((t) => h('span', {}, t))),
-    cueThumb(c),
-    h('div', { class: 'prog' }, h('i')),
-    h('div', { class: 'remain' }),
-    h('div', { class: 'label' }, h('span', { class: 'n' }, c.name), h('button', { class: 'edit', title: 'Edit', onclick: (e) => { e.stopPropagation(); openInspector(c.id); } }, '✎')),
-  );
-  card.addEventListener('click', () => cmd('fire', c.id));
+  const mediaId = dt.getData('text/media'), fresh = dt.getData('text/new'), cam = dt.getData('text/cam');
+  if (!mediaId && !fresh && !cam) return;
+  e.preventDefault();
+  if (cam) { const d = JSON.parse(cam); return add([{ kind: 'camera', name: d.label || 'Camera', deviceId: d.id || null, deviceLabel: d.label || '' }]); }
+  if (mediaId) { const m = mediaById(mediaId); return m && add([{ kind: 'media', mediaId: m.id, name: m.name }]); }
+  if (fresh === 'text') return add([{ kind: 'text', name: 'Title', text: 'Welcome' }]);
+  add([fresh === 'black' ? { kind: 'color', name: 'Black', color: '#000000' } : fresh === 'gradient' ? { kind: 'color', name: 'Gradient', color: '#1e3a8a', color2: '#7c3aed' } : { kind: 'color', name: 'Color', color: '#1e3a8a' }]);
+}
+
+// ---- thumbnails: one frame per video, grabbed once and kept as a small picture (no videos left running)
+const MEDIA = new Map(); // media id -> { thumb, dur, failed }
+const thumbQueue = [];
+let thumbBusy = false;
+const mediaSrc = (m) => `/media/${encodeURIComponent(m.file)}`;
+function queueThumb(m) {
+  if (MEDIA.has(m.id)) return;
+  MEDIA.set(m.id, { pending: true });
+  thumbQueue.push(m);
+  pumpThumbs();
+}
+async function pumpThumbs() {
+  if (thumbBusy) return;
+  thumbBusy = true;
+  while (thumbQueue.length) await grabFrame(thumbQueue.shift());
+  thumbBusy = false;
+}
+function grabFrame(m) {
+  return new Promise((resolve) => {
+    const v = document.createElement('video');
+    v.muted = true; v.preload = 'metadata'; v.playsInline = true;
+    let done = false;
+    const fin = (thumb) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      const dur = Number.isFinite(v.duration) ? v.duration : 0;
+      v.onloadedmetadata = v.onseeked = v.onerror = null;
+      v.removeAttribute('src');
+      v.load();
+      MEDIA.set(m.id, { thumb, dur, failed: !thumb });
+      paintMedia(m.id);
+      resolve();
+    };
+    const timer = setTimeout(() => fin(null), 8000);
+    v.onloadedmetadata = () => { v.currentTime = Math.min(1, (v.duration || 2) / 2); };
+    v.onseeked = () => {
+      try {
+        const c = document.createElement('canvas');
+        c.width = 320;
+        c.height = Math.round(320 * ((v.videoHeight / v.videoWidth) || 9 / 16));
+        c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+        fin(c.toDataURL('image/jpeg', 0.7));
+      } catch { fin(null); }
+    };
+    v.onerror = () => fin(null);
+    v.src = mediaSrc(m);
+  });
+}
+function fillVThumb(th, m) {
+  const r = MEDIA.get(m.id);
+  if (r?.thumb) th.replaceChildren(h('img', { src: r.thumb, draggable: false }));
+  else { th.replaceChildren(ic('video', 'l')); if (!r) queueThumb(m); }
+}
+function paintMedia(id) {
+  const m = mediaById(id);
+  if (!m) return;
+  for (const th of document.querySelectorAll(`[data-vthumb="${id}"]`)) fillVThumb(th, m);
+  const dur = MEDIA.get(id)?.dur;
+  for (const d of document.querySelectorAll(`[data-vdur="${id}"]`)) { d.dataset.static = dur ? fmtTime(dur) : ''; d.textContent = d.dataset.static; }
+}
+const durText = (m) => { const d = MEDIA.get(m.id)?.dur; return d ? fmtTime(d) : ''; };
+function mediaTh(m) {
+  const th = h('div', { class: `th${m.kind === 'image' ? ' checker' : ''}` });
+  if (m.kind === 'image') th.append(h('img', { src: mediaSrc(m), loading: 'lazy', draggable: false }));
+  else if (m.kind === 'video') { th.dataset.vthumb = m.id; fillVThumb(th, m); }
+  else th.append(ic('music', 'l'));
+  return th;
+}
+function cueThumb(c) {
+  if (c.kind === 'color') return h('div', { class: 'th', style: { background: c.color2 ? `linear-gradient(135deg, ${c.color}, ${c.color2})` : c.color } });
+  if (c.kind === 'camera') return h('div', { class: 'th' }, h('div', { class: 'cam' }, ic('camera', 'l'), c.deviceLabel || 'Default camera'));
+  if (c.kind === 'text') return h('div', { class: 'th checker' }, h('div', { class: 'txt', style: { color: c.textStyle?.color || '#fff' } }, c.text || 'Text'));
+  const m = mediaById(c.mediaId);
+  if (!m) return h('div', { class: 'th' }, h('div', { class: 'ph' }, 'Missing media'));
+  return mediaTh(m);
+}
+
+function cueTile(c, idx, { mini = false } = {}) {
+  const m = c.kind === 'media' ? mediaById(c.mediaId) : null;
+  const isVideo = m?.kind === 'video';
+  const ico = h('span', { class: 'ico' });
+  if (m && (m.kind === 'audio' || (isVideo && c.audio))) ico.append(ic('volume', 's'));
+  if (isVideo && (c.loop || c.end === 'loop')) ico.append(ic('repeat', 's'));
+  const tgt = c.target !== layerById(c.layer)?.defaults.target ? targetShort(c.target) : '';
+  const dur = h('span', { class: 'dur', 'data-cue-dur': c.id, 'data-vdur': isVideo ? m.id : null }, isVideo ? durText(m) : '');
+  dur.dataset.static = dur.textContent;
+  const card = h('div', { class: `cue${mini ? ' mini' : ''}${S.sel === c.id ? ' sel' : ''}`, 'data-cue': c.id, 'data-layer': c.layer, draggable: true, title: `${c.name}: click to put it on the wall`, style: { '--lb': `color-mix(in srgb, ${lcol(c.layer)} 70%, #000)` } },
+    cueThumb(c), mini ? null : ico, tgt && !mini ? h('span', { class: 'tgt' }, tgt) : null, dur,
+    h('span', { class: 'liveflag' }, 'LIVE'), h('div', { class: 'prog' }, h('i')),
+    h('div', { class: 'lb' }, h('span', { class: 'num' }, idx + 1), h('span', { class: 'nm' }, c.name),
+      h('button', { class: 'gear', title: 'Settings for this cue', onclick: (e) => { e.stopPropagation(); openInspector(c.id); } }, ic('sliders', 's'))));
+  card.addEventListener('click', () => send('fire', c.id));
   card.addEventListener('dblclick', (e) => { e.preventDefault(); openInspector(c.id); });
-  // Drag to reorder within a row.
+  card.addEventListener('contextmenu', (e) => { e.preventDefault(); openInspector(c.id); });
+  // Drag to reorder within a layer.
   card.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/cue', c.id); card.classList.add('dragging'); });
   card.addEventListener('dragend', () => card.classList.remove('dragging'));
   card.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('text/cue')) e.preventDefault(); });
@@ -443,54 +809,188 @@ function cueCard(c) {
   return card;
 }
 
+// ---- right panel
+const TR = {};
+function rightPanel() {
+  TR.root = h('div', { class: 'transport idle' },
+    h('div', { class: 'tr1' }, TR.el = h('span', {}, '0:00'), TR.rem = h('span', { class: 'rem' }, '')),
+    TR.name = h('div', { class: 'trname' }, 'No video playing'),
+    h('div', { class: 'bar' }, TR.bar = h('i')),
+    h('div', { class: 'trbtns' },
+      TR.restart = h('button', { title: 'Play this clip again from the start', onclick: () => { const t = timedClip(); if (t) send('fire', t.cue.id, { layer: t.layer }); } }, ic('rotate', 'l'), 'Restart'),
+      TR.next = h('button', { title: 'Next cue on this layer', onclick: () => { const t = timedClip(); if (t) send('next', t.layer, 1); } }, ic('skip', 'l'), 'Next')));
+  const L = S.live;
+  const master = h('div', { class: 'master' }, h('span', {}, 'Wall brightness'),
+    h('input', { type: 'range', id: 'masterRange', min: 0, max: 100, value: Math.round(L.master * 100), oninput: (e) => { send('master', Number(e.target.value) / 100); document.getElementById('masterVal').textContent = `${e.target.value}%`; } }),
+    h('span', { class: 'v', id: 'masterVal' }, `${Math.round(L.master * 100)}%`));
+  const clears = [{ id: 'lyrics', name: 'Lyrics', color: 'var(--c-lyr)', icon: 'type' }, ...layersOf().map((l) => ({ id: l.id, name: l.name, color: lcol(l.id), icon: 'layers' }))];
+  return h('aside', { class: 'right' },
+    h('div', { class: 'pv' }, previewBlock('On the wall'), TR.root),
+    h('div', { class: 'clears' }, h('div', { class: 'pvlabel' }, h('span', {}, 'Clear')),
+      h('div', { class: 'cgrid' }, clears.map((c) => h('button', { class: 'cb', 'data-clear': c.id, title: `Clear ${c.name}`, style: { '--k': c.color }, onclick: () => send('clear', c.id) }, ic(c.icon), h('span', { class: 'cbn' }, c.name)))),
+      h('button', { class: 'clearall', title: 'Take everything off the wall (lyrics too)', onclick: () => send('clear', 'all') }, ic('x'), 'Clear everything')),
+    master);
+}
+/** The clip the output is timing right now, if it is still on the wall. */
+function timedClip() {
+  const t = S.time;
+  if (!t || !t.d) return null;
+  const e = liveEntries(t.layer).find((x) => x.seq === t.seq);
+  const cue = e && cueById(t.cueId);
+  return cue ? { t, cue, layer: t.layer } : null;
+}
+function updateRight() {
+  const L = S.live;
+  for (const b of document.querySelectorAll('.cb[data-clear]')) {
+    const id = b.dataset.clear;
+    b.classList.toggle('active', id === 'lyrics' ? lyricsShowing() : liveEntries(id).length > 0);
+  }
+  const mr = document.getElementById('masterRange');
+  if (mr && document.activeElement !== mr) { mr.value = Math.round(L.master * 100); document.getElementById('masterVal').textContent = `${mr.value}%`; }
+  for (const p of document.querySelectorAll('[data-pvstate]')) {
+    p.className = `pill-live${L.blackout ? ' blk' : !L.outputs ? ' none' : ''}`;
+    p.textContent = L.blackout ? 'BLACKOUT' : !L.outputs ? 'NO OUTPUT' : 'LIVE';
+  }
+  updateTransport();
+}
+const fmtClock = (s) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`;
+function updateTransport() {
+  if (!TR.root?.isConnected) return;
+  const tc = timedClip();
+  TR.root.classList.toggle('idle', !tc);
+  TR.name.textContent = tc ? `${layerById(tc.layer)?.name || tc.layer} · ${tc.cue.name}` : 'No video playing';
+  TR.el.textContent = tc ? fmtClock(tc.t.t) : '0:00';
+  TR.rem.textContent = tc ? `−${fmtTime(tc.t.d - tc.t.t)}` : '';
+  TR.bar.style.width = tc ? `${Math.min(100, (tc.t.t / tc.t.d) * 100)}%` : '0';
+  TR.restart.disabled = !tc || Boolean(tc.cue.loop);
+  TR.next.disabled = !tc;
+}
+
 /** Cheap updates when only what's live changes. */
 function renderLive() {
   if (!S.live || !S.show) return;
   const L = S.live;
-  const liveIds = new Set([L.layers.bg?.cueId, L.layers.camera?.cueId, L.layers.video?.cueId, ...(L.layers.graphics || []).map((g) => g.cueId)].filter(Boolean));
-  for (const card of document.querySelectorAll('.cue[data-cue]')) card.classList.toggle('live', liveIds.has(card.dataset.cue));
-  for (const w of document.querySelectorAll('[data-what]')) {
-    const l = w.dataset.what;
-    const ids = l === 'graphics' ? (L.layers.graphics || []).map((g) => g.cueId) : L.layers[l] ? [L.layers[l].cueId] : [];
-    const names = ids.map((id) => cueById(id)?.name).filter(Boolean);
-    w.textContent = names.length ? `▶ ${names.join(', ')}` : 'Nothing showing';
-    w.classList.toggle('live', names.length > 0);
+  for (const card of document.querySelectorAll('.cue[data-cue]')) card.classList.toggle('live', isOnLayer(card.dataset.layer, card.dataset.cue));
+  const nextId = nextSceneId();
+  let anyScene = false;
+  for (const card of document.querySelectorAll('.cue[data-scene]')) {
+    const k = (S.show.scenes || []).find((x) => x.id === card.dataset.scene);
+    const v = Boolean(k && sceneIsLive(k));
+    if (v) anyScene = true;
+    card.classList.toggle('live', v);
+    card.classList.toggle('fired', Boolean(k && !v && L.scene?.id === k.id));
+    card.classList.toggle('next', Boolean(k && k.id === nextId));
   }
+  for (const n of document.querySelectorAll('.lane-now[data-now]')) {
+    const ids = liveEntries(n.dataset.now).map((e) => e.cueId);
+    const sig = ids.join(',');
+    if (n.dataset.sig === sig) continue;
+    n.dataset.sig = sig;
+    const cues = ids.map(cueById).filter(Boolean);
+    n.classList.toggle('on', cues.length > 0);
+    n.replaceChildren(...(cues.length ? [h('div', { class: 'nt' }, cueThumb(cues.at(-1))), h('span', { class: 'nn' }, cues.map((c) => c.name).join(', '))] : [h('span', { class: 'nn' }, 'Empty')]));
+  }
+  const text = L.lyrics.text && S.show.lyrics.source === 'network' && L.pp.state === 'online';
   const ln = document.getElementById('lyricNow');
-  if (ln) { ln.textContent = lyricLabel(); ln.classList.toggle('empty', !(S.live.lyrics.text && S.show.lyrics.source === 'network' && S.live.pp.state === 'online')); }
+  if (ln) { ln.textContent = lyricLabel(); ln.classList.toggle('empty', !text); }
+  const lg = document.getElementById('lyrGroup');
+  if (lg) lg.textContent = L.lyrics.on && L.lyrics.group ? L.lyrics.group : '';
+  document.getElementById('lyrLine')?.classList.toggle('on', Boolean(L.lyrics.on && text));
   const bl = document.getElementById('btnLyrics');
-  if (bl) { bl.classList.toggle('on', L.lyrics.on); bl.textContent = L.lyrics.on ? 'On' : 'Off'; }
-  if (document.getElementById('masterCol') && !document.activeElement?.closest?.('#masterCol')) renderMaster();
+  if (bl) bl.textContent = L.lyrics.on ? 'Hide' : 'Show';
+  for (const b of document.querySelectorAll('.si[data-sb]')) {
+    const key = b.dataset.sb;
+    b.classList.toggle('live', key === 'svc' ? anyScene : key === 'lyrics' ? lyricsShowing() : key.startsWith('layer:') ? liveEntries(key.slice(6)).length > 0 : false);
+  }
+  updateRight();
   renderTime();
 }
 function renderTime() {
+  const tc = timedClip();
   for (const card of document.querySelectorAll('.cue[data-cue]')) {
-    const t = S.time;
-    const on = t && S.live.layers.video?.cueId === card.dataset.cue && S.live.layers.video?.seq === t.seq && t.d;
+    const on = Boolean(tc && tc.cue.id === card.dataset.cue && tc.layer === card.dataset.layer);
+    card.classList.toggle('playing', on);
     const bar = card.querySelector('.prog i');
-    const rem = card.querySelector('.remain');
-    if (bar) bar.style.width = on ? `${Math.min(100, (t.t / t.d) * 100)}%` : '0';
-    if (rem) rem.textContent = on ? `-${fmtTime(t.d - t.t)}` : '';
+    if (bar) bar.style.width = on ? `${Math.min(100, (tc.t.t / tc.t.d) * 100)}%` : '0';
+    const d = card.querySelector('.dur');
+    if (d) d.textContent = on ? `−${fmtTime(tc.t.d - tc.t.t)}` : d.dataset.static || '';
   }
+  updateTransport();
+}
+
+// ---- media bin
+function bin() {
+  const tabs = h('div', { class: 'tabs' }, [['media', 'Media'], ['cams', 'Cameras'], ['colors', 'Colors & text']].map(([id, label]) =>
+    h('button', { class: S.binTab === id ? 'on' : '', 'data-tab': id, onclick: () => { S.binTab = id; for (const b of tabs.children) b.classList.toggle('on', b.dataset.tab === id); renderBinItems(); } }, label)));
+  const search = h('label', { class: 'search', id: 'binSearch' }, ic('search', 's'), h('input', { placeholder: 'Search media', value: S.binQ, oninput: (e) => { S.binQ = e.target.value; renderBinItems(); } }));
+  const items = h('div', { class: 'binitems', id: 'binItems' });
+  items.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); items.classList.add('drop'); } });
+  items.addEventListener('dragleave', () => items.classList.remove('drop'));
+  items.addEventListener('drop', async (e) => { items.classList.remove('drop'); if (!e.dataTransfer.files.length) return; e.preventDefault(); await uploadFiles([...e.dataTransfer.files]); renderBinItems(); });
+  return h('div', { class: 'bin' }, h('div', { class: 'binhead' }, tabs, h('span', { class: 'drophint', id: 'binHint' }), search), items);
+}
+function binTile(th, name, drag) {
+  const t = h('div', { class: 'mi', title: name, draggable: true }, th, h('div', { class: 'nm' }, name));
+  t.addEventListener('dragstart', (e) => { for (const [k, v] of Object.entries(drag)) e.dataTransfer.setData(k, v); });
+  return t;
+}
+function renderBinItems() {
+  const box = document.getElementById('binItems');
+  if (!box) return;
+  const hint = document.getElementById('binHint');
+  document.getElementById('binSearch').style.visibility = S.binTab === 'media' ? '' : 'hidden';
+  if (S.binTab === 'cams') {
+    hint.textContent = 'Drag onto a layer to make a cue';
+    const list = S.live.devices?.video || [];
+    box.replaceChildren(
+      binTile(h('div', { class: 'th' }, ic('camera', 'l')), 'Default camera', { 'text/cam': JSON.stringify({ id: '', label: 'Default camera' }) }),
+      ...list.map((d) => binTile(h('div', { class: 'th' }, ic('camera', 'l')), d.label, { 'text/cam': JSON.stringify({ id: d.id, label: d.label }) })),
+      h('div', { class: 'mi add', title: 'Look for capture devices on the output computer', onclick: () => api('/api/devices/scan', { method: 'POST' }).then(() => toast('Looking for devices on the output computer…')) }, h('div', { class: 'th' }, ic('search', 'l')), h('div', { class: 'nm' }, 'Find devices')));
+    return;
+  }
+  if (S.binTab === 'colors') {
+    hint.textContent = 'Drag onto a layer to make a cue';
+    const sw = (style, content) => h('div', { class: 'th', style }, content);
+    box.replaceChildren(
+      binTile(sw({ background: '#1e3a8a' }), 'Color', { 'text/new': 'color' }),
+      binTile(sw({ background: 'linear-gradient(135deg, #1e3a8a, #7c3aed)' }), 'Gradient', { 'text/new': 'gradient' }),
+      binTile(sw({ background: '#000' }), 'Black', { 'text/new': 'black' }),
+      binTile(h('div', { class: 'th checker', style: { color: '#fff', fontWeight: 800 } }, 'Text'), 'Text (Graphics)', { 'text/new': 'text' }));
+    return;
+  }
+  hint.textContent = 'Drag onto a layer to make a cue';
+  const q = (S.binQ || '').trim().toLowerCase();
+  const list = S.show.media.filter((m) => !q || m.name.toLowerCase().includes(q));
+  const input = h('input', { type: 'file', multiple: true, accept: 'video/*,image/*,audio/*,.mov,.mp4,.m4v,.webm', style: { display: 'none' }, onchange: async (e) => { await uploadFiles([...e.target.files]); renderBinItems(); } });
+  const t = list.map((m) => {
+    const th = mediaTh(m);
+    if (m.kind === 'video') { const d = h('span', { class: 'dur', 'data-vdur': m.id }, durText(m)); d.dataset.static = d.textContent; th.append(d); }
+    return binTile(th, m.name, { 'text/media': m.id });
+  });
+  box.replaceChildren(...t,
+    h('div', { class: 'mi add', title: 'Add videos, pictures or sound files (or drop them here)', onclick: () => input.click() }, h('div', { class: 'th' }, ic('upload', 'l')), h('div', { class: 'nm' }, 'Add files…'), input),
+    ...(q && !list.length ? [h('span', { class: 'bin-empty' }, 'No media matches')] : []));
 }
 
 // ------------------------------------------------------------------ adding cues
-function newCue(layer, extra = {}) {
+function newCue(layerId, extra = {}) {
+  const L = layerById(layerId) || layersOf().at(-1);
   const firstScreen = S.show.screens.find((s) => s.id === 'main')?.id || S.show.screens[0]?.id;
-  const d = { ...LAYER_DEFAULTS[layer] };
+  const d = { ...L.defaults };
   if (!['all', 'span'].includes(d.target) && !S.show.screens.some((s) => s.id === d.target)) d.target = firstScreen;
   const m = extra.mediaId ? mediaById(extra.mediaId) : null;
-  // A still picture in the Videos row would never "end"; hold it until cleared.
-  if (m?.kind === 'image' && layer === 'video') d.end = 'hold';
-  const box = layer === 'graphics' && extra.kind !== 'text' ? { x: 0.3, y: 0.2, w: 0.4, h: 0.6 } : layer === 'graphics' ? { x: 0.1, y: 0.3, w: 0.8, h: 0.4 } : { x: 0, y: 0, w: 1, h: 1 };
+  // A still picture would never "end"; hold it until cleared.
+  if (m?.kind === 'image' && d.end === 'clear') d.end = 'hold';
+  const small = L.mode === 'stack';
+  const box = small && extra.kind !== 'text' ? { x: 0.3, y: 0.2, w: 0.4, h: 0.6 } : small ? { x: 0.1, y: 0.3, w: 0.8, h: 0.4 } : { x: 0, y: 0, w: 1, h: 1 };
   return {
-    id: uid('c_'), name: 'New cue', layer, kind: 'media', mediaId: null, color: '#1e3a8a', color2: '', deviceId: null, deviceLabel: '', text: '',
+    id: uid('c_'), name: 'New cue', layer: L.id, kind: 'media', mediaId: null, color: '#1e3a8a', color2: '', deviceId: null, deviceLabel: '', text: '',
     textStyle: { ...S.show.lyrics.style, autoFit: true }, volume: 1, fade: null, box, fx: { ...DEFAULT_FX }, ...d, ...extra,
   };
 }
 
 function addCueDialog(layer) {
-  const L = LAYERS.find((l) => l.id === layer);
+  const L = layerById(layer);
   const close = () => bg.remove();
   const create = (extra) => {
     const c = newCue(layer, extra);
@@ -499,13 +999,13 @@ function addCueDialog(layer) {
     openInspector(c.id);
   };
   const kinds = h('div', { class: 'pick-kinds' });
-  if (layer === 'camera') {
-    kinds.append(h('button', { onclick: () => create({ kind: 'camera', name: 'Camera' }) }, h('b', {}, '📷 Capture device'), h('span', {}, 'ATEM output through a USB capture device')));
+  {
+    kinds.append(h('button', { onclick: () => create({ kind: 'camera', name: 'Camera' }) }, h('b', {}, ic('camera'), 'Capture device'), h('span', {}, 'ATEM output through a USB capture device')));
   }
-  kinds.append(h('button', { onclick: () => create({ kind: 'color', name: 'Color', color: '#1e3a8a', color2: layer === 'bg' ? '#7c3aed' : '' }) }, h('b', {}, '🎨 Color / gradient'), h('span', {}, 'A solid colour or a two-colour blend')));
-  if (layer === 'graphics') kinds.append(h('button', { onclick: () => create({ kind: 'text', name: 'Title', text: 'Welcome' }) }, h('b', {}, '🔤 Text'), h('span', {}, 'A title, verse or announcement you type here')));
+  kinds.append(h('button', { onclick: () => create({ kind: 'color', name: 'Color', color: '#1e3a8a', color2: '' }) }, h('b', {}, ic('palette'), 'Color / gradient'), h('span', {}, 'A solid color or a two-color blend')));
+  kinds.append(h('button', { onclick: () => create({ kind: 'text', name: 'Title', text: 'Welcome' }) }, h('b', {}, ic('type'), 'Text'), h('span', {}, 'A title, verse or announcement you type here')));
   const grid = h('div', { class: 'media-grid' });
-  const wanted = layer === 'graphics' ? ['image', 'video'] : layer === 'video' ? ['video', 'image', 'audio'] : ['video', 'image'];
+  const wanted = ['video', 'image', 'audio'];
   const list = S.show.media.filter((m) => wanted.includes(m.kind));
   for (const m of list) grid.append(mediaTile(m, () => create({ kind: 'media', mediaId: m.id, name: m.name })));
   const input = h('input', { type: 'file', multiple: true, accept: 'video/*,image/*,audio/*,.mov,.mp4,.m4v,.webm', style: { display: 'none' }, onchange: async (e) => {
@@ -517,19 +1017,19 @@ function addCueDialog(layer) {
   const bg = h('div', { class: 'modal-bg', onclick: (e) => { if (e.target === bg) close(); } },
     h('div', { class: 'modal' },
       h('div', { class: 'row' }, h('h2', { class: 'grow' }, `Add to ${L.name}`), h('button', { class: 'btn', onclick: close }, 'Cancel')),
-      h('p', { class: 'hint' }, L.hint),
       kinds,
       h('h3', {}, 'From your media'),
       h('div', { class: 'row', style: { marginBottom: '10px' } }, h('button', { class: 'btn primary', onclick: () => input.click() }, 'Upload files…'), input, h('span', { class: 'hint' }, 'Videos: H.264 or HEVC .mp4/.mov, or .webm (with transparency). Pictures: PNG (with transparency) or JPG.')),
-      list.length ? grid : h('div', { class: 'empty-note' }, 'No media yet. Upload some, or drag files from Finder onto a row on the Live page.'),
+      list.length ? grid : h('div', { class: 'empty-note' }, 'No media yet. Upload some, or drag files from Finder onto a layer on the Live page.'),
     ));
   document.body.append(bg);
 }
 
 function mediaTile(m, onpick) {
-  const src = `/media/${encodeURIComponent(m.file)}`;
+  const th = mediaTh(m);
+  if (m.kind === 'video') { const d = h('span', { class: 'dur', 'data-vdur': m.id }, durText(m)); d.dataset.static = d.textContent; th.append(d); }
   return h('div', { class: `media-item${onpick ? ' pickable' : ''}`, onclick: onpick },
-    h('div', { class: 'thumb' }, m.kind === 'image' ? h('img', { src, loading: 'lazy' }) : m.kind === 'video' ? h('video', { src: `${src}#t=1`, preload: 'metadata', muted: true }) : '🔊'),
+    th,
     h('div', { class: 'meta' }, h('b', {}, m.name), h('span', { class: 'hint', style: { margin: 0 } }, `${m.kind} · ${fmtSize(m.size)}`)));
 }
 
@@ -557,19 +1057,27 @@ async function uploadFiles(files) {
 // ------------------------------------------------------------------ inspector
 function openInspector(id) {
   S.sel = id;
+  S.selScene = null;
+  renderPage();
+}
+function openSceneInspector(id) {
+  S.selScene = id;
+  S.sel = null;
   renderPage();
 }
 function closeInspector() {
   S.sel = null;
+  S.selScene = null;
   renderPage();
 }
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && S.sel && !document.querySelector('.modal-bg')) closeInspector();
+  if (e.key === 'Escape' && (S.sel || S.selScene) && !document.querySelector('.modal-bg')) closeInspector();
   if (e.key === 'Escape') document.querySelector('.modal-bg')?.remove();
 });
 
 function inspector() {
-  const d = h('div', { class: `drawer${S.sel ? ' open' : ''}`, id: 'drawer' });
+  const d = h('div', { class: `drawer${S.sel || S.selScene ? ' open' : ''}`, id: 'drawer' });
+  if (S.selScene) return sceneInspector(d);
   const c = S.sel && cueById(S.sel);
   if (!c) return d;
   const set = (fn, render = 'layers') => edit(() => fn(c), { render });
@@ -584,15 +1092,15 @@ function inspector() {
 
   d.append(
     h('button', { class: 'btn small close', onclick: closeInspector }, 'Done'),
-    h('h2', {}, 'Edit cue'),
-    h('p', { class: 'hint' }, `${LAYERS.find((l) => l.id === c.layer).name} · click the card to put it on the wall`),
+    h('h2', {}, 'Cue settings'),
+    h('p', { class: 'hint' }, `${layerById(c.layer)?.name || ''} · changes apply right away`),
     h('label', { class: 'field' }, 'Name', h('input', { value: c.name, oninput: (e) => set(() => { c.name = e.target.value || 'Untitled'; }) })),
   );
 
   // What
   const what = h('div', { class: 'section' }, h('h3', {}, 'What'));
   if (c.kind === 'media') {
-    const wanted = c.layer === 'graphics' ? ['image', 'video'] : ['video', 'image', 'audio'];
+    const wanted = ['video', 'image', 'audio'];
     what.append(h('select', { style: { width: '100%' }, onchange: (e) => set(() => { c.mediaId = e.target.value; }, 'page') },
       h('option', { value: '' }, '— choose media —'),
       S.show.media.filter((m) => wanted.includes(m.kind)).map((m) => h('option', { value: m.id, selected: m.id === c.mediaId }, `${m.name} (${m.kind})`))));
@@ -601,11 +1109,11 @@ function inspector() {
       h('input', { type: 'color', value: c.color.startsWith('#') ? c.color.slice(0, 7) : '#000000', oninput: (e) => set(() => { c.color = e.target.value; }) }),
       h('span', { class: 'hint', style: { margin: 0 } }, 'to'),
       h('input', { type: 'color', value: c.color2 || c.color, oninput: (e) => set(() => { c.color2 = e.target.value; }) }),
-      c.color2 ? h('button', { class: 'btn small', onclick: () => set(() => { c.color2 = ''; }, 'page') }, 'Solid') : h('span', { class: 'hint', style: { margin: 0 } }, 'pick a second colour for a gradient')));
+      c.color2 ? h('button', { class: 'btn small', onclick: () => set(() => { c.color2 = ''; }, 'page') }, 'Solid') : h('span', { class: 'hint', style: { margin: 0 } }, 'pick a second color for a gradient')));
   } else if (c.kind === 'camera') {
     what.append(devicePicker(c.deviceId, (id, label) => set(() => { c.deviceId = id; c.deviceLabel = label; }, 'page')));
   } else if (c.kind === 'text') {
-    what.append(h('textarea', { rows: 3, value: c.text, oninput: (e) => set(() => { c.text = e.target.value; }) }));
+    what.append(h('textarea', { rows: 3, oninput: (e) => set(() => { c.text = e.target.value; }) }, c.text));
     what.append(textStyleEditor(c.textStyle, (fn) => set(() => fn(c.textStyle), 'none')));
   }
   d.append(what);
@@ -637,29 +1145,90 @@ function inspector() {
   // Fade
   d.append(h('div', { class: 'section' }, h('h3', {}, 'Fade'),
     h('div', { class: 'row' },
-      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: c.fade === null, onchange: (e) => set(() => { c.fade = e.target.checked ? null : S.show.layers[c.layer].fade; }, 'page') }), `Use the row's fade (${S.show.layers[c.layer].fade}s)`),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: c.fade === null, onchange: (e) => set(() => { c.fade = e.target.checked ? null : layerById(c.layer).fade; }, 'page') }), `Use the layer's fade (${layerById(c.layer)?.fade}s)`),
       c.fade !== null ? h('input', { type: 'number', min: 0, max: 30, step: 0.1, value: c.fade, onchange: (e) => set(() => { c.fade = Math.max(0, Number(e.target.value) || 0); }) }) : null)));
 
-  // Looks
-  d.append(h('div', { class: 'section' }, h('h3', {}, 'Looks'),
+  // Effects
+  d.append(h('div', { class: 'section' }, h('h3', {}, 'Effects'),
     slider('Opacity', 'opacity', 0, 1, 0.01, (v) => `${Math.round(v * 100)}%`),
     slider('Brightness', 'brightness', 0, 2, 0.01, (v) => `${Math.round(v * 100)}%`),
     slider('Contrast', 'contrast', 0, 2, 0.01, (v) => `${Math.round(v * 100)}%`),
-    slider('Colour', 'saturate', 0, 2, 0.01, (v) => `${Math.round(v * 100)}%`),
+    slider('Saturation', 'saturate', 0, 2, 0.01, (v) => `${Math.round(v * 100)}%`),
     slider('Hue shift', 'hue', -180, 180, 1, (v) => `${v}°`),
     slider('Blur', 'blur', 0, 40, 0.5, (v) => `${v}px`),
     h('div', { class: 'row', style: { marginTop: '6px' } },
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: c.fx.mirror, onchange: (e) => set(() => { c.fx.mirror = e.target.checked; }) }), 'Mirror'),
-      h('button', { class: 'btn small', onclick: () => set(() => { c.fx = { ...DEFAULT_FX, speed: c.fx.speed }; }, 'page') }, 'Reset looks'))));
+      h('button', { class: 'btn small', onclick: () => set(() => { c.fx = { ...DEFAULT_FX, speed: c.fx.speed }; }, 'page') }, 'Reset effects'))));
 
   // Manage
   d.append(h('div', { class: 'section' }, h('h3', {}, 'Cue'),
     h('div', { class: 'row' },
-      h('select', { onchange: (e) => set(() => { c.layer = e.target.value; Object.assign(c, { ...LAYER_DEFAULTS[c.layer], target: c.target }); }, 'page') },
-        LAYERS.map((l) => h('option', { value: l.id, selected: l.id === c.layer }, `Row: ${l.name}`))),
-      h('button', { class: 'btn', onclick: () => { const n = { ...clone(c), id: uid('c_'), name: `${c.name} copy` }; edit((s) => { s.cues.splice(s.cues.indexOf(c) + 1, 0, n); }, { render: 'none' }); openInspector(n.id); } }, 'Duplicate'),
-      h('button', { class: 'btn danger', onclick: () => { if (confirm(`Delete "${c.name}"?`)) { edit((s) => { s.cues = s.cues.filter((x) => x.id !== c.id); }, { render: 'none' }); closeInspector(); } } }, 'Delete')),
+      h('select', { title: 'The layer this cue lives on', onchange: (e) => set(() => { c.layer = e.target.value; Object.assign(c, { ...layerById(c.layer).defaults, target: c.target }); }, 'page') },
+        layersOf().map((l) => h('option', { value: l.id, selected: l.id === c.layer }, `Layer: ${l.name}`))),
+      h('button', { class: 'btn', onclick: () => { const n = { ...clone(c), id: uid('c_'), name: `${c.name} copy` }; edit((s) => { s.cues.splice(s.cues.indexOf(c) + 1, 0, n); }, { render: 'none' }); openInspector(n.id); } }, ic('copy', 's'), 'Duplicate'),
+      h('button', { class: 'btn danger', onclick: () => { if (confirm(`Delete "${c.name}"?`)) { edit((s) => { s.cues = s.cues.filter((x) => x.id !== c.id); for (const k of s.scenes || []) { if (!k.set) continue; for (const [lid, v] of Object.entries(k.set)) { if (v === c.id) delete k.set[lid]; else if (v && v.on) v.on = v.on.filter((i) => i !== c.id); } } }, { render: 'none' }); closeInspector(); } } }, ic('trash', 's'), 'Delete')),
     h('p', { class: 'hint', style: { marginTop: '10px' } }, 'Companion / OSC name: ', h('code', {}, c.name))));
+  return d;
+}
+
+/** Scene / section editor: same drawer as the cue settings. */
+function sceneInspector(d) {
+  const k = (S.show.scenes || []).find((x) => x.id === S.selScene);
+  if (!k) return d;
+  const id = k.id;
+  const upd = (fn, render = 'layers') => edit((s) => { const x = (s.scenes || []).find((y) => y.id === id); if (x) fn(x); }, { render });
+  const seg = (options, value, onpick) => h('div', { class: 'seg' }, options.map(([v, label]) => h('button', { class: v === value ? 'on' : '', onclick: () => onpick(v) }, label)));
+  const isHeader = k.kind === 'header';
+  d.append(
+    h('button', { class: 'btn small close', onclick: closeInspector }, 'Done'),
+    h('h2', {}, isHeader ? 'Section settings' : 'Scene settings'),
+    h('p', { class: 'hint' }, isHeader ? 'A heading in the service list.' : 'A scene puts several cues on the wall with one click.'),
+    h('label', { class: 'field' }, 'Name', h('input', { value: k.name, oninput: (e) => upd((x) => { x.name = e.target.value || (isHeader ? 'Section' : 'Scene'); }) })),
+    h('div', { class: 'row', style: { marginTop: '10px' } }, h('span', { class: 'hint', style: { margin: 0 } }, 'Color'),
+      h('input', { type: 'color', value: k.color || '#8a6d3b', oninput: (e) => upd((x) => { x.color = e.target.value; }) }),
+      k.color ? h('button', { class: 'btn small', onclick: () => { upd((x) => { x.color = ''; }); renderPage(); } }, 'Default') : null));
+  if (!isHeader) {
+    d.append(h('label', { class: 'field', style: { marginTop: '10px' } }, 'Notes (shown on hover)', h('textarea', { rows: 2, oninput: (e) => upd((x) => { x.notes = e.target.value; }, 'none') }, k.notes || '')));
+    const lines = layersOf().map((l) => {
+      const v = k.set[l.id];
+      const state = !(l.id in k.set) ? 'keep' : v === null ? 'clear' : 'pick';
+      const homeCues = S.show.cues.filter((c) => c.layer === l.id);
+      const others = S.show.cues.filter((c) => c.layer !== l.id);
+      const box = h('div', { class: 'lyr-line' });
+      const head = h('div', { class: 'row' }, h('span', { class: 'sw', style: { background: lcol(l.id), width: '8px', height: '8px', borderRadius: '2px' } }), h('b', {}, l.name), h('span', { class: 'hint', style: { margin: 0 } }, l.mode === 'stack' ? 'several at once' : 'one at a time'));
+      const setMode = (m) => {
+        upd((x) => {
+          if (m === 'keep') delete x.set[l.id];
+          else if (m === 'clear') x.set[l.id] = null;
+          else if (l.mode === 'stack') x.set[l.id] = { on: [], only: true };
+          else x.set[l.id] = homeCues[0]?.id ?? S.show.cues[0]?.id ?? null;
+        });
+        renderPage();
+      };
+      const modes = [['keep', 'Leave as is'], ['clear', 'Clear'], ['pick', l.mode === 'stack' ? 'Pick cues' : 'Pick a cue']];
+      if (state === 'pick' && l.mode !== 'stack') {
+        const opt = (c) => h('option', { value: c.id, selected: c.id === v }, c.name);
+        box.append(h('select', { style: { width: '100%', marginTop: '4px' }, onchange: (e) => upd((x) => { x.set[l.id] = e.target.value; }) },
+          homeCues.map(opt), others.length ? h('optgroup', { label: 'From other layers' }, others.map(opt)) : null));
+      } else if (state === 'pick') {
+        const on = v.on || [];
+        const item = (c) => h('label', {}, h('input', { type: 'checkbox', checked: on.includes(c.id), onchange: (e) => upd((x) => { const cur = x.set[l.id]?.on || []; x.set[l.id] = { on: e.target.checked ? [...cur.filter((i) => i !== c.id), c.id] : cur.filter((i) => i !== c.id), only: x.set[l.id]?.only ?? true }; }) }), c.name);
+        box.append(h('div', { class: 'chk-list', style: { marginTop: '4px' } }, homeCues.map(item), !homeCues.length ? h('div', { class: 'hint' }, 'No cues on this layer yet.') : null,
+          others.length ? h('details', {}, h('summary', { class: 'hint' }, 'From other layers'), others.map(item)) : null),
+          h('label', { class: 'check', style: { marginTop: '4px' } }, h('input', { type: 'checkbox', checked: v.only !== false, onchange: (e) => upd((x) => { x.set[l.id] = { on: x.set[l.id]?.on || [], only: e.target.checked }; }) }), 'Turn off the others on this layer'));
+      }
+      return h('div', { style: { marginBottom: '10px' } }, head, seg(modes, state, setMode), box);
+    });
+    d.append(h('div', { class: 'section' }, h('h3', {}, 'Layers (top first)'), lines),
+      h('div', { class: 'section' }, h('h3', {}, 'Lyrics'),
+        seg([['on', 'On'], ['off', 'Off'], ['keep', 'Leave as is']], k.lyrics, (v) => { upd((x) => { x.lyrics = v; }); renderPage(); })));
+  }
+  d.append(h('div', { class: 'section' }, h('h3', {}, isHeader ? 'Section' : 'Scene'),
+    h('div', { class: 'row' },
+      isHeader ? null : h('button', { class: 'btn primary', onclick: () => send('scene', id) }, ic('play', 's'), 'Fire this scene'),
+      isHeader ? null : h('button', { class: 'btn', onclick: () => { const n = { ...clone(k), id: uid('s_'), name: `${k.name} copy` }; edit((s) => { const i = s.scenes.findIndex((x) => x.id === id); s.scenes.splice(i + 1, 0, n); }, { render: 'none' }); openSceneInspector(n.id); } }, ic('copy', 's'), 'Duplicate'),
+      h('button', { class: 'btn danger', onclick: () => { if (confirm(`Delete "${k.name}"? ${isHeader ? 'The scenes in it stay.' : 'The cues stay.'}`)) { edit((s) => { s.scenes = (s.scenes || []).filter((x) => x.id !== id); }, { render: 'none' }); closeInspector(); } } }, ic('trash', 's'), 'Delete')),
+    isHeader ? null : h('p', { class: 'hint', style: { marginTop: '10px' } }, 'Companion / OSC name: ', h('code', {}, k.name))));
   return d;
 }
 
@@ -682,13 +1251,13 @@ function textStyleEditor(st, change) {
     h('div', { class: 'row' },
       h('select', { onchange: (e) => c((s) => { s.font = e.target.value; }) }, [...new Set([st.font, ...FONTS])].map((f) => h('option', { selected: f === st.font }, f))),
       h('select', { onchange: (e) => c((s) => { s.weight = e.target.value; }) }, [['400', 'Regular'], ['600', 'Semibold'], ['700', 'Bold'], ['800', 'Heavy'], ['900', 'Black']].map(([v, l]) => h('option', { value: v, selected: v === st.weight }, l))),
-      h('input', { type: 'color', value: st.color, title: 'Text colour', oninput: (e) => c((s) => { s.color = e.target.value; }) })),
+      h('input', { type: 'color', value: st.color, title: 'Text color', oninput: (e) => c((s) => { s.color = e.target.value; }) })),
     h('div', { class: 'slider' }, h('span', {}, 'Size'), h('input', { type: 'range', min: 12, max: 300, value: st.size, oninput: (e) => { c((s) => { s.size = Number(e.target.value); }); e.target.nextSibling.textContent = `${e.target.value}px`; } }), h('span', {}, `${st.size}px`)),
     h('div', { class: 'slider' }, h('span', {}, 'Line spacing'), h('input', { type: 'range', min: 0.8, max: 2, step: 0.05, value: st.lineHeight, oninput: (e) => { c((s) => { s.lineHeight = Number(e.target.value); }); e.target.nextSibling.textContent = e.target.value; } }), h('span', {}, st.lineHeight)),
     h('div', { class: 'slider' }, h('span', {}, 'Shadow'), h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: st.shadow, oninput: (e) => { c((s) => { s.shadow = Number(e.target.value); }); e.target.nextSibling.textContent = `${Math.round(e.target.value * 100)}%`; } }), h('span', {}, `${Math.round(st.shadow * 100)}%`)),
     h('div', { class: 'slider' }, h('span', {}, 'Outline'), h('input', { type: 'range', min: 0, max: 12, step: 0.5, value: st.outline, oninput: (e) => { c((s) => { s.outline = Number(e.target.value); }); e.target.nextSibling.textContent = `${e.target.value}px`; } }), h('span', {}, `${st.outline}px`)),
     h('div', { class: 'row' },
-      segSmall([['left', '⟸'], ['center', '≡'], ['right', '⟹']], st.align, (v) => c((s) => { s.align = v; }), 'Align'),
+      segSmall([['left', ic('alignl', 's')], ['center', ic('alignc', 's')], ['right', ic('alignr', 's')]], st.align, (v) => c((s) => { s.align = v; }), 'Align'),
       segSmall([['top', 'Top'], ['middle', 'Middle'], ['bottom', 'Bottom']], st.valign, (v) => c((s) => { s.valign = v; }), 'Vertical')),
     h('div', { class: 'row' },
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.uppercase, onchange: (e) => c((s) => { s.uppercase = e.target.checked; }) }), 'ALL CAPS'),
@@ -752,7 +1321,7 @@ function pageScreens() {
           h('p', { class: 'hint', style: { marginTop: '8px' } }, 'Tip: set the Mac display that feeds the VX400 to at least this size (e.g. 1920×1080). Anything outside the screens stays black.'))),
       h('div', { class: 'screen-list' },
         sh.screens.map((sc) => screenCard(sc)),
-        h('button', { class: 'btn', onclick: () => edit((s) => { const id = uid('s'); s.screens.push({ id, name: `Screen ${s.screens.length + 1}`, x: 0, y: 0, w: 256, h: 256, color: ['#ef4444', '#a855f7', '#ec4899', '#14b8a6'][s.screens.length % 4] }); S.selScreen = id; }) }, '+ Add screen'))),
+        h('button', { class: 'btn', onclick: () => edit((s) => { const id = uid('s'); s.screens.push({ id, name: `Screen ${s.screens.length + 1}`, x: 0, y: 0, w: 256, h: 256, color: ['#ef4444', '#a855f7', '#ec4899', '#14b8a6'][s.screens.length % 4] }); S.selScreen = id; }) }, ic('plus', 's'), 'Add screen'))),
   );
   return page;
 }
@@ -769,7 +1338,7 @@ function screenCard(sc) {
     h('div', { class: 'row' },
       h('input', { type: 'color', value: sc.color, oninput: (e) => edit(() => { sc.color = e.target.value; }, { render: 'none' }) }),
       h('input', { class: 'grow', value: sc.name, onchange: (e) => edit(() => { sc.name = e.target.value || sc.id; }) }),
-      h('button', { class: 'btn small danger', onclick: (e) => { e.stopPropagation(); if (S.show.screens.length > 1 && confirm(`Remove ${sc.name}? Cues on it move to All screens.`)) edit((s) => { s.screens = s.screens.filter((x) => x.id !== sc.id); for (const c of s.cues) if (c.target === sc.id) c.target = 'all'; if (s.lyrics.target === sc.id) s.lyrics.target = s.screens[0].id; }); } }, '✕')),
+      h('button', { class: 'btn small danger', onclick: (e) => { e.stopPropagation(); if (S.show.screens.length > 1 && confirm(`Remove ${sc.name}? Cues on it move to All screens.`)) edit((s) => { s.screens = s.screens.filter((x) => x.id !== sc.id); for (const c of s.cues) if (c.target === sc.id) c.target = 'all'; if (s.lyrics.target === sc.id) s.lyrics.target = s.screens[0].id; }); } }, ic('x', 's'))),
     h('div', { class: 'nums' }, num('x', 'X'), num('y', 'Y'), num('w', 'Width'), num('h', 'Height')));
   card.style.setProperty('--sc', sc.color);
   return card;
@@ -845,12 +1414,12 @@ function pageLyrics() {
   );
   if (ly.source === 'network') {
     source.append(
-      h('p', { class: 'hint', style: { marginTop: '10px' } }, 'In ProPresenter: Settings → Network → turn on "Enable Network" and note the IP address and port. WAVS Wall reads the slide text and draws it with the look below.'),
+      h('p', { class: 'hint', style: { marginTop: '10px' } }, 'In ProPresenter: Settings → Network → Enable Network, then enter its IP address and port here.'),
       h('div', { class: 'row' },
         h('label', { class: 'field' }, 'ProPresenter computer (IP or name)', h('input', { value: ly.pp.host, placeholder: '192.168.1.20', onchange: (e) => set((x) => { x.pp.host = e.target.value.trim(); }) })),
         h('label', { class: 'field' }, 'Port', h('input', { type: 'number', value: ly.pp.port, onchange: (e) => set((x) => { x.pp.port = Number(e.target.value) || 1025; }) })),
         h('span', { class: `pill ${pp.state === 'online' ? 'ok' : pp.state === 'off' ? '' : 'bad'}`, style: { alignSelf: 'flex-end', marginBottom: '6px' } }, pp.state === 'online' ? 'Connected' : pp.state === 'connecting' ? 'Connecting…' : pp.state === 'off' ? 'Off' : (pp.error || 'Not connected'))),
-      h('p', { class: 'hint' }, 'Tip: if ProPresenter runs on this same Mac, use 127.0.0.1.'));
+      h('p', { class: 'hint' }, 'Same Mac: use 127.0.0.1.'));
   } else if (ly.source === 'capture') {
     source.append(
       h('p', { class: 'hint', style: { marginTop: '10px' } }, 'ProPresenter sends a lyrics output (white text on black) into a capture device on this Mac. "Screen" blending makes the black disappear so the background shows through.'),
@@ -871,7 +1440,7 @@ function pageLyrics() {
       h('button', { class: 'btn small', onclick: () => set((x) => { x.box = { x: 0.05, y: 0.62, w: 0.9, h: 0.34 }; }, 'page') }, 'Bottom'),
       h('button', { class: 'btn small', onclick: () => set((x) => { x.box = { x: 0.05, y: 0.04, w: 0.9, h: 0.34 }; }, 'page') }, 'Top')),
     ly.source === 'network' ? [
-      h('h3', {}, 'Look'),
+      h('h3', {}, 'Style'),
       textStyleEditor(ly.style, (fn) => set((x) => fn(x.style))),
       h('div', { class: 'slider', style: { marginTop: '8px' } }, h('span', {}, 'Fade between slides'),
         h('input', { type: 'range', min: 0, max: 1.5, step: 0.05, value: ly.fade, oninput: (e) => { set((x) => { x.fade = Number(e.target.value); }); e.target.nextSibling.textContent = `${e.target.value}s`; } }), h('span', {}, `${ly.fade}s`)),
@@ -879,9 +1448,9 @@ function pageLyrics() {
 
   page.append(
     h('div', { class: 'row', style: { marginBottom: '10px' } }, h('div', { class: 'grow' }, h('h2', {}, 'Lyrics')),
-      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: S.sample, onchange: (e) => { S.sample = e.target.checked; preview.setLive(withSampleLive(S.live)); } }), 'Sample text in the preview (when no slide is showing)'),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: S.sample, onchange: (e) => { S.sample = e.target.checked; preview.setLive(withSampleLive(S.live)); } }), 'Sample text in the preview'),
       h('button', { class: `btn lyr${S.live.lyrics.on ? ' on' : ''}`, onclick: () => cmd('lyrics', 'toggle').then(() => renderPage()) }, S.live.lyrics.on ? 'Lyrics on the wall: ON' : 'Lyrics on the wall: OFF')),
-    previewBlock('ON THE WALL'),
+    h('div', { style: { maxWidth: '760px' } }, previewBlock('On the wall')),
     h('div', { class: 'two-col', style: { marginTop: '14px', gridTemplateColumns: '1fr 1fr' } }, source, look));
   queueMicrotask(renderLyricsBoxFields);
   return page;
@@ -904,17 +1473,19 @@ function pageTriggers() {
   const sh = S.show;
   const page = h('div', { class: 'page' });
   const L = S.live.lyrics;
-  const cueOptions = (sel) => LAYERS.map((l) => h('optgroup', { label: l.name }, sh.cues.filter((c) => c.layer === l.id).map((c) => h('option', { value: c.id, selected: c.id === sel }, c.name))));
+  const cueOptions = (sel) => layersOf().map((l) => h('optgroup', { label: l.name }, sh.cues.filter((c) => c.layer === l.id).map((c) => h('option', { value: c.id, selected: c.id === sel }, c.name))));
   const rows = sh.triggers.map((t) => h('tr', { class: t.enabled ? '' : 'off' },
     h('td', {}, h('input', { type: 'checkbox', checked: t.enabled, title: 'On/off', onchange: (e) => edit(() => { t.enabled = e.target.checked; }) })),
     h('td', {}, 'When the ', h('select', { onchange: (e) => edit(() => { t.field = e.target.value; }, { render: 'none' }) }, [['group', 'slide group'], ['presentation', 'song / presentation'], ['text', 'slide text']].map(([v, l]) => h('option', { value: v, selected: t.field === v }, l)))),
     h('td', {}, h('select', { onchange: (e) => edit(() => { t.match = e.target.value; }, { render: 'none' }) }, [['contains', 'contains'], ['is', 'is exactly'], ['starts', 'starts with']].map(([v, l]) => h('option', { value: v, selected: t.match === v }, l)))),
     h('td', {}, h('input', { value: t.value, placeholder: 'Chorus', oninput: (e) => edit(() => { t.value = e.target.value; }, { render: 'none' }) })),
-    h('td', {}, h('select', { onchange: (e) => edit(() => { t.action = e.target.value; }) }, [['fire', 'take cue'], ['clear', 'clear row']].map(([v, l]) => h('option', { value: v, selected: t.action === v }, l)))),
-    h('td', {}, t.action === 'clear'
-      ? h('select', { onchange: (e) => edit(() => { t.layer = e.target.value; }, { render: 'none' }) }, [...LAYERS.map((l) => [l.id, l.name]), ['lyrics', 'Lyrics']].map(([v, l]) => h('option', { value: v, selected: t.layer === v }, l)))
+    h('td', {}, h('select', { onchange: (e) => edit(() => { t.action = e.target.value; }) }, [['fire', 'fire cue'], ['clear', 'clear layer'], ['scene', 'fire scene']].map(([v, l]) => h('option', { value: v, selected: t.action === v }, l)))),
+    h('td', {}, t.action === 'scene'
+      ? h('select', { onchange: (e) => edit(() => { t.sceneId = e.target.value || null; }, { render: 'none' }) }, h('option', { value: '' }, '— pick a scene —'), (sh.scenes || []).filter((k) => k.kind !== 'header').map((k) => h('option', { value: k.id, selected: k.id === t.sceneId }, k.name)))
+      : t.action === 'clear'
+      ? h('select', { onchange: (e) => edit(() => { t.layer = e.target.value; }, { render: 'none' }) }, [...layersOf().map((l) => [l.id, l.name]), ['lyrics', 'Lyrics'], ['all', 'Everything']].map(([v, l]) => h('option', { value: v, selected: t.layer === v }, l)))
       : h('select', { onchange: (e) => edit(() => { t.cueId = e.target.value; }, { render: 'none' }) }, h('option', { value: '' }, '— pick a cue —'), cueOptions(t.cueId))),
-    h('td', {}, h('button', { class: 'btn small danger', onclick: () => edit((s) => { s.triggers = s.triggers.filter((x) => x.id !== t.id); }) }, '✕'))));
+    h('td', {}, h('button', { class: 'btn small danger', onclick: () => edit((s) => { s.triggers = s.triggers.filter((x) => x.id !== t.id); }) }, ic('x', 's')))));
   page.append(
     h('div', { class: 'row' }, h('div', { class: 'grow' }, h('h2', {}, 'ProPresenter cues'),
       h('p', { class: 'hint' }, 'Fire wall cues automatically when ProPresenter reaches a slide group, a song, or some slide text. Group and song rules fire once when you arrive, not on every slide.')),
@@ -925,8 +1496,8 @@ function pageTriggers() {
         h('span', { class: `pill ${S.live.pp.state === 'online' ? 'ok' : 'bad'}` }, S.live.pp.state === 'online' ? 'ProPresenter connected' : 'ProPresenter not connected'))),
     sh.triggers.length ? h('table', { class: 'list' }, h('tr', {}, h('th', {}, 'On'), h('th', {}, 'If'), h('th', {}), h('th', {}, 'Value'), h('th', {}, 'Then'), h('th', {}), h('th', {})), rows) : h('div', { class: 'empty-note' }, 'No rules yet. Example: when the slide group contains "Chorus", take the background "Chorus loop".'),
     h('div', { class: 'row', style: { marginTop: '10px' } },
-      h('button', { class: 'btn primary', onclick: () => edit((s) => { s.triggers.push({ id: uid('t_'), enabled: true, field: 'group', match: 'contains', value: L.group || '', action: 'fire', cueId: null, layer: 'bg' }); }) }, '+ Add rule'),
-      L.presentation ? h('button', { class: 'btn', onclick: () => edit((s) => { s.triggers.push({ id: uid('t_'), enabled: true, field: 'presentation', match: 'is', value: L.presentation, action: 'fire', cueId: null, layer: 'bg' }); }) }, `+ Rule for "${L.presentation}"`) : null),
+      h('button', { class: 'btn primary', onclick: () => edit((s) => { s.triggers.push({ id: uid('t_'), enabled: true, field: 'group', match: 'contains', value: L.group || '', action: 'fire', cueId: null, sceneId: null, layer: 'bg' }); }) }, ic('plus', 's'), 'Add rule'),
+      L.presentation ? h('button', { class: 'btn', onclick: () => edit((s) => { s.triggers.push({ id: uid('t_'), enabled: true, field: 'presentation', match: 'is', value: L.presentation, action: 'fire', cueId: null, layer: 'bg' }); }) }, ic('plus', 's'), `Rule for "${L.presentation}"`) : null),
   );
   return page;
 }
@@ -936,7 +1507,7 @@ function pageMedia() {
   const page = h('div', { class: 'page' });
   const input = h('input', { type: 'file', multiple: true, accept: 'video/*,image/*,audio/*,.mov,.mp4,.m4v,.webm', style: { display: 'none' }, onchange: async (e) => { await uploadFiles([...e.target.files]); renderPage(); } });
   const zone = h('div', { class: 'dropzone' }, 'Drop videos, pictures and sound files here, or ', h('button', { class: 'btn primary', onclick: () => input.click() }, 'choose files…'), input,
-    h('div', { class: 'hint', style: { marginTop: '8px' } }, 'Best: H.264 or HEVC .mp4/.mov at your canvas size (1792×512) or 1080p. HEVC with alpha (.mov) and .webm VP9 keep transparency. ProRes and HAP are not supported. Export to H.264/HEVC first.'));
+    h('div', { class: 'hint', style: { marginTop: '8px' } }, 'H.264 or HEVC .mp4/.mov at canvas size or 1080p. HEVC with alpha (.mov) and .webm keep transparency. ProRes and HAP are not supported.'));
   zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('over'); });
   zone.addEventListener('dragleave', () => zone.classList.remove('over'));
   zone.addEventListener('drop', async (e) => { e.preventDefault(); zone.classList.remove('over'); await uploadFiles([...e.dataTransfer.files]); renderPage(); });
@@ -947,8 +1518,8 @@ function pageMedia() {
       h('input', { value: m.name, onchange: (e) => edit(() => { m.name = e.target.value || m.name; }, { render: 'none' }) }),
       h('span', { class: 'hint', style: { margin: 0 } }, `${m.kind} · ${fmtSize(m.size)} · used ${used(m)}×`),
       h('div', { class: 'row' },
-        h('select', { style: { fontSize: '12px', padding: '3px' }, onchange: (e) => { if (!e.target.value) return; const layer = e.target.value; edit((s) => { s.cues.push(newCue(layer, { kind: 'media', mediaId: m.id, name: m.name })); }); toast(`Added to ${LAYERS.find((l) => l.id === layer).name}`); } },
-          h('option', { value: '' }, 'Add to…'), LAYERS.filter((l) => l.id !== 'camera').map((l) => h('option', { value: l.id }, l.name))),
+        h('select', { style: { fontSize: '12px', padding: '3px' }, onchange: (e) => { if (!e.target.value) return; const layer = e.target.value; edit((s) => { s.cues.push(newCue(layer, { kind: 'media', mediaId: m.id, name: m.name })); }); toast(`Added to ${layerById(layer).name}`); } },
+          h('option', { value: '' }, 'Add to…'), layersOf().map((l) => h('option', { value: l.id }, l.name))),
         h('button', { class: 'btn small danger', onclick: async () => {
           if (!confirm(`Remove ${m.name}?${used(m) ? ` ${used(m)} cue(s) use it.` : ''}`)) return;
           await flushSave();
@@ -956,17 +1527,54 @@ function pageMedia() {
         } }, 'Remove')));
     return tile;
   }));
-  page.append(h('h2', {}, 'Media'), h('p', { class: 'hint' }, `Files are kept in ${S.info?.mediaDir || 'the WAVS Wall media folder'}.`), zone, S.show.media.length ? grid : h('div', { class: 'empty-note' }, 'Nothing here yet.'));
+  page.append(h('h2', {}, 'Media'), zone, S.show.media.length ? grid : h('div', { class: 'empty-note' }, 'Nothing here yet.'));
   return page;
 }
 
 // ================================================================== SETTINGS
+/** Layers: add, remove, rename, reorder, one-at-a-time or several-at-once, default fade. Top first. */
+function layersCard() {
+  const L = layersOf();
+  const upd = (fn, render = 'page') => edit((s) => fn(s), { render });
+  const byId = (s, id) => s.layers.find((x) => x.id === id);
+  const rows = L.map((l, i) => h('div', { class: 'layer-set' },
+    h('span', { class: 'lnum', style: { '--lc': lcol(l.id), background: lcol(l.id) } }, i + 1),
+    h('input', { value: l.name, maxlength: 40, onchange: (e) => upd((s) => { byId(s, l.id).name = e.target.value.trim() || `Layer ${i + 1}`; }) }),
+    h('div', { class: 'seg' }, [['single', 'One at a time'], ['stack', 'Several at once']].map(([v, label]) => h('button', { class: l.mode === v ? 'on' : '', onclick: () => upd((s) => { byId(s, l.id).mode = v; }) }, label))),
+    h('label', { class: 'chip', title: 'Default fade in seconds' }, 'Fade', h('input', { type: 'number', min: 0, max: 30, step: 0.1, value: l.fade, onchange: (e) => upd((s) => { byId(s, l.id).fade = Math.max(0, Number(e.target.value) || 0); }, 'none') }), 's'),
+    h('div', { class: 'mv' },
+      h('button', { class: 'btn small', title: 'Move up (drawn over the layers below)', disabled: i === 0, onclick: () => upd((s) => { const a = s.layers; [a[i - 1], a[i]] = [a[i], a[i - 1]]; }) }, '↑'),
+      h('button', { class: 'btn small', title: 'Move down', disabled: i === L.length - 1, onclick: () => upd((s) => { const a = s.layers; [a[i + 1], a[i]] = [a[i], a[i + 1]]; }) }, '↓'),
+      h('button', { class: 'btn small danger', title: 'Remove this layer', disabled: L.length <= 1, onclick: () => {
+        const n = S.show.cues.filter((c) => c.layer === l.id).length;
+        if (!confirm(`Remove "${l.name}"?${n ? ` Its ${n} cue${n > 1 ? 's' : ''} move to the bottom layer.` : ''}`)) return;
+        upd((s) => {
+          s.layers = s.layers.filter((x) => x.id !== l.id);
+          const bottom = s.layers.at(-1).id;
+          for (const c of s.cues) if (c.layer === l.id) c.layer = bottom;
+          for (const k of s.scenes || []) if (k.set) delete k.set[l.id];
+          for (const t of s.triggers || []) if (t.layer === l.id) t.layer = bottom;
+        });
+      } }, ic('x', 's')))));
+  return h('div', { class: 'card', style: { marginTop: '14px' } }, h('h3', { style: { marginTop: 0 } }, 'Layers'),
+    h('p', { class: 'hint' }, 'Top layer is drawn over the ones below. "Several at once" layers are on/off switches (logos, lower thirds).'),
+    rows,
+    h('div', { class: 'row', style: { marginTop: '10px' } },
+      h('button', { class: 'btn', disabled: L.length >= 12, onclick: () => upd((s) => {
+        let n = s.layers.length + 1;
+        while (s.layers.some((x) => x.id === `l${n}`)) n++;
+        s.layers.push({ id: `l${n}`, name: `Layer ${s.layers.length + 1}`, mode: 'single', fade: 1, opacity: 1, defaults: { target: 'all', fit: 'cover', loop: true, audio: false, end: 'loop' } });
+      }) }, ic('plus', 's'), 'Add layer'),
+      h('span', { class: 'hint', style: { margin: 0 } }, `${L.length} of 12`)));
+}
+
 function pageSettings() {
   const page = h('div', { class: 'page' });
   const st = S.show.settings;
   const o = st.output;
   const info = S.info || {};
-  const base = `http://${info.ips?.[0] || location.hostname}:${info.port || location.port}`;
+  const ip = info.ips?.[0] || location.hostname;
+  const base = `http://${ip}:${info.port || location.port}`;
 
   const out = h('div', { class: 'card' }, h('h3', { style: { marginTop: 0 } }, 'Output to the LED processor'));
   if (info.electron) {
@@ -976,16 +1584,13 @@ function pageSettings() {
         h('select', { id: 'displaySel', onchange: (e) => edit((s) => { s.settings.output.displayId = e.target.value || null; }) }, h('option', {}, 'Loading displays…')),
         h('button', { class: 'btn', onclick: () => api('/api/output/identify', { method: 'POST' }) }, 'Identify'),
         h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: o.windowed, onchange: (e) => edit((s) => { s.settings.output.windowed = e.target.checked; }) }), 'In a window (for testing)')),
-      h('p', { class: 'hint' }, 'Pick the display that is plugged into the Novastar VX400. The wall is drawn from its top-left pixel, 1 canvas pixel = 1 display pixel.'));
+      h('p', { class: 'hint' }, 'Pick the display that goes to the Novastar VX400.'));
     queueMicrotask(loadDisplays);
   } else {
-    out.append(h('p', { class: 'hint' }, 'Running without the Mac app. Open this address on the computer connected to the LED processor, put the browser window on that display and make it fullscreen (Chrome: View → Enter Full Screen):'),
-      copyRow(`${location.origin}/output`));
+    out.append(h('p', { class: 'hint' }, 'Open this on the computer connected to the LED processor and make it fullscreen:'), copyRow(`${location.origin}/output`));
   }
   out.append(h('div', { class: 'row', style: { marginTop: '8px' } },
-    h('label', { class: 'field' }, 'Offset X (px)', h('input', { type: 'number', value: o.offsetX, onchange: (e) => edit((s) => { s.settings.output.offsetX = Math.round(Number(e.target.value) || 0); }) })),
-    h('label', { class: 'field' }, 'Offset Y (px)', h('input', { type: 'number', value: o.offsetY, onchange: (e) => edit((s) => { s.settings.output.offsetY = Math.round(Number(e.target.value) || 0); }) })),
-    h('button', { class: 'btn', style: { alignSelf: 'flex-end' }, onclick: () => api('/api/output/reload', { method: 'POST' }).then(() => toast('Output reloaded')) }, 'Reload output')));
+    h('button', { class: 'btn', onclick: () => api('/api/output/reload', { method: 'POST' }).then(() => toast('Output reloaded')) }, 'Reload output')));
 
   const audioList = S.live.devices.audioout || [];
   const audio = h('div', { class: 'card' }, h('h3', { style: { marginTop: 0 } }, 'Sound from video clips'),
@@ -994,42 +1599,49 @@ function pageSettings() {
         h('option', { value: '' }, 'System default output'),
         audioList.map((d) => h('option', { value: d.id, selected: d.id === st.audioSinkId }, d.label))),
       h('button', { class: 'btn small', onclick: () => api('/api/devices/scan', { method: 'POST' }) }, 'Refresh')),
-    h('p', { class: 'hint' }, 'Choose the audio interface / Dante / HDMI output that goes to the sound desk.'));
+    h('p', { class: 'hint' }, 'The output that goes to the sound desk.'));
 
   const shows = h('div', { class: 'card' }, h('h3', { style: { marginTop: 0 } }, 'Shows'), h('div', { id: 'showList' }, 'Loading…'),
     h('div', { class: 'row', style: { marginTop: '10px' } },
       h('button', { class: 'btn', onclick: () => newShow(false) }, 'New show'),
       h('button', { class: 'btn', onclick: () => newShow(true) }, 'Duplicate this show'),
       h('a', { class: 'btn', href: '/api/show/export', download: '' }, 'Export file'),
-      h('label', { class: 'field grow' }, 'Show name', h('input', { value: S.show.name, onchange: (e) => edit((s) => { s.name = e.target.value || 'My show'; }) }))),
-    h('p', { class: 'hint' }, 'A new show keeps your screens, lyrics look and settings, with empty rows.'));
+      h('label', { class: 'field grow' }, 'Show name', h('input', { value: S.show.name, onchange: (e) => edit((s) => { s.name = e.target.value || 'My show'; }) }))));
   queueMicrotask(loadShows);
 
-  const ip = info.ips?.[0] || location.hostname;
-  const companion = h('div', { class: 'card' }, h('h3', { style: { marginTop: 0 } }, 'Bitfocus Companion / Stream Deck'),
-    h('p', { class: 'hint' }, `Easiest: Companion's "Generic: HTTP" module, a GET request per button. Or the "Generic: OSC" module to ${ip} port ${info.oscPort || 7000}. Replace NAME with a cue's name (or its number, or e.g. bg/2 for the 2nd background).`),
+  // Engineer things: collapsed.
+  const offsets = h('div', { class: 'card' }, h('h3', { style: { marginTop: 0 } }, 'Output offset'),
+    h('div', { class: 'row' },
+      h('label', { class: 'field' }, 'Offset X (px)', h('input', { type: 'number', value: o.offsetX, onchange: (e) => edit((s) => { s.settings.output.offsetX = Math.round(Number(e.target.value) || 0); }) })),
+      h('label', { class: 'field' }, 'Offset Y (px)', h('input', { type: 'number', value: o.offsetY, onchange: (e) => edit((s) => { s.settings.output.offsetY = Math.round(Number(e.target.value) || 0); }) }))));
+  const companion = h('div', { class: 'card', style: { gridColumn: '1 / -1' } }, h('h3', { style: { marginTop: 0 } }, 'Bitfocus Companion / Stream Deck'),
+    h('p', { class: 'hint' }, `HTTP: a GET per button. OSC: UDP to ${ip} port ${info.oscPort || 7000}. NAME is a cue or scene name (or its number).`),
     h('b', {}, 'HTTP (GET)'),
     copyRow(`${base}/api/fire/NAME`, 'Take a cue / toggle a graphic'),
-    copyRow(`${base}/api/clear/bg`, 'Clear a row (bg, camera, video, graphics, lyrics)'),
+    copyRow(`${base}/api/scene/NAME`, 'Fire a scene (/api/fire/NAME works too)'),
+    copyRow(`${base}/api/next`, 'Next scene in the service (…/api/prev for the last one)'),
+    copyRow(`${base}/api/clear/1`, 'Clear a layer (name or number, or lyrics)'),
     copyRow(`${base}/api/clear`, 'Clear everything'),
-    copyRow(`${base}/api/next/bg`, 'Next cue in a row (prev too)'),
+    copyRow(`${base}/api/next/1`, 'Next cue on a layer (name or number; prev too)'),
     copyRow(`${base}/api/blackout`, 'Blackout toggle (…/blackout/on, …/off)'),
     copyRow(`${base}/api/lyrics`, 'Lyrics toggle (…/lyrics/on, …/off)'),
     copyRow(`${base}/api/master/80`, 'Wall brightness %'),
     h('b', { style: { display: 'block', marginTop: '10px' } }, `OSC (UDP ${info.oscPort || 7000})`),
     copyRow('/wall/fire "NAME"', 'Take a cue (string or number argument)'),
-    copyRow('/wall/clear "video"', 'Clear a row (no argument = everything)'),
-    copyRow('/wall/next "bg"', 'Next cue in a row'),
+    copyRow('/wall/scene "NAME"', 'Fire a scene'),
+    copyRow('/wall/go next', 'Next scene in the service (prev for the last)'),
+    copyRow('/wall/clear "1"', 'Clear a layer (no argument = everything)'),
+    copyRow('/wall/next "1"', 'Next cue on a layer (no argument: next scene)'),
     copyRow('/wall/blackout 1', '1 on, 0 off, no argument toggles'),
     copyRow('/wall/lyrics 0', 'Lyrics on/off'),
     copyRow('/wall/master 0.8', 'Wall brightness 0-1'));
-
   const remote = h('div', { class: 'card' }, h('h3', { style: { marginTop: 0 } }, 'Control from another computer or tablet'),
-    h('p', { class: 'hint' }, 'Anyone on the same network can open this page:'),
     (info.ips || []).map((a) => copyRow(`http://${a}:${info.port}/control`)),
     h('p', { class: 'hint' }, `Data folder: ${info.dataDir || ''}`));
+  const adv = h('details', { class: 'adv', open: S.advOpen }, h('summary', {}, ic('settings', 's'), 'Advanced'), h('div', { class: 'adv-body' }, offsets, remote, companion));
+  adv.addEventListener('toggle', () => { S.advOpen = adv.open; });
 
-  page.append(h('h2', {}, 'Settings'), h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(420px, 1fr))', gap: '14px', marginTop: '10px' } }, out, audio, shows, remote, companion));
+  page.append(h('h2', {}, 'Settings'), h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(420px, 1fr))', gap: '14px', marginTop: '10px' } }, out, audio, shows), layersCard(), adv);
   return page;
 }
 function copyRow(text, label) {
@@ -1051,7 +1663,7 @@ async function loadShows() {
     h('td', {}, h('b', {}, s.name), s.slug === current ? h('span', { class: 'pill ok', style: { marginLeft: '6px' } }, 'open') : null),
     h('td', { class: 'hint' }, `${s.cues} cues · ${new Date(s.modified).toLocaleString()}`),
     h('td', { style: { textAlign: 'right' } }, s.slug !== current ? [
-      h('button', { class: 'btn small', onclick: async () => { await flushSave(); await api('/api/shows/open', { method: 'POST', body: JSON.stringify({ slug: s.slug }) }); toast(`Opened ${s.name}`); } }, 'Open'), ' ',
+      h('button', { class: 'btn small', onclick: () => openShow(s) }, 'Open'), ' ',
       h('button', { class: 'btn small danger', onclick: async () => { if (confirm(`Delete the show "${s.name}"? Media files stay.`)) { await api(`/api/shows/${s.slug}`, { method: 'DELETE' }); loadShows(); } } }, 'Delete'),
     ] : null)))));
 }
