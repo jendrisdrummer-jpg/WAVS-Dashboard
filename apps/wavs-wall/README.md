@@ -89,6 +89,11 @@ this Mac's IP and a Copy button. `NAME` is a cue's name, or `bg/2` (2nd backgrou
 | `/api/master/80` | `/wall/master 0.8` | Wall brightness |
 | `/api/test` | `/wall/test` | Test pattern |
 
+### Ready-made Stream Deck page and ProPresenter checklist
+
+- `companion/STREAM-DECK-PAGE.md`: every button (next, previous, blackout, clear, lyrics, test, clear layer 1 to 4, scenes) with text, colour, URL and OSC address, plus 5-minute setup. Plain HTTP buttons cannot show state (a Blackout button cannot turn red by itself).
+- `companion/PROPRESENTER-SETUP.md`: turning on ProPresenter's network, what to type in the Lyrics page, how to tell it works, group rules, and what to do when the light stays red. Not yet verified against a real ProPresenter 7.
+
 ### A button for a scene
 
 A scene is a saved state of the wall (background, camera, video, graphics, lyrics) that one button takes in a single step.

@@ -24,10 +24,11 @@ export class LyricsFeed extends EventEmitter {
     this.gen = 0;
   }
 
-  get base() { return `http://${this.host}:${this.port}`; }
+  get base() { return `http://${this.host.includes(':') && !this.host.startsWith('[') ? `[${this.host}]` : this.host}:${this.port}`; }
 
   /** Point at a ProPresenter (or null to stop). Reconnects only if something changed. */
   connect(host, port) {
+    host = normalizeHost(host);
     if (host === this.host && port === this.port && this.state !== 'off') return;
     this.stop();
     this.host = host;
@@ -61,6 +62,7 @@ export class LyricsFeed extends EventEmitter {
     const t = setTimeout(() => ctrl.abort(), this.timeoutMs);
     try {
       const res = await fetch(this.base + path, { signal: ctrl.signal });
+      this.lastStatus = res.status;
       if (!res.ok) return undefined;
       const text = await res.text();
       try { return JSON.parse(text); } catch { return undefined; }
@@ -76,7 +78,11 @@ export class LyricsFeed extends EventEmitter {
     while (this.alive(gen)) {
       try {
         const version = await this.fetchJson('/version', gen);
-        if (!version) throw new Error('ProPresenter did not answer. Is Network enabled in its settings?');
+        if (!version) {
+          if (this.lastStatus === 401 || this.lastStatus === 403) throw new Error('ProPresenter refused the connection (password or permission). Check Settings > Network in ProPresenter');
+          if (this.lastStatus) throw new Error(`Something answered at ${this.host}:${this.port} but it is not ProPresenter's network API (HTTP ${this.lastStatus}). Check the port`);
+          throw new Error('ProPresenter did not answer. Is Network enabled in its settings?');
+        }
         this.version = version;
         backoff = 1000;
         // Get the current slide right away, then stream (or poll) for changes.
@@ -86,8 +92,10 @@ export class LyricsFeed extends EventEmitter {
         if (!streamed) await this.pollLoop(gen);
       } catch (err) {
         if (!this.alive(gen)) return;
+        const code = String(err.cause?.code || '');
         const msg = err.name === 'AbortError' ? 'ProPresenter is not answering (timed out)'
-          : /ECONNREFUSED|fetch failed/i.test(String(err.message) + String(err.cause?.code)) ? `Can't reach ProPresenter at ${this.host}:${this.port}`
+          : code === 'ENOTFOUND' ? `Can't find a computer called "${this.host}". Try its IP address`
+          : /ECONNREFUSED|EHOSTUNREACH|ENETUNREACH|ETIMEDOUT|fetch failed/i.test(String(err.message) + code) ? `Can't reach ProPresenter at ${this.host}:${this.port}`
           : err.message;
         this.setState('error', msg);
       }
@@ -140,15 +148,19 @@ export class LyricsFeed extends EventEmitter {
       }
       return true;
     };
-    // Slide index (for group names and triggers): stream it too, or poll it if that isn't supported.
-    open('/v1/presentation/slide_index', (o) => this.onIndex(o, gen).catch(() => {}))
-      .then(async (ok) => {
-        while (!ok && live()) {
-          try { const idx = await this.fetchJson('/v1/presentation/slide_index', gen); if (idx) await this.onIndex(idx, gen); } catch { /* next time */ }
-          await sleep(400);
+    // Slide index (for group names and triggers): stream it too. If that stream ends or isn't supported,
+    // ask once, then try the stream again (or keep asking every 400 ms when streaming isn't supported).
+    (async () => {
+      let streamable = true;
+      while (live()) {
+        if (streamable) {
+          try { streamable = await open('/v1/presentation/slide_index', (o) => this.onIndex(o, gen).catch(() => {})); } catch { /* fall through to a poll */ }
+          if (!live()) break;
         }
-      })
-      .catch(() => {});
+        try { const idx = await this.fetchJson('/v1/presentation/slide_index', gen); if (idx) await this.onIndex(idx, gen); } catch { /* next time */ }
+        await sleep(streamable ? 500 : 400);
+      }
+    })().catch(() => {});
     // A stream can go quiet forever if the network drops, so check ProPresenter is still there.
     let misses = 0;
     let dead = null;
@@ -157,8 +169,11 @@ export class LyricsFeed extends EventEmitter {
       if (misses >= 2 && !dead) { dead = new Error(`Lost ProPresenter at ${this.host}:${this.port}`); ctrl.abort(); }
     }, 3000);
     try {
+      const startedAt = Date.now();
       const ok = await open('/v1/status/slide', (o) => this.onSlide(o));
       if (dead) throw dead;
+      // A "stream" that ends within a moment isn't streaming (ProPresenter just answered once): poll instead of hammering.
+      if (ok && Date.now() - startedAt < 1500 && live()) return false;
       return ok;
     } catch (err) {
       throw dead || err;
@@ -173,10 +188,11 @@ export class LyricsFeed extends EventEmitter {
     const pi = o?.presentation_index;
     const id = pi?.presentation_id;
     if (id?.uuid && id.uuid !== this.presUuid) {
-      this.presUuid = id.uuid;
       const pres = await this.fetchJson(`/v1/presentation/${encodeURIComponent(id.uuid)}`, gen).catch(() => undefined)
         || await this.fetchJson('/v1/presentation/active', gen).catch(() => undefined);
-      this.groups = flattenGroups(pres?.presentation?.groups || []);
+      // Only remember this presentation once its groups were read, so a failed read is tried again on the next event.
+      if (pres?.presentation?.groups) { this.presUuid = id.uuid; this.groups = flattenGroups(pres.presentation.groups); }
+      else if (this.presUuid !== id.uuid) this.groups = [];
     }
     const index = Number.isInteger(pi?.index) ? pi.index : null;
     const group = index === null ? null : (this.groups.find((g) => index >= g.start && index < g.start + g.count)?.name || null);
@@ -202,6 +218,15 @@ export class LyricsFeed extends EventEmitter {
     clearTimeout(this.emitTimer);
     this.emitTimer = setTimeout(() => this.emit('slide', { ...this.slide }), 15);
   }
+}
+
+/** Accepts what people type: "192.168.1.20", "http://mac.local:1025/", "[::1]". Returns just the host (or null). */
+export function normalizeHost(h) {
+  if (typeof h !== 'string') return h ?? null;
+  let s = h.trim().replace(/^[a-z]+:\/\//i, '').replace(/\/.*$/, '');
+  if (/^[^:]+:\d+$/.test(s)) s = s.replace(/:\d+$/, ''); // host:port typed into the host box (port is its own field)
+  s = s.replace(/^\[(.*)\]$/, '$1');
+  return s || null;
 }
 
 export function cleanText(t) {
