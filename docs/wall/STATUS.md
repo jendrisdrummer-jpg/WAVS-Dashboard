@@ -28,6 +28,7 @@ Only the Lead edits this file; owners send it updates.
 | 11 | Numbered layers (single/stack, add/rename/reorder), 0.1 show conversion | ✅ 54 tests + Chromium renderer/control checks | ❌ re-check on 0.2.0 | ❌ | Rows 2–8 were verified on 0.1.0; the playback core changed in 0.2.0, so re-check them |
 | 12 | Service list: scenes, sections, Space/arrows, /api/next·prev, scene editor | ✅ automated + Chromium | ❌ | ❌ | |
 | 9 | 8-hour soak, memory/CPU | ✅ 10 min (286 cmds, p95 4 ms, no growth); 0.2 script: 2×2 min PASS, forced leak FAILs | ❌ | ❌ | scripts/soak.mjs (runs with the app's own Node: ELECTRON_RUN_AS_NODE=1, untested on Mac) or soak-lite.sh; 8 h run on the Mac Studio still needed |
+| 13 | Safety review fixes (Dec 8 gatekeeper review: bad WS message crash, corrupt show kept, show backups, partial-save refused, cross-site refused, upload disk guard, media error keeps old picture + banner, reload resumes clips, async Quit, menu shortcuts removed, rollback floor 0.2.0) | ✅ engine tests (safety.test.js), renderer in Chromium | ❌ | ❌ | Mac checks B40–B51 in HARDWARE-TESTS. Still open P0-2: full crash/force-quit doesn't reopen unless 'Reopen Automatically' is on — decide on the Mac Studio Dec 9. Venue: wired production network only (P1-4). |
 | 10 | Volunteer can run a service from the guide | ❌ | ❌ | ❌ | |
 
 _Last updated: Dec 8, 2026_
