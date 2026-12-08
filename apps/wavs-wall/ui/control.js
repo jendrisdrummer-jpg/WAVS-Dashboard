@@ -575,7 +575,7 @@ function renderAlerts() {
 // ---- Check show: GET /api/check, a badge on the toolbar button, markers on tiles, and a panel that jumps to each problem
 S.check = null;
 async function loadCheck() {
-  try { S.check = await api('/api/check'); } catch { return; }
+  try { const r = await fetch('/api/check'); S.check = await r.json(); if (!Array.isArray(S.check.problems)) { S.check = null; return; } } catch { return; }
   renderCheckBadge();
   markProblems();
   if (document.getElementById('checkPanel')) fillCheckPanel();
