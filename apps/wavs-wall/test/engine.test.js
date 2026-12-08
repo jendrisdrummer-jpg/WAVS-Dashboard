@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { WebSocket } from 'ws';
 import { createWall, lanAddresses } from '../engine/server.js';
-import { normalizeShow, resolveCue, defaultShow } from '../engine/show.js';
+import { normalizeShow, resolveCue, resolveScene, defaultShow } from '../engine/show.js';
 import { JsonStream, LyricsFeed, cleanText } from '../engine/propresenter.js';
 import { buildOsc, parseOsc } from '../engine/osc.js';
 
@@ -347,5 +347,330 @@ test('recovery: after a restart the wall comes back (but a play-once clip does n
     assert.equal(wall.live.lyrics.on, false);
     assert.equal(wall.live.master, 0.6);
     assert.ok(wall.live.restored);
+  } finally { await wall.stop(); }
+});
+
+// ---------- Scenes ----------
+const SCENE_CUES = [
+  { id: 'bg1', name: 'Blue', layer: 'bg', kind: 'color' },
+  { id: 'bg2', name: 'Red', layer: 'bg', kind: 'color' },
+  { id: 'g1', name: 'Logo', layer: 'graphics', kind: 'color' },
+  { id: 'g2', name: 'Socials', layer: 'graphics', kind: 'color' },
+  { id: 'v1', name: 'Clip', layer: 'video', kind: 'color', loop: false },
+];
+const SCENES = [
+  { id: 'sA', name: 'Walk in', cueIds: ['bg1', 'g1', 'v1'], clear: ['camera', 'graphics'], lyrics: 'off' },
+  { id: 'sB', name: 'Worship', cueIds: ['bg2', 'g2'], clear: ['video', 'graphics'], lyrics: 'on' },
+  { id: 'sC', name: 'Add logo', cueIds: ['g1'], clear: [], lyrics: 'keep' },
+];
+async function putScenes(base, extra = {}) {
+  const st = await get(`${base}/api/state`);
+  const r = await put(`${base}/api/show`, { show: { ...st.show, lyrics: { ...st.show.lyrics, source: 'off' }, cues: SCENE_CUES, scenes: SCENES, ...extra } });
+  assert.equal(r.ok, true);
+}
+
+test('scenes: normalize drops unknown cues, bad clear values and duplicate ids, resolves by id/name/number', () => {
+  const s = normalizeShow({ cues: SCENE_CUES, scenes: [
+    { id: 'x', name: 'One', cueIds: ['bg1', 'nope', 'bg1', 42, 'g1'], clear: ['bg', 'lyrics', 'sparkles', 'bg', 'graphics'], lyrics: 'loud' },
+    { id: 'x', name: 'Dup id', cueIds: [] },
+    { name: '', cueIds: 'not-an-array', clear: 'nope' },
+    null,
+  ] });
+  assert.equal(s.scenes[0].id, 'x');
+  assert.deepEqual(s.scenes[0].cueIds, ['bg1', 'g1'], 'unknown and duplicate cue ids dropped');
+  assert.deepEqual(s.scenes[0].clear, ['bg', 'graphics'], 'bad layers, "lyrics" and duplicates dropped from clear');
+  assert.equal(s.scenes[0].lyrics, 'keep', 'bad lyrics value becomes keep');
+  assert.ok(!s.scenes.some((k) => k.name === 'Dup id'), 'a second scene with the same id is dropped');
+  const blank = s.scenes.find((k) => k.id !== 'x');
+  assert.equal(blank.name, 'Scene');
+  assert.deepEqual(blank.cueIds, []); assert.deepEqual(blank.clear, []);
+  assert.ok(blank.id, 'a scene without an id gets one');
+  const n = normalizeShow({ cues: SCENE_CUES, scenes: SCENES });
+  assert.equal(resolveScene(n, 'sB').id, 'sB');
+  assert.equal(resolveScene(n, 'WALK IN').id, 'sA');
+  assert.equal(resolveScene(n, '2').id, 'sB');
+  assert.equal(resolveScene(n, 'scene/3').id, 'sC');
+  assert.equal(resolveScene(n, 'scenes:1').id, 'sA');
+  assert.equal(resolveScene(n, '9'), null);
+  assert.equal(resolveScene(n, 'nothing'), null);
+  assert.equal(resolveScene(n, undefined), null);
+  assert.deepEqual(normalizeShow({}).scenes, [], 'an old show file has no scenes');
+});
+
+test('scenes over HTTP: by id, name, number and scene/N; wrong name is a 404 and changes nothing', async () => {
+  const { wall, base } = await startWall();
+  try {
+    await putScenes(base);
+    assert.equal((await get(`${base}/api/scene/sA`)).ok, true);
+    assert.equal(wall.live.layers.bg.cueId, 'bg1');
+    assert.equal(wall.live.scene.id, 'sA');
+    await get(`${base}/api/scene/Worship`);
+    assert.equal(wall.live.scene.id, 'sB');
+    await get(`${base}/api/scene/walk%20in`);
+    assert.equal(wall.live.scene.id, 'sA', 'names are not case sensitive and %20 works');
+    await get(`${base}/api/scene/2`);
+    assert.equal(wall.live.scene.id, 'sB');
+    await get(`${base}/api/scene/scene%2F1`);
+    assert.equal(wall.live.scene.id, 'sA', '"scene/1" (encoded slash) works');
+    const before = JSON.stringify(wall.live.layers);
+    const bad = await fetch(`${base}/api/scene/nothing`);
+    assert.equal(bad.status, 404);
+    assert.equal(JSON.stringify(wall.live.layers), before, 'a failed scene leaves the wall alone');
+  } finally { await wall.stop(); }
+});
+
+test('scenes over OSC UDP: /wall/scene by name argument, number argument and path', async () => {
+  const oscPort = 19000 + Math.floor(Math.random() * 2000);
+  const { wall, base } = await startWall({ oscPort });
+  const sock = dgram.createSocket('udp4');
+  try {
+    await putScenes(base);
+    sock.send(buildOsc('/wall/scene', ['Worship']), oscPort, '127.0.0.1');
+    await until(() => wall.live.scene?.id === 'sB');
+    sock.send(buildOsc('/wall/scene', [1]), oscPort, '127.0.0.1');
+    await until(() => wall.live.scene?.id === 'sA');
+    sock.send(buildOsc('/wall/scene/Worship'), oscPort, '127.0.0.1');
+    await until(() => wall.live.scene?.id === 'sB');
+    sock.send(buildOsc('/wall/scene/Walk%20in'), oscPort, '127.0.0.1');
+    await until(() => wall.live.scene?.id === 'sA');
+    sock.send(buildOsc('/wall/scene', ['no such scene']), oscPort, '127.0.0.1');
+    sock.send(buildOsc('/wall/scene', ['Worship']), oscPort, '127.0.0.1');
+    await until(() => wall.live.scene?.id === 'sB', 3000); // a bad scene name does not stop the next one
+    assert.equal(wall.live.layers.bg.cueId, 'bg2');
+  } finally { sock.close(); await wall.stop(); }
+});
+
+test('scenes: fire/NAME falls back to a scene, but a cue with the same name wins and a bare number is a cue', async () => {
+  const { wall, base } = await startWall();
+  try {
+    await putScenes(base);
+    await get(`${base}/api/fire/Worship`);
+    assert.equal(wall.live.scene?.id, 'sB');
+    assert.equal(wall.live.layers.bg.cueId, 'bg2');
+    await get(`${base}/api/fire/Blue`);
+    assert.equal(wall.live.layers.bg.cueId, 'bg1', 'a cue name still fires the cue');
+    assert.equal(wall.live.scene.id, 'sB', 'firing a cue is not a scene');
+    // "1" means cue number 1 (Backgrounds row), never scene 1.
+    await get(`${base}/api/fire/2`);
+    assert.equal(wall.live.layers.bg.cueId, 'bg2');
+    assert.equal(wall.live.scene.id, 'sB');
+    // A cue and a scene with the same name: the cue wins on /api/fire.
+    await putScenes(base, { scenes: [{ id: 'same', name: 'Blue', cueIds: ['bg2'], clear: [] }] });
+    wall.run('clear', 'all');
+    await get(`${base}/api/fire/Blue`);
+    assert.equal(wall.live.layers.bg.cueId, 'bg1');
+    assert.equal((await fetch(`${base}/api/fire/zzz`)).status, 404);
+  } finally { await wall.stop(); }
+});
+
+test('scenes: re-firing keeps a playing clip and keeps graphics on', async () => {
+  const { wall, base } = await startWall();
+  try {
+    await putScenes(base);
+    wall.run('scene', 'Walk in');
+    const L = wall.live.layers;
+    const vseq = L.video.seq, bseq = L.bg.seq, gseq = L.graphics[0].seq;
+    wall.run('scene', 'Walk in');
+    assert.equal(wall.live.layers.video.seq, vseq, 'clip not restarted');
+    assert.equal(wall.live.layers.bg.seq, bseq, 'background not restarted');
+    assert.equal(wall.live.layers.graphics.length, 1, 'graphic not toggled off');
+    assert.equal(wall.live.layers.graphics[0].seq, gseq, 'graphic not re-added');
+    // A time already reported for the clip survives a re-fire (the clip is not restarted).
+    wall.live.time = { layer: 'video', t: 12 };
+    wall.run('scene', 'Walk in');
+    assert.ok(wall.live.time, 'clip position is kept when the scene re-fires');
+  } finally { await wall.stop(); }
+});
+
+test('scenes: graphics are replaced when "graphics" is in clear, added to when it is not', async () => {
+  const { wall, base } = await startWall();
+  try {
+    await putScenes(base);
+    wall.run('scene', 'Worship');
+    assert.deepEqual(wall.live.layers.graphics.map((g) => g.cueId), ['g2']);
+    wall.run('scene', 'Add logo'); // clear: [] and graphics g1
+    assert.deepEqual(wall.live.layers.graphics.map((g) => g.cueId).sort(), ['g1', 'g2'], 'kept the other graphic');
+    assert.equal(wall.live.layers.bg.cueId, 'bg2', 'bg untouched when not in clear');
+    wall.run('scene', 'Add logo');
+    assert.equal(wall.live.layers.graphics.length, 2, 're-firing does not toggle off');
+    wall.run('scene', 'Worship'); // graphics in clear: g1 goes, g2 stays
+    assert.deepEqual(wall.live.layers.graphics.map((g) => g.cueId), ['g2']);
+    wall.run('scene', 'Walk in'); // g1 in, g2 removed
+    assert.deepEqual(wall.live.layers.graphics.map((g) => g.cueId), ['g1']);
+  } finally { await wall.stop(); }
+});
+
+test('scenes: clear empties rows the scene does not use, and leaves other rows alone', async () => {
+  const { wall, base } = await startWall();
+  try {
+    await putScenes(base);
+    wall.run('scene', 'Walk in');
+    assert.equal(wall.live.layers.video.cueId, 'v1');
+    wall.run('scene', 'Worship'); // clear video
+    assert.equal(wall.live.layers.video, null);
+    assert.equal(wall.live.time, null);
+    wall.run('fire', 'Clip');
+    wall.run('scene', 'Add logo'); // no clear
+    assert.equal(wall.live.layers.video?.cueId, 'v1', 'video stays when not in clear');
+  } finally { await wall.stop(); }
+});
+
+test('scenes: lyrics on, off and keep', async () => {
+  const { wall, base } = await startWall();
+  try {
+    await putScenes(base);
+    wall.run('scene', 'Walk in');
+    assert.equal(wall.live.lyrics.on, false);
+    wall.run('scene', 'Add logo');
+    assert.equal(wall.live.lyrics.on, false, 'keep leaves lyrics off');
+    wall.run('scene', 'Worship');
+    assert.equal(wall.live.lyrics.on, true);
+    wall.run('scene', 'Add logo');
+    assert.equal(wall.live.lyrics.on, true, 'keep leaves lyrics on');
+  } finally { await wall.stop(); }
+});
+
+test('scenes: saveScene reproduces the wall, over HTTP too', async () => {
+  const { wall, base } = await startWall();
+  try {
+    await putScenes(base, { scenes: [] });
+    wall.run('fire', 'Red'); wall.run('fire', 'Logo'); wall.run('fire', 'Socials'); wall.run('fire', 'Clip');
+    wall.run('lyrics', false);
+    const s = wall.run('saveScene', 'Now');
+    assert.equal(s.name, 'Now');
+    assert.deepEqual([...s.cueIds].sort(), ['bg2', 'g1', 'g2', 'v1']);
+    assert.equal(s.lyrics, 'off');
+    assert.equal(wall.show.scenes.length, 1);
+    wall.run('clear', 'all'); wall.run('lyrics', true);
+    wall.run('fire', 'Blue'); wall.run('fire', 'Logo'); // a different state, with one graphic the scene also has
+    wall.run('scene', 'Now');
+    const L = wall.live.layers;
+    assert.equal(L.bg.cueId, 'bg2');
+    assert.equal(L.video.cueId, 'v1');
+    assert.deepEqual(L.graphics.map((g) => g.cueId).sort(), ['g1', 'g2']);
+    assert.equal(wall.live.lyrics.on, false);
+    // Saved from an empty wall, a scene clears everything.
+    wall.run('clear', 'all');
+    const empty = wall.run('saveScene');
+    assert.equal(empty.name, 'Scene 2', 'default name counts scenes');
+    assert.deepEqual(empty.cueIds, []);
+    wall.run('fire', 'Blue'); wall.run('fire', 'Logo');
+    wall.run('scene', empty.id);
+    assert.equal(wall.live.layers.bg, null);
+    assert.equal(wall.live.layers.graphics.length, 0);
+    // The scene reaches the control page and the disk copy.
+    const st = await get(`${base}/api/state`);
+    assert.equal(st.show.scenes.length, 2);
+  } finally { await wall.stop(); }
+});
+
+test('scenes: a page that does not know about scenes (older build) cannot wipe them; a page that sends scenes can edit them', async () => {
+  const { wall, base } = await startWall();
+  try {
+    await putScenes(base);
+    const { scenes: _drop, ...noScenes } = wall.show;
+    assert.equal((await put(`${base}/api/show`, { show: noScenes })).ok, true);
+    assert.equal(wall.show.scenes.length, 3, 'scenes kept when the body has none');
+    assert.equal((await put(`${base}/api/show`, { show: { ...noScenes, scenes: [SCENES[1]] } })).ok, true);
+    assert.equal(wall.show.scenes.length, 1, 'an explicit list replaces them');
+    assert.equal((await put(`${base}/api/show`, { show: { ...noScenes, scenes: [] } })).ok, true);
+    assert.equal(wall.show.scenes.length, 0, 'an explicit empty list deletes them');
+  } finally { await wall.stop(); }
+});
+
+test('scenes: deleting a cue removes it from scenes; a deleted trigger target scene is dropped', async () => {
+  const { wall, base } = await startWall();
+  try {
+    await putScenes(base, { triggers: [{ field: 'group', match: 'is', value: 'Chorus', action: 'scene', sceneId: 'sB' }] });
+    assert.equal(wall.show.triggers[0].sceneId, 'sB');
+    const st = await get(`${base}/api/state`);
+    await put(`${base}/api/show`, { show: { ...st.show, cues: SCENE_CUES.filter((c) => c.id !== 'g1' && c.id !== 'bg2') } });
+    const a = wall.show.scenes.find((k) => k.id === 'sA'), b = wall.show.scenes.find((k) => k.id === 'sB');
+    assert.deepEqual(a.cueIds, ['bg1', 'v1']);
+    assert.deepEqual(b.cueIds, ['g2']);
+    wall.run('scene', 'Walk in'); // still fires, without the deleted cues
+    assert.equal(wall.live.layers.bg.cueId, 'bg1');
+    assert.equal(wall.live.layers.graphics.length, 0);
+    // Delete scene sB: a trigger that pointed at it loses the target and fires nothing.
+    await put(`${base}/api/show`, { show: { ...wall.show, scenes: wall.show.scenes.filter((k) => k.id !== 'sB') } });
+    assert.equal(wall.show.triggers[0].sceneId, null);
+    assert.equal(wall.show.triggers[0].action, 'scene');
+  } finally { await wall.stop(); }
+});
+
+test('scenes: a ProPresenter group trigger fires a scene once; later slides in the group do not re-fire it', async () => {
+  const pp = fakePP();
+  const ppPort = await pp.listen();
+  const { wall, base } = await startWall();
+  const ws = new WebSocket(`${base.replace('http', 'ws')}/ws?role=output&main=1`);
+  const msgs = [];
+  ws.on('message', (d) => msgs.push(JSON.parse(d)));
+  try {
+    await putScenes(base, {
+      lyrics: { ...(await get(`${base}/api/state`)).show.lyrics, source: 'network', pp: { host: '127.0.0.1', port: ppPort } },
+      triggers: [{ field: 'group', match: 'is', value: 'Chorus', action: 'scene', sceneId: 'sB' }],
+    });
+    await until(() => wall.live.pp.state === 'online' && wall.live.lyrics.text === 'Amazing grace');
+    assert.equal(wall.live.scene, null);
+    pp.go(2, 'Chorus line one');
+    await until(() => wall.live.scene?.id === 'sB');
+    assert.equal(wall.live.layers.bg.cueId, 'bg2');
+    assert.deepEqual(wall.live.layers.graphics.map((g) => g.cueId), ['g2']);
+    const at = wall.live.scene.at, seq = wall.live.layers.bg.seq;
+    // The operator turns the graphic off by hand; a later slide in the same group must not put it back.
+    wall.run('fire', 'Socials');
+    assert.equal(wall.live.layers.graphics.length, 0);
+    pp.go(3, 'Chorus line two');
+    await until(() => wall.live.lyrics.text === 'Chorus line two');
+    await wait(50);
+    assert.equal(wall.live.scene.at, at, 'scene not fired again inside the same group');
+    assert.equal(wall.live.layers.graphics.length, 0);
+    assert.equal(wall.live.layers.bg.seq, seq);
+  } finally { ws.close(); pp.close(); await wall.stop(); }
+});
+
+test('scenes: one output message per scene fire, so the fades start together', async () => {
+  const { wall, base } = await startWall();
+  const ws = new WebSocket(`${base.replace('http', 'ws')}/ws?role=output&main=1`);
+  const msgs = [];
+  ws.on('message', (d) => msgs.push(JSON.parse(d)));
+  await new Promise((r) => ws.on('open', r));
+  try {
+    await putScenes(base);
+    await wait(100);
+    wall.run('clear', 'all');
+    await wait(100);
+    msgs.length = 0;
+    wall.run('scene', 'Walk in'); // bg + graphic + video + lyrics off
+    await wait(150);
+    const lives = msgs.filter((m) => m.type === 'live');
+    assert.equal(lives.length, 1, `expected one live message, got ${lives.length}`);
+    const l = lives[0].live.layers;
+    assert.equal(l.bg.cueId, 'bg1'); assert.equal(l.video.cueId, 'v1'); assert.equal(l.graphics.length, 1);
+    assert.equal(lives[0].live.lyrics.on, false);
+  } finally { ws.close(); await wall.stop(); }
+});
+
+test('scenes: recovery after a restart still works with scenes present', async () => {
+  const dataDir = tmp();
+  const opts = { dataDir, port: 0, oscPort: false, log: () => {} };
+  let wall = createWall(opts);
+  let base = `http://127.0.0.1:${await wall.start()}`;
+  await putScenes(base);
+  wall.run('scene', 'Worship');
+  wall.run('saveScene', 'Mine');
+  await wait(400);
+  await wall.stop();
+  wall = createWall(opts);
+  base = `http://127.0.0.1:${await wall.start()}`;
+  try {
+    assert.equal(wall.show.scenes.length, 4, 'scenes saved with the show');
+    assert.deepEqual(wall.show.scenes.map((k) => k.name), ['Walk in', 'Worship', 'Add logo', 'Mine']);
+    assert.equal(wall.live.layers.bg?.cueId, 'bg2', 'wall comes back as the scene left it');
+    assert.deepEqual(wall.live.layers.graphics.map((g) => g.cueId), ['g2']);
+    assert.equal(wall.live.lyrics.on, true);
+    assert.ok(wall.live.restored);
+    assert.equal((await get(`${base}/api/scene/Walk%20in`)).ok, true);
+    assert.equal(wall.live.layers.bg.cueId, 'bg1', 'scenes fire after a restart');
   } finally { await wall.stop(); }
 });

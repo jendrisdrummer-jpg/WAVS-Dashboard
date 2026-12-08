@@ -140,6 +140,30 @@ Expected time: about 45 minutes. One screen is fine. A second screen (TV or moni
 - Expect: the control page opens on the phone, and the output goes black when you press Blackout there.
 - [ ] Pass  [ ] Fail  Note: ____________________
 
+### Scenes (Electron level, your own Mac)
+
+A scene puts several things on the wall in one press (a background, a graphic, a clip, lyrics on or off). Use any three cues you already have (a background, a logo, a short clip).
+
+**A18a. Save a scene from the wall**
+- Do: put a background and a logo on the wall, with lyrics on. In the control page use **Save wall as scene** and name it `Test one`. Then clear everything and put a different background on, with lyrics off.
+- Expect: `Test one` appears in the scenes list.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**A18b. Fire it from the app**
+- Do: press `Test one`.
+- Expect: the background and the logo come on together and lyrics come back on. The other background goes away. Press it a second time: nothing flickers, the logo stays on (it does not switch off), a playing clip does not start again from the beginning.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**A18c. Fire it from a browser**
+- Do: open `http://localhost:7300/api/scene/Test%20one` (a space is `%20`). Then open `http://localhost:7300/api/scene/1` and `http://localhost:7300/api/scene/nothing`.
+- Expect: the first two show `{"ok":true` and put the wall in that state. The last shows an error and the wall does not change.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**A18d. A scene survives quit and restart**
+- Do: quit WAVS Wall (Cmd+Q, **Quit**), open it again.
+- Expect: `Test one` is still in the list and still works.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
 ### Quit and start again
 
 **A19a. Cancel quitting**
@@ -313,6 +337,35 @@ Expected time: about 3 hours (including the 2-hour run). Install the app the sam
 **B21. Companion after the network comes back**
 - Do: after B16, press a Companion button.
 - Expect: it works without restarting anything.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+### Scenes on the real wall
+
+Needs at least two scenes saved, for example **Walk in** (background + logo + clip, lyrics off) and **Worship** (other background + lyrics on, clip and graphics cleared).
+
+**B21a. Fire a scene from the app and watch the LED**
+- Do: stand where you can see the LED wall. Press **Walk in**, then **Worship**, then **Walk in** again.
+- Expect: each scene changes everything in one go: the fades of the background, the logo and the clip start at the same moment (not one after another), on all screen areas. No black flash, no tearing on the wall.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**B21b. A scene from a Stream Deck button**
+- Do: in Companion add a **Generic: HTTP** GET button with `/api/scene/Walk%20in` and another for `/api/scene/Worship` (a number also works: `/api/scene/1`). Press each from the Stream Deck, also while a clip is playing.
+- Expect: the wall goes to the scene within a moment. Pressing the button of the scene that is already on does not restart the clip or switch the logo off. `/api/fire/Worship` (the scene name used as a cue button) also works.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**B21c. A scene from OSC (optional)**
+- Do: in the **Generic: OSC** module add a button `/wall/scene` with the text `Worship`. Press it.
+- Expect: same as B21b.
+- [ ] Pass  [ ] Fail  [ ] Skipped  Note: ____________________
+
+**B21d. A scene from ProPresenter**
+- Do: in WAVS Wall **Lyrics** add a trigger: **group** is `Chorus` then **scene** `Worship`. In ProPresenter click a Chorus slide, then the next Chorus slide, then a Verse slide, then Chorus again.
+- Expect: the scene fires once when you arrive at the Chorus group (not again on the second Chorus slide), and fires again when you come back to a Chorus from the Verse. If you turn a graphic off by hand between two Chorus slides, it stays off.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**B21e. Scenes keep working after the network comes back and after a crash**
+- Do: pull the network cable for 30 seconds, plug it back in, press a scene Stream Deck button. Then force-quit WAVS Wall (Activity Monitor > Quit > Force Quit), open it again, and press a scene.
+- Expect: the button works without restarting anything. After the force quit the scenes are all still listed and the wall comes back as it was (a clip that was playing does not start again).
 - [ ] Pass  [ ] Fail  Note: ____________________
 
 ### Sound
