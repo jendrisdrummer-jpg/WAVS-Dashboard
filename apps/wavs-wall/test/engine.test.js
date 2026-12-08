@@ -8,7 +8,7 @@ import path from 'node:path';
 import { WebSocket } from 'ws';
 import { createWall, lanAddresses } from '../engine/server.js';
 import { normalizeShow, resolveCue, resolveScene, defaultShow } from '../engine/show.js';
-import { JsonStream, LyricsFeed, cleanText } from '../engine/propresenter.js';
+import { JsonStream, LyricsFeed, cleanText, normalizeHost } from '../engine/propresenter.js';
 import { buildOsc, parseOsc } from '../engine/osc.js';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'wall-'));
@@ -20,28 +20,39 @@ async function until(fn, ms = 3000) {
 }
 
 /** A fake ProPresenter 7 that streams slide changes like the real one (or only answers polls). */
-function fakePP({ chunked = true } = {}) {
-  const st = { text: 'Amazing grace', index: 0, uuid: 'P1', name: 'Amazing Grace', streams: new Set() };
+function fakePP({ chunked = true, failPresentation = 0, oneShot = false, versionStatus = 200 } = {}) {
+  // failPresentation: the first N reads of /v1/presentation/<uuid or active> answer 500.
+  // oneShot: ?chunked=true answers one JSON body and closes (a "stream" that isn't one).
+  // versionStatus: what /version answers (401 = password / permission).
+  const st = { text: 'Amazing grace', index: 0, uuid: 'P1', name: 'Amazing Grace', streams: new Set(), calls: { version: 0, presentation: 0 }, indexStreamOk: true };
   const groups = [{ name: 'Verse 1', slides: [{}, {}] }, { name: 'Chorus', slides: [{}, {}] }];
   const slideObj = () => ({ current: { text: st.text, notes: '' }, next: null });
   const idxObj = () => ({ presentation_index: { index: st.index, presentation_id: { uuid: st.uuid, name: st.name } } });
   const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x');
     const send = (o) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
-    if (u.pathname === '/version') return send({ api_version: 'v1', host_description: 'ProPresenter 7.16' });
+    if (u.pathname === '/version') {
+      st.calls.version++;
+      if (versionStatus !== 200) { res.writeHead(versionStatus); return res.end(); }
+      return send({ api_version: 'v1', host_description: 'ProPresenter 7.16' });
+    }
     const stream = u.searchParams.get('chunked') === 'true';
     if (stream && !chunked) { res.writeHead(400); return res.end(); }
     if (u.pathname === '/v1/status/slide' || u.pathname === '/v1/presentation/slide_index') {
       const make = u.pathname.includes('slide_index') ? idxObj : slideObj;
-      if (!stream) return send(make());
+      if (!stream || oneShot) return send(make());
+      if (!st.indexStreamOk && u.pathname.includes('slide_index')) { res.writeHead(400); return res.end(); }
       res.writeHead(200, { 'content-type': 'application/json', 'transfer-encoding': 'chunked' });
       res.write(JSON.stringify(make()) + '\r\n\r\n');
-      const s = { res, make };
+      const s = { res, make, path: u.pathname };
       st.streams.add(s);
       req.on('close', () => st.streams.delete(s));
       return;
     }
-    if (u.pathname.startsWith('/v1/presentation/')) return send({ presentation: { id: { uuid: st.uuid, name: st.name }, groups } });
+    if (u.pathname.startsWith('/v1/presentation/')) {
+      if (st.calls.presentation++ < failPresentation) { res.writeHead(500); return res.end(); }
+      return send({ presentation: { id: { uuid: st.uuid, name: st.name }, groups } });
+    }
     res.writeHead(404); res.end();
   });
   return {
@@ -56,6 +67,8 @@ function fakePP({ chunked = true } = {}) {
         s.res.write(msg.slice(7));
       }
     },
+    /** Close the slide_index streams only (the slide stream stays open). With reopen=false, new ones are refused. */
+    dropIndexStreams(reopen) { st.indexStreamOk = reopen; for (const s of [...st.streams]) if (s.path.includes('slide_index')) s.res.destroy(); },
     close() { for (const s of st.streams) s.res.destroy(); server.closeAllConnections?.(); server.close(); },
   };
 }
@@ -157,6 +170,104 @@ test('lyrics feed reports when ProPresenter is unreachable and recovers', async 
   assert.match(feed.error, /reach ProPresenter|not answering/);
   feed.stop();
   assert.equal(feed.state, 'off');
+});
+
+// ---- ProPresenter feed hardening (integrations-engineer's changes). Level: browser-less engine tests against a fake ProPresenter.
+async function withFeed(pp, fn, feedOpts = { pollMs: 50 }) {
+  const port = await pp.listen();
+  const feed = new LyricsFeed(feedOpts);
+  const slides = [];
+  feed.on('slide', (s) => slides.push(s));
+  feed.connect('127.0.0.1', port);
+  try { await fn({ feed, slides, port }); } finally { feed.stop(); pp.close(); }
+}
+
+test('lyrics feed: a failed presentation read (500) is retried and the group name shows after the next slide_index event', async () => {
+  // The first two reads fail: /v1/presentation/<uuid> and the /active fallback.
+  const pp = fakePP({ failPresentation: 2 });
+  await withFeed(pp, async ({ feed, slides }) => {
+    await until(() => feed.state === 'online' && slides.at(-1)?.text === 'Amazing grace');
+    pp.go(1, 'Amazing grace');                     // slide_index event on the open stream
+    await until(() => slides.at(-1)?.group === 'Verse 1', 4000);
+    pp.go(2, 'How sweet the sound');
+    await until(() => slides.at(-1)?.group === 'Chorus', 4000);
+    assert.ok(pp.st.calls.presentation >= 3, 'the presentation was read again after the failure');
+  });
+});
+
+test('lyrics feed: "streams" that answer once and close fall back to polling without a reconnect loop', async () => {
+  const pp = fakePP({ oneShot: true });
+  await withFeed(pp, async ({ feed, slides }) => {
+    await until(() => feed.state === 'online' && slides.at(-1)?.text === 'Amazing grace');
+    pp.go(2, 'How sweet the sound');
+    await until(() => slides.at(-1)?.text === 'How sweet the sound' && slides.at(-1)?.group === 'Chorus', 3000);
+    await wait(3000);
+    assert.ok(pp.st.calls.version < 20, `/version was called ${pp.st.calls.version} times in about 3 s: reconnect loop`);
+    pp.go(0, 'Back to the start');
+    await until(() => slides.at(-1)?.text === 'Back to the start', 2000);
+    assert.equal(feed.state, 'online');
+  });
+});
+
+for (const reopen of [true, false]) {
+  test(`lyrics feed: the slide_index stream closes mid-run (${reopen ? 'reopens fine' : 'cannot be reopened'}) and group changes still arrive`, async () => {
+    const pp = fakePP();
+    await withFeed(pp, async ({ feed, slides }) => {
+      await until(() => feed.state === 'online' && slides.at(-1)?.group === 'Verse 1');
+      pp.dropIndexStreams(reopen);
+      await wait(100);
+      assert.ok([...pp.st.streams].some((x) => x.path.includes('status/slide')), 'the slide stream is still open');
+      pp.go(2, 'How sweet the sound');
+      await until(() => slides.at(-1)?.group === 'Chorus' && slides.at(-1)?.text === 'How sweet the sound', 4000);
+      pp.go(0, 'Amazing grace');
+      await until(() => slides.at(-1)?.group === 'Verse 1', 4000);
+      assert.equal(feed.state, 'online', 'the lyrics feed did not drop');
+    });
+  });
+}
+
+test('normalizeHost accepts what people type into the host box', () => {
+  assert.equal(normalizeHost('192.168.1.20'), '192.168.1.20');
+  assert.equal(normalizeHost('  192.168.1.20  '), '192.168.1.20');
+  assert.equal(normalizeHost('http://mac.local:1025/'), 'mac.local');
+  assert.equal(normalizeHost('https://mac.local/some/path'), 'mac.local');
+  assert.equal(normalizeHost('mac.local:1025'), 'mac.local', 'host:port pasted into the host box');
+  assert.equal(normalizeHost('[::1]'), '::1');
+  assert.equal(normalizeHost('::1'), '::1');
+  assert.equal(normalizeHost('   '), null);
+  assert.equal(normalizeHost(''), null);
+  assert.equal(normalizeHost(null), null);
+  assert.equal(normalizeHost(undefined), null);
+  const f = new LyricsFeed();
+  f.host = '::1'; f.port = 1025;
+  assert.equal(f.base, 'http://[::1]:1025', 'IPv6 is bracketed in the URL');
+});
+
+// Known engine bug (P2, reported to the Lead): the port is not stripped when the address is a bracketed IPv6 one. Remove `todo` once fixed.
+test('normalizeHost strips scheme and port from a bracketed IPv6 address', { todo: 'normalizeHost("http://[::1]:1025/") returns "[::1]:1025"' }, () => {
+  assert.equal(normalizeHost('http://[::1]:1025/'), '::1');
+  assert.equal(normalizeHost('[::1]:1025'), '::1');
+});
+
+test('lyrics feed: a pasted URL in the host box still connects', async () => {
+  const pp = fakePP();
+  const port = await pp.listen();
+  const feed = new LyricsFeed({ pollMs: 50 });
+  try {
+    feed.connect(`http://127.0.0.1:${port}/`, port);
+    await until(() => feed.state === 'online');
+    assert.equal(feed.host, '127.0.0.1');
+  } finally { feed.stop(); pp.close(); }
+});
+
+test('lyrics feed: 401 on /version says ProPresenter refused; another answer says it is not the ProPresenter API', async () => {
+  for (const [status, re] of [[401, /refused/i], [403, /refused/i], [404, /not ProPresenter's network API.*404|HTTP 404/i]]) {
+    const pp = fakePP({ versionStatus: status });
+    await withFeed(pp, async ({ feed }) => {
+      await until(() => feed.state === 'error');
+      assert.match(feed.error, re, `HTTP ${status}: ${feed.error}`);
+    });
+  }
 });
 
 test('HTTP commands for Companion: fire, toggle graphics, clear, next, blackout, master', async () => {
