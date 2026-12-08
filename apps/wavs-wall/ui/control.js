@@ -146,6 +146,7 @@ function connect() {
       Object.assign(S, { show: m.show, live: m.live, rev: m.rev, slug: m.slug, info: m.info });
       setupPreview();
       renderPage();
+      renderAlerts();
       renderStatus(false);
       loadShowsSoon();
     } else if (m.type === 'show') {
@@ -161,6 +162,7 @@ function connect() {
       const focused = document.activeElement;
       S.show = m.show;
       preview?.setShow(withSample(S.show));
+      renderAlerts();
       loadShowsSoon();
       // Don't redraw under someone typing.
       if (focused && /INPUT|TEXTAREA|SELECT/.test(focused.tagName) && $main.contains(focused)) renderLayers();
@@ -170,6 +172,7 @@ function connect() {
       const devChanged = JSON.stringify(m.live.devices) !== JSON.stringify(S.live?.devices);
       S.live = m.live;
       preview?.setLive(withSampleLive(S.live));
+      renderAlerts();
       renderLive();
       renderStatus();
       if (devChanged && document.querySelector('[data-devices]')) refreshDevicePickers();
@@ -456,8 +459,15 @@ async function deleteShow(s) {
   loadShowsList();
   if (document.getElementById('showList')) loadShows();
 }
+/** True when anything is on the wall (any layer, lyrics, test or blackout). */
+function wallHasContent() {
+  const L = S.live;
+  if (!L || !S.show) return false;
+  return layersOf().some((l) => liveEntries(l.id).length) || Boolean(L.lyrics?.on || L.test || L.blackout);
+}
 async function openShow(s) {
-  if (!(await askConfirm({ title: `Switch to the show "${s.name}"?`, label: 'The wall keeps showing what is on it now.', okLabel: 'Open show' }))) return;
+  const busy = wallHasContent();
+  if (!(await askConfirm({ title: `Switch to the show "${s.name}"?`, label: busy ? 'The wall will be CLEARED (the new show has different cues). Cancel keeps this show and the wall as they are.' : 'The wall is empty now and stays empty.', okLabel: 'Open show', safe: busy }))) return;
   await flushSave();
   await api('/api/shows/open', { method: 'POST', body: JSON.stringify({ slug: s.slug }) }).catch((err) => toast(err.message, true));
   toast(`Opened ${s.name}`);
@@ -500,6 +510,31 @@ const lcol = (id) => LCOLS[Math.max(0, layersOf().findIndex((l) => l.id === id))
 const liveEntries = (id) => { const v = S.live.layers[id]; return Array.isArray(v) ? v : v ? [v] : []; };
 const isOnLayer = (layerId, cueId) => liveEntries(layerId).some((e) => e.cueId === cueId);
 const playable = () => (S.show.scenes || []).filter((k) => k.kind !== 'header');
+
+/** Problem banners under the toolbar, on every page. Red: saveError, showProblem. Amber: mediaError (can be dismissed). */
+function renderAlerts() {
+  const box = document.getElementById('alerts');
+  if (!box) return;
+  const L = S.live || {};
+  const items = [];
+  if (L.saveError) items.push(h('div', { class: 'alert-banner bad', 'data-alert': 'save' },
+    h('span', { class: 'grow' }, `Your changes are NOT being saved: ${L.saveError}. The wall still works. Tell the tech lead now, and do not close the app (changes made since the last good save would be lost).`)));
+  if (L.showProblem) items.push(h('div', { class: 'alert-banner bad', 'data-alert': 'show' },
+    h('span', { class: 'grow' }, `${L.showProblem} Check that this is the show you want. If it is not, open the right show from the list. Tell the tech lead.`)));
+  const me = L.mediaError;
+  if (me && S.mediaSeen !== me.at) {
+    const idx = S.show ? layersOf().findIndex((l) => l.id === me.layer) : -1;
+    const cue = S.show ? cueById(me.cueId) : null;
+    const where = idx >= 0 ? `layer ${idx + 1}` : 'a layer';
+    items.push(h('div', { class: 'alert-banner warn', 'data-alert': 'media' },
+      h('span', { class: 'grow' }, `The wall could not play "${cue ? cue.name : 'a cue'}" on ${where}${me.error ? ` (${me.error})` : ''}. The wall may be showing something else or nothing. Press Clear on that layer, or fire a different cue. Tell the tech lead after the service: the file may be missing.`),
+      h('button', { class: 'btn small', onclick: () => { S.mediaSeen = me.at; renderAlerts(); } }, 'Dismiss')));
+  }
+  const key = items.map((i) => i.textContent).join('|');
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  box.replaceChildren(...items);
+}
 
 function restoredBanner() {
   const at = S.live?.restored;
@@ -1763,17 +1798,17 @@ function pageSettings() {
   if (info.electron) {
     out.append(
       h('div', { class: 'row' },
-        h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: o.enabled, onchange: (e) => edit((s) => { s.settings.output.enabled = e.target.checked; }) }), 'Output on'),
-        h('select', { id: 'displaySel', onchange: (e) => edit((s) => { s.settings.output.displayId = e.target.value || null; }) }, h('option', {}, 'Loading displays…')),
-        h('button', { class: 'btn', onclick: () => api('/api/output/identify', { method: 'POST' }) }, 'Identify'),
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: o.enabled, onchange: async (e) => { const v = e.target.checked; if (!v && !(await askConfirm({ title: 'Turn the output off?', label: 'The wall window closes and the LED wall will show the Mac desktop. Only do this if you are sure.', okLabel: 'Turn output off', danger: true, safe: true }))) { e.target.checked = true; return; } edit((s) => { s.settings.output.enabled = v; }); } }), 'Output on'),
+        h('select', { id: 'displaySel', onchange: async (e) => { const v = e.target.value || null; if (!(await askConfirm({ title: 'Move the output to another display?', label: 'The wall window moves at once. If you pick the wrong display, the LED wall goes dark or shows the wrong screen.', okLabel: 'Move output', danger: true, safe: true }))) { loadDisplays(); return; } edit((s) => { s.settings.output.displayId = v; }); } }, h('option', {}, 'Loading displays…')),
+        h('button', { class: 'btn', title: 'Puts a big number over the whole wall for a few seconds', onclick: () => api('/api/output/identify', { method: 'POST' }) }, 'Identify (covers the wall for a few seconds)'),
         h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: o.windowed, onchange: (e) => edit((s) => { s.settings.output.windowed = e.target.checked; }) }), 'In a window (for testing)')),
       h('p', { class: 'hint' }, 'Pick the display that goes to the Novastar VX400.'));
     queueMicrotask(loadDisplays);
   } else {
-    out.append(h('p', { class: 'hint' }, 'Open this on the computer connected to the LED processor and make it fullscreen:'), copyRow(`${location.origin}/output`));
+    out.append(h('p', { class: 'hint' }, 'Open this on the computer connected to the LED processor and make it fullscreen:'), copyRow(`${location.origin}/output?main=1`));
   }
   out.append(h('div', { class: 'row', style: { marginTop: '8px' } },
-    h('button', { class: 'btn', onclick: () => api('/api/output/reload', { method: 'POST' }).then(() => toast('Output reloaded')) }, 'Reload output')));
+    h('button', { class: 'btn', onclick: async () => { if (!(await askConfirm({ title: 'Reload the output?', label: 'The wall goes blank for a moment while it reloads, then comes back as it was.', okLabel: 'Reload output', danger: true, safe: true }))) return; api('/api/output/reload', { method: 'POST' }).then(() => toast('Output reloaded')); } }, 'Reload output')));
 
   const audioList = S.live.devices.audioout || [];
   const audio = h('div', { class: 'card' }, h('h3', { style: { marginTop: 0 } }, 'Sound from video clips'),
@@ -1852,6 +1887,9 @@ async function loadShows() {
 }
 async function newShow(copy, folder, from) {
   const base = from ? from.name : S.show.name;
+  // Duplicating another show from the list only saves a copy. Anything else opens the new show and clears the wall.
+  const busy = !from && wallHasContent();
+  if (busy && !(await askConfirm({ title: copy ? 'Duplicate and open the copy?' : 'Create and open a new show?', label: 'The new show opens right away and the wall will be CLEARED. Cancel keeps this show and the wall as they are.', okLabel: 'Continue', safe: true }))) return;
   const name = (await askText({ title: copy ? `Duplicate "${base}"` : 'New show', label: copy ? 'Name for the copy:' : 'Name for the new show:', value: copy ? `${base} copy` : 'Sunday', okLabel: copy ? 'Duplicate' : 'Create show' }))?.trim();
   if (!name) return;
   await flushSave();

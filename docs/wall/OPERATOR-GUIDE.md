@@ -37,7 +37,11 @@ Print this page and keep it at the booth. Wall version 0.2.3.
 4. **The app restarted or crashed.** Do nothing. The wall comes back by itself the way it was. A yellow note at the top of the Live page says so. Videos that play once are not restarted, so press them again if needed, then press **Dismiss**.
 5. **The wrong thing is on the wall.** Click the right scene tile, or press **Clear everything**.
 6. **Everything is a mess and Blackout is not enough: Panic reset.** At the bottom of the right side. Press and **hold** it for about half a second until the red fill reaches the end, then let go. It takes every layer off the wall and turns Blackout and Test off, so the wall goes back to empty and visible. Lyrics are not touched (use **Hide** for those). A quick click does nothing on purpose; if you let go early, nothing happens. Works with a finger on a touch screen too.
-7. **Still stuck:** stay on Blackout, then call: ______________________ (name and phone, filled in by the tech lead).
+7. **A red or amber bar appears under the top row.** It shows on every page. Read it, then:
+   - **Red: "Your changes are NOT being saved: ..."** (the disk may be full). The wall keeps running, so carry on with the service. Do not close the app, and tell the tech lead as soon as you can. The bar goes away by itself once saving works again.
+   - **Red: "The show file ... couldn't be read ..."** The app could not read the show you expected, so it opened an empty one. The old file was kept, nothing is lost. Do not run the service from this empty show: click the show name, open the right show from the list, and tell the tech lead.
+   - **Amber: "The wall could not play ... on layer N"** (a video or picture is missing or stuck). The wall may be showing something else or nothing. Press **Clear** on that layer, or click a different scene. Press **Dismiss** on the bar once you have seen it (it only hides the bar). Tell the tech lead after the service.
+8. **Still stuck:** stay on Blackout, then call: ______________________ (name and phone, filled in by the tech lead).
 
 ### After the service
 
@@ -55,7 +59,16 @@ For the person who programs it. Do this during the week, never during a service.
 
 1. The **SHOWS** list (left side) holds every service. Click the **+** next to it for **New show…**, **New folder…** or **Duplicate this show…**.
 2. Right-click a show for **Open**, **Move to folder**, **Duplicate…** and **Delete…**. Duplicate works on any show in the list; the copy appears in the list and the open show and the wall are not touched. Drag a show onto a folder to move it.
-3. Opening another show does not change what is on the wall.
+3. Opening another show **clears the wall**, because the new show has different cues. If anything is on the wall, the box says "The wall will be CLEARED" and **Cancel** is already selected, so pressing Enter or Escape keeps everything as it is. The same box appears for **New show** and **Duplicate this show** from the Settings page or the **+** menu, because those open the new show. Duplicating another show from the right-click menu only saves the copy and does not ask.
+4. Never open, create or duplicate-and-open a show during a service.
+
+### Settings that change the wall at once
+
+These ask first, and **Cancel** is selected, so a stray Enter does nothing:
+- Unticking **Output on**: the LED wall then shows the Mac desktop.
+- Changing the output display: the wall moves to that display straight away.
+- **Reload output**: the wall goes blank for a moment.
+- **Identify** does not ask, but it puts a big number over the whole wall for a few seconds. Never press it during a service.
 
 ### Layers
 
