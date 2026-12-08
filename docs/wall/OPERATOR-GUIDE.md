@@ -80,8 +80,17 @@ These ask first, and **Cancel** is selected, so a stray Enter does nothing:
 
 1. Go to **Media** and drop in files, or press **choose files…**. Use H.264 or HEVC .mp4 or .mov at 1080p or wall size.
 2. Pick a layer in the **Add to…** menu on a media tile to make a cue on that layer. You can also drag media from the tray at the bottom of the Live page onto a layer row.
-3. **Remove** on a media tile deletes the file and asks first.
+3. **Remove** on a media tile takes it out of this show and asks first. The file stays in the media library (see below).
 4. A cue's gear opens its settings (screens, fit, loop, sound, fade). Cues can also be a camera or colors and text.
+
+### Media library
+
+The **Media** tab at the bottom of the Live page shows every picture, video and sound on the computer, whichever show is open. A small green dot marks files this show already uses. **This show** (next to **All media**) hides the rest.
+
+1. **Put media in a scene:** drag a tile onto a scene in the Service list. A small box asks which layer; click one, or press its number, or Enter for the highlighted one (Escape cancels). The scene now shows that media. The box remembers your last layer for pictures, videos and sound.
+2. **Make a new scene from media:** drag a tile to the left or right edge of a scene tile (a blue line shows where it will go), onto a section heading, or onto **Add a scene** at the end. The new scene is named after the file.
+3. **Put media on a layer:** drag a tile onto a layer row, as before. Files from Finder work in all of these places too.
+4. **Right-click a tile** for **Add to this show**, **Remove from this show** (it warns you if cues use it; the file stays in the library) and **Delete file…**. Deleting erases the file from the computer and is refused while any show still uses it; the message names those shows.
 
 ### Scenes and sections
 

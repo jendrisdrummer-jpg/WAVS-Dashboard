@@ -476,3 +476,7 @@ table.list tr.off td { opacity: .5; }
 .lpick button .n { margin-left: auto; font-size: 11px; opacity: .7; }
 .lpick .lnum { width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: #fff; }
 .lpick .lp-f { padding: 6px 8px 2px; font-size: 11px; color: var(--faint); }
+.binhead { min-width: 0; overflow: hidden; gap: 10px; }
+.binhead .search { flex: 0 1 200px; min-width: 100px; margin-left: 0; }
+.binhead .search input { min-width: 0; width: 100%; }
+.centre { min-width: 0; }
