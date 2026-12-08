@@ -1,0 +1,92 @@
+# WAVS Wall: running a service
+
+Print this page and keep it at the booth. Wall version 0.2.
+
+## Part 1. Running a service
+
+### Before the service (15 minutes early)
+
+1. Open the **WAVS Wall** app on the Mac Studio. The wall window should fill the LED screen.
+2. Top left shows the show name (for example "Sunday"). If it is the wrong show, click the name, then click the right show in the list under **SHOWS** on the left, and press **Open show**.
+3. Look at the three lights at the top right: **Output**, **ProPresenter**, **Camera**.
+   - Output green: the wall is connected. If it is red, the wall window is not open. Ask the person who set up the Mac.
+   - ProPresenter green: lyrics will work. Red: see "If something goes wrong".
+   - Camera green: the camera is connected. Grey means this show does not use one.
+4. Press **Test** (top right). A grid pattern appears on the wall. Check that it fills the whole screen with no black gaps, then press **Test ON** to turn it off.
+5. Know where **Blackout** is: the big button at the top right, next to Test. Pressing it turns the whole wall black at once. Press it again to bring the wall back.
+6. Press Space once to try the first scene, then press **Clear everything** (right side). The wall should go empty.
+
+### During the service
+
+1. **Go to the next scene:** press **Space** or the **right arrow**. Go back one with the **left arrow**.
+2. The scenes are the tiles in the **Service** list in the middle of the screen.
+   - **LIVE** (red flag) is what is on the wall now.
+   - **NEXT** is what Space will put up next.
+3. **Click a scene tile** to put it on the wall straight away. Click once only: a second click right away is ignored on purpose. To change a scene, use the small gear on the tile or right-click it. Editing never puts anything on the wall.
+4. **One thing by hand:** open the **Layers** strip below the scenes. Each row is a layer (Layer 1 is on top). Click a tile in a row to put it on the wall. On a layer marked "several" (logos, lower thirds), each tile is an on/off switch. Click again to turn it off.
+5. **Clear one layer:** press **Clear** at the end of that layer's row, or its button in the **Clear** box on the right.
+6. **Clear everything:** the **Clear everything** button on the right takes everything off the wall, lyrics too.
+7. **Lyrics on or off:** in the **Lyrics** bar press **Hide** or **Show**. A scene can also turn lyrics on or off by itself (the tile says "Lyrics on" or "Lyrics off").
+8. **Stream Deck:** if your show is set up with one, the buttons do the same things (scene, next, clear, blackout, lyrics). Ask the person who built the service which button is which.
+
+### If something goes wrong
+
+1. **First, press Blackout.** The wall goes black and nobody sees the problem. Then fix it calmly. Press Blackout again to come back.
+2. **Lyrics stopped, ProPresenter light is red.** ProPresenter and the wall are not talking. In the app, check that ProPresenter is open and its network setting is on. The wall keeps trying by itself. Until it is green, use **Hide** on the Lyrics bar so no old words stay up, and run the service without lyrics on the wall. Tell the person who programs the service.
+3. **A camera shows "Camera disconnected: retrying…".** The wall hides the camera and shows what is under it. Check the cable. It reconnects by itself. Press **Clear** on the camera layer if you want the message gone.
+4. **The app restarted or crashed.** Do nothing. The wall comes back by itself the way it was. A yellow note at the top of the Live page says so. Videos that play once are not restarted, so press them again if needed, then press **Dismiss**.
+5. **The wrong thing is on the wall.** Click the right scene tile, or press **Clear everything**.
+6. **Still stuck:** stay on Blackout, then call: ______________________ (name and phone, filled in by the tech lead).
+
+### After the service
+
+1. Press **Clear everything**, then **Blackout** if the wall should stay dark.
+2. Leave the app open and the Mac on unless told otherwise. Do not drag or delete anything.
+3. Tell the tech lead about anything odd (lights that went red, scenes that misfired).
+
+---
+
+## Part 2. Building a service
+
+For the person who programs it. Do this during the week, never during a service.
+
+### Shows and folders
+
+1. The **SHOWS** list (left side) holds every service. Click the **+** next to it for **New show…**, **New folder…** or **Duplicate this show…**.
+2. Right-click a show for **Open**, **Move to folder**, **Duplicate…** and **Delete…**. Duplicate works on any show in the list; the copy appears in the list and the open show and the wall are not touched. Drag a show onto a folder to move it.
+3. Opening another show does not change what is on the wall.
+
+### Layers
+
+1. Go to **Settings**, then **Layers**. A layer is one level of the wall. The top layer is drawn over the ones below.
+2. Each layer is **One at a time** (a new item replaces the old with a fade, good for backgrounds and videos) or **Several at once** (each item is an on/off switch, good for logos and lower thirds).
+3. Rename a layer, set its **Fade** in seconds, move it with the arrows, or remove it. Removing a layer asks you to confirm and moves its cues to the bottom layer.
+
+### Adding media
+
+1. Go to **Media** and drop in files, or press **choose files…**. Use H.264 or HEVC .mp4 or .mov at 1080p or wall size.
+2. Pick a layer in the **Add to…** menu on a media tile to make a cue on that layer. You can also drag media from the tray at the bottom of the Live page onto a layer row.
+3. **Remove** on a media tile deletes the file and asks first.
+4. A cue's gear opens its settings (screens, fit, loop, sound, fade). Cues can also be a camera or colors and text.
+
+### Scenes and sections
+
+1. The **Service** list is the order of the service. **Add a scene** (or **+ Scene**) makes a new one. **+ Section** adds a heading such as "Worship" to group scenes.
+2. Open a scene with its gear or by right-clicking it. For each layer choose: leave it alone, clear it, or put a cue on it. Choose whether lyrics go on, off, or stay as they are. Notes are for the operator.
+3. Drag scenes to reorder them. **Duplicate** and **Delete** are at the bottom of the editor. Delete asks first.
+
+### Save wall as scene
+
+Build the look on the wall by clicking cues, then press **Save wall as scene** in the Service bar. Name it and it is added to the end of the service. Fix it afterwards in the scene editor.
+
+### ProPresenter cues firing scenes
+
+1. Go to **Cues** (the ProPresenter cues page) and tick **Follow ProPresenter**.
+2. Press the add button, then choose: when the slide group, song, or slide text contains or is a value, then **fire scene** (or fire cue, or clear layer), and pick the scene.
+3. Group and song rules fire once when ProPresenter arrives there, not on every slide. Test it with ProPresenter before the service.
+
+### Before you hand it over
+
+1. Click through every scene once and check the wall.
+2. Check the three lights, the test pattern and Blackout.
+3. Write the phone number into "who to call" above and print Part 1.

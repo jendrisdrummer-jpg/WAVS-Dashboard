@@ -37,7 +37,7 @@
 - [x] Lead: numbered layers + service list in the engine (Dec 8; `docs/wall/CONTRACT-0.2.md`)
 - [x] playback-engineer: renderer for numbered layers (single/stack, any order) (Dec 8, browser level)
 - [x] operator-ux: control page redesign in the ProPresenter layout: service list, scene editor, layers strip, layer settings (Dec 8, browser level)
-- [ ] operator-ux: OPERATOR-GUIDE for 0.2; double-click on a cue also fires it (use right-click/gear)
+- [x] operator-ux: OPERATOR-GUIDE for 0.2; double-click no longer fires twice (Dec 8)
 - [ ] **User**: re-run the Electron checks on 0.2 (launch, test pattern, loop, graphics, webcam, blackout, quit, clip with sound) plus the service list
 - [x] qa-engineer: regression tests for Scenes (Dec 8)
 - [x] qa-engineer: tests for numbered layers and the service list; checklist steps (Dec 8, 54 tests)
@@ -45,7 +45,7 @@
 - [ ] integrations-engineer: README Companion section for /api/next, /api/prev and layer numbers (after 0.2 lands)
 - [x] Lead: show folders; duplicate any show without opening it (Dec 8)
 - [ ] output-engineer: reopen automatically after a full crash (LaunchAgent, opt-out menu item)
-- [ ] operator-ux: no double-fire on double-click; "restored after restart" banner; duplicate any show; in-page confirms; OPERATOR-GUIDE for 0.2
+- [x] operator-ux: no double-fire on double-click; "restored after restart" banner; duplicate any show; in-page confirms; OPERATOR-GUIDE for 0.2 (Dec 8, browser level)
 - [ ] integrations-engineer: Stream Deck page for Companion; ProPresenter setup checklist; PP API review
 - [ ] qa-engineer: soak script for 0.2 + overnight run instructions; Stage B checklist ready for Dec 9; tests for folders/duplicate
 - [ ] **User**: Mac Studio + VX400 + capture + ProPresenter + Stream Deck, evening of Dec 9 (Stage B), then start the overnight soak
