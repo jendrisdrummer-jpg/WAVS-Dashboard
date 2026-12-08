@@ -22,7 +22,8 @@ The zip is made by electron-builder's own mac zip target, which keeps the app bu
 2. Set `version` in `apps/wavs-wall/package.json` to X.Y.Z (for a release candidate, `X.Y.Z-rc.N`).
 3. Add a `## X.Y.Z` section at the top of `apps/wavs-wall/CHANGELOG.md`, in plain English. The heading must be exactly the version. It becomes the release notes; the job fails if it is missing.
 4. Commit and push.
-5. Publish, either way:
+5. Publish, any of these ways:
+   - **GitHub website (simplest):** Releases → Draft a new release → "Choose a tag": type `wall-vX.Y.Z` (create new tag) → Target: the branch to release → Publish. The workflow builds on a Mac and attaches the .dmg and .zip (about 15 minutes); notes come from CHANGELOG.md if left empty.
    - **One click (works from any branch, no tag push needed):** GitHub → Actions → "WAVS Wall Mac app" → Run workflow → pick the branch, tick "release" → Run. The workflow creates the tag `wall-v<package.json version>` on that commit.
    - Or tag and push: `git tag wall-vX.Y.Z && git push origin wall-vX.Y.Z`
    (release candidates: `wall-v0.2.0-rc.1`)

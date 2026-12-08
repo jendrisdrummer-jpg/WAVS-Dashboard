@@ -10,6 +10,8 @@ on:
         description: 'Publish a GitHub Release (version from package.json; creates the wall-vX.Y.Z tag)'
         type: boolean
         default: false
+  release:
+    types: [published]
   push:
     branches: ['**']
     paths: ['apps/wavs-wall/**', '.github/workflows/wavs-wall-*.yml']
@@ -45,7 +47,7 @@ jobs:
           if-no-files-found: error
   release:
     needs: mac
-    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/wall-v')) || (github.event_name == 'workflow_dispatch' && inputs.release == true)
+    if: ((github.event_name == 'push' || github.event_name == 'release') && startsWith(github.ref, 'refs/tags/wall-v')) || (github.event_name == 'workflow_dispatch' && inputs.release == true)
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -91,6 +93,14 @@ jobs:
           set -euo pipefail
           FLAGS=""
           case "$TAG" in *-rc.*) FLAGS="--prerelease" ;; esac
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            # Made on GitHub's "Draft a new release" page (or by another run): attach the files, fill in empty notes.
+            gh release upload "$TAG" "release-files/WAVS-Wall-${VERSION}.dmg" "release-files/WAVS-Wall-${VERSION}-mac.zip" --repo "$GITHUB_REPOSITORY" --clobber
+            if [ -z "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body -q .body)" ]; then
+              gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file release-notes.md
+            fi
+            exit 0
+          fi
           if [ "$GITHUB_REF_TYPE" = "tag" ]; then FLAGS="$FLAGS --verify-tag"; else FLAGS="$FLAGS --target $GITHUB_SHA"; fi
           gh release create "$TAG" \
             "release-files/WAVS-Wall-${VERSION}.dmg" \
