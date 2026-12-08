@@ -71,7 +71,7 @@ function h(tag, attrs = {}, ...kids) {
   for (const [k, v] of Object.entries(attrs || {})) {
     if (v === undefined || v === null || v === false) continue;
     if (k === 'class') e.className = v;
-    else if (k === 'style' && typeof v === 'object') Object.assign(e.style, v);
+    else if (k === 'style' && typeof v === 'object') { for (const [p, x] of Object.entries(v)) { if (p.startsWith('--')) e.style.setProperty(p, x); else e.style[p] = x; } }
     else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
     else if (k === 'html') e.innerHTML = v;
     else if (k in e && typeof v !== 'string') e[k] = v;
@@ -505,7 +505,8 @@ function renderPage() {
 }
 
 // ================================================================== LIVE
-const LCOLS = ['#bf5af2', '#ff9f0a', '#30b0c7', '#5e5ce6', '#ff375f', '#64d2ff', '#a2845e', '#32d74b', '#ffd60a', '#ac8e68', '#ff6482', '#8e8e93'];
+// Layer colours: cool blues, violets and teals only. Red means LIVE/danger, orange/amber means NEXT/warning, green means OK: layers never use them.
+const LCOLS = ['#8b7cf6', '#4da3ff', '#36bfd0', '#c07ce8', '#7d8cff', '#5fb4e8', '#a58cf0', '#4fc3c9', '#94a3b8', '#74a8f7', '#b79df0', '#6ec6e6'];
 const layersOf = () => S.show.layers || [];
 const layerById = (id) => layersOf().find((l) => l.id === id);
 const lcol = (id) => LCOLS[Math.max(0, layersOf().findIndex((l) => l.id === id)) % LCOLS.length];
