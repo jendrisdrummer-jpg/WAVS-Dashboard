@@ -455,7 +455,7 @@ function askDialog({ title, label, value, okLabel = 'OK', danger = false, safe =
           h('button', { class: `btn ${danger ? 'danger' : 'primary'}`, onclick: ok }, okLabel))));
     document.body.append(bg);
     // safe: Enter and Space land on Cancel, so a nervous double-press never confirms.
-    (input || bg.querySelector(safe ? '.btn:first-of-type' : '.btn:last-child')).focus();
+    (input || bg.querySelector(safe || danger ? '.btn:first-of-type' : '.btn:last-child')).focus();
     input?.select();
   });
 }
@@ -632,7 +632,7 @@ function fillCheckPanel(loading = false) {
     const goes = Boolean(p.sceneId || p.cueId || p.kind === 'output' || p.kind === 'lyrics');
     return h('button', { class: `chk-item ${p.level}`, disabled: !goes || null, onclick: () => gotoProblem(p) },
       h('span', { class: 'chk-dot' }, ic(p.level === 'error' ? 'x' : 'alert', 's')),
-      h('span', { class: 'chk-text' }, p.text, where ? h('i', {}, ` (${where})`) : null),
+      h('span', { class: 'chk-text' }, p.text, where && !p.text.includes(where) ? h('i', {}, ` (${where})`) : null),
       goes ? h('span', { class: 'chk-go' }, p.kind === 'output' ? 'Settings' : p.kind === 'lyrics' ? 'Lyrics page' : 'Show me') : null);
   });
   panel.replaceChildren(
@@ -1005,7 +1005,7 @@ function lyricsBlock() {
   const head = rowHead('Lyrics', meta,
     h('label', { class: 'sl' }, 'Opacity', h('input', { class: 'opac', type: 'range', min: 0, max: 100, value: Math.round(ly.opacity * 100), title: 'Lyrics opacity', oninput: (e) => edit((s) => { s.lyrics.opacity = Number(e.target.value) / 100; }, { render: 'none' }) })),
     h('button', { class: 'chip edit-only', onclick: () => go('lyrics') }, 'Style…'),
-    h('button', { class: 'xbtn', id: 'btnLyrics', title: 'Show or hide the lyrics on the wall', onclick: () => send('lyrics', 'toggle') }, on ? 'Hide' : 'Show'));
+    ly.source === 'off' ? null : h('button', { class: 'xbtn', id: 'btnLyrics', title: 'Show or hide the lyrics on the wall', onclick: () => send('lyrics', 'toggle') }, on ? 'Hide lyrics' : 'Show lyrics'));
   const line = h('div', { class: 'lyrline', id: 'lyrLine' }, h('span', { class: 'grp', id: 'lyrGroup' }), h('span', { class: 'txt', id: 'lyricNow' }));
   return h('section', { class: 'rowblock r-lyrics', id: 'row-lyrics' }, head, line);
 }
@@ -1085,10 +1085,11 @@ async function dropOnLayer(layerId, e) {
 
 // ---- dropping media on the service list
 let dragTimer;
-document.addEventListener('dragover', (e) => { if (S.page === 'live' && canDrop(e.dataTransfer)) { document.body.classList.add('dragging-media'); clearTimeout(dragTimer); dragTimer = setTimeout(() => document.body.classList.remove('dragging-media'), 250); } }, true);
-const clearIns = () => { document.body.classList.remove('dragging-media'); for (const el of document.querySelectorAll('.ins-b, .ins-a, .into')) el.classList.remove('ins-b', 'ins-a', 'into'); };
-document.addEventListener('dragend', clearIns, true);
-document.addEventListener('drop', clearIns, true);
+document.addEventListener('dragover', (e) => { if (S.page === 'live' && canDrop(e.dataTransfer)) { document.body.classList.add('dragging-media'); clearTimeout(dragTimer); dragTimer = setTimeout(() => document.body.classList.remove('dragging-media'), 900); } }, true);
+const clearIns = () => { for (const el of document.querySelectorAll('.ins-b, .ins-a, .into')) el.classList.remove('ins-b', 'ins-a', 'into'); };
+const endDragMedia = () => { document.body.classList.remove('dragging-media'); clearIns(); };
+document.addEventListener('dragend', endDragMedia, true);
+document.addEventListener('drop', endDragMedia, true);
 /**
  * Make `el` accept media. `where(rel)` says what a drop at that horizontal position means: { scene } (add to that scene)
  * or { at, where } (new scene there); `mark(rel)` names the cue to show: 'before' | 'after' | 'into' | 'end'.
@@ -1459,7 +1460,7 @@ function renderLive() {
   document.getElementById('lyrLine')?.classList.toggle('on', Boolean(L.lyrics.on && text));
   document.getElementById('lyrLine')?.classList.toggle('bad', lyrBad);
   const bl = document.getElementById('btnLyrics');
-  if (bl) bl.textContent = L.lyrics.on ? 'Hide' : 'Show';
+  if (bl) bl.textContent = L.lyrics.on ? 'Hide lyrics' : 'Show lyrics';
   for (const b of document.querySelectorAll('.si[data-sb]')) {
     const key = b.dataset.sb;
     b.classList.toggle('live', key === 'svc' ? anyScene : key === 'lyrics' ? lyricsShowing() : key.startsWith('layer:') ? liveEntries(key.slice(6)).length > 0 : false);
@@ -1535,7 +1536,7 @@ function renderBinItems() {
       binTile(h('div', { class: 'th checker', style: { color: '#fff', fontWeight: 800 } }, 'Text'), 'Text (Graphics)', { 'text/new': 'text' }));
     return;
   }
-  hint.textContent = 'Drag onto a layer or a scene';
+  hint.textContent = 'Drag onto a layer or scene';
   const q = (S.binQ || '').trim().toLowerCase();
   const list = libItems().filter((m) => (S.libFilter === 'all' || m.inShow) && (!q || m.name.toLowerCase().includes(q)));
   const input = h('input', { type: 'file', multiple: true, accept: 'video/*,image/*,audio/*,.mov,.mp4,.m4v,.webm', style: { display: 'none' }, onchange: async (e) => { await uploadFiles([...e.target.files]); renderBinItems(); } });
@@ -1658,7 +1659,7 @@ function addCueDialog(layer) {
       h('div', { class: 'row' }, h('h2', { class: 'grow' }, `Add to ${L.name}`), h('button', { class: 'btn', onclick: close }, 'Cancel')),
       kinds,
       h('h3', {}, 'From your media'),
-      h('div', { class: 'row', style: { marginBottom: '10px' } }, h('button', { class: 'btn primary', onclick: () => input.click() }, 'Upload files…'), input, h('span', { class: 'hint' }, 'Videos: H.264 or HEVC .mp4/.mov, or .webm (with transparency). Pictures: PNG (with transparency) or JPG.')),
+      h('div', { class: 'row', style: { marginBottom: '10px' } }, h('button', { class: 'btn primary', onclick: () => input.click() }, 'Add files…'), input, h('span', { class: 'hint' }, 'Videos: H.264 or HEVC .mp4/.mov, or .webm (with transparency). Pictures: PNG (with transparency) or JPG.')),
       list.length ? grid : h('div', { class: 'empty-note' }, 'No media yet. Upload some, or drag files from Finder onto a layer on the Live page.'),
     ));
   document.body.append(bg);
@@ -1782,7 +1783,7 @@ function inspector() {
         seg([['loop', 'Loop'], ['clear', 'Fade out'], ['hold', 'Hold last frame'], ['next', 'Play next']], c.loop ? 'loop' : c.end, (v) => set(() => { c.end = v; c.loop = v === 'loop'; }, 'page'))),
       h('div', { class: 'row', style: { marginTop: '8px' } },
         h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: c.audio, onchange: (e) => set(() => { c.audio = e.target.checked; }, 'page') }), 'Play sound'),
-        h('input', { type: 'range', min: 0, max: 1, step: 0.01, value: c.volume, disabled: !c.audio, title: 'Volume', oninput: (e) => set(() => { c.volume = Number(e.target.value); }, 'none') })),
+        h('label', { class: 'sl' }, 'Volume', h('input', { type: 'range', min: 0, max: 1, step: 0.01, value: c.volume, disabled: !c.audio, title: 'Volume', oninput: (e) => set(() => { c.volume = Number(e.target.value); }, 'none') }))),
       slider('Speed', 'speed', 0.25, 2, 0.05, (v) => `${v.toFixed(2)}×`)));
   }
 
@@ -1910,7 +1911,7 @@ function textStyleEditor(st, change) {
     h('div', { class: 'row' },
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.bg, onchange: (e) => c((s) => { s.bg = e.target.checked; }) }), 'Background bar'),
       h('input', { type: 'color', value: st.bgColor, oninput: (e) => c((s) => { s.bgColor = e.target.value; }) }),
-      h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: st.bgOpacity, title: 'Bar opacity', oninput: (e) => c((s) => { s.bgOpacity = Number(e.target.value); }) })),
+      h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: st.bgOpacity, title: 'Bar opacity', 'aria-label': 'Bar opacity', oninput: (e) => c((s) => { s.bgOpacity = Number(e.target.value); }) })),
   );
   return wrap;
 }
@@ -2091,9 +2092,10 @@ function pageLyrics() {
     ] : null);
 
   page.append(
-    h('div', { class: 'row', style: { marginBottom: '10px' } }, h('div', { class: 'grow' }, h('h2', {}, 'Lyrics')),
+    h('div', { class: 'row', style: { marginBottom: '10px' } }, h('div', { class: 'grow' }, h('h2', {}, 'Lyrics'), h('p', { class: 'hint' }, 'Words from ProPresenter, shown on the wall.')),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: S.sample, onchange: (e) => { S.sample = e.target.checked; preview.setLive(withSampleLive(S.live)); } }), 'Sample text in the preview'),
-      h('button', { class: `btn lyr${S.live.lyrics.on ? ' on' : ''}`, onclick: () => cmd('lyrics', 'toggle').then(() => renderPage()) }, S.live.lyrics.on ? 'Lyrics on the wall: ON' : 'Lyrics on the wall: OFF')),
+      ly.source === 'off' ? h('span', { class: 'pill' }, 'Lyrics are turned off: choose where they come from below')
+        : h('button', { class: `btn lyr${S.live.lyrics.on ? ' on' : ''}`, onclick: () => cmd('lyrics', 'toggle').then(() => renderPage()) }, S.live.lyrics.on ? 'Lyrics are showing: press to hide' : 'Lyrics are hidden: press to show')),
     h('div', { style: { maxWidth: '760px' } }, previewBlock('On the wall')),
     h('div', { class: 'two-col', style: { marginTop: '14px', gridTemplateColumns: '1fr 1fr' } }, source, look));
   queueMicrotask(renderLyricsBoxFields);
@@ -2129,10 +2131,10 @@ function pageTriggers() {
       : t.action === 'clear'
       ? h('select', { onchange: (e) => edit(() => { t.layer = e.target.value; }, { render: 'none' }) }, [...layersOf().map((l) => [l.id, l.name]), ['lyrics', 'Lyrics'], ['all', 'Everything']].map(([v, l]) => h('option', { value: v, selected: t.layer === v }, l)))
       : h('select', { onchange: (e) => edit(() => { t.cueId = e.target.value; }, { render: 'none' }) }, h('option', { value: '' }, '— pick a cue —'), cueOptions(t.cueId))),
-    h('td', {}, h('button', { class: 'btn small danger', onclick: () => edit((s) => { s.triggers = s.triggers.filter((x) => x.id !== t.id); }) }, ic('x', 's')))));
+    h('td', {}, h('button', { class: 'more', title: 'More', 'aria-label': 'More for this rule', onclick: (e) => { const r = e.currentTarget.getBoundingClientRect(); popMenu(r.left - 140, r.bottom + 4, [{ label: 'Delete rule', icon: 'trash', danger: true, onclick: () => edit((s) => { s.triggers = s.triggers.filter((x) => x.id !== t.id); }) }]); } }, ic('more', 's')))));
   page.append(
-    h('div', { class: 'row' }, h('div', { class: 'grow' }, h('h2', {}, 'ProPresenter cues'),
-      h('p', { class: 'hint' }, 'Fire wall cues automatically when ProPresenter reaches a slide group, a song, or some slide text. Group and song rules fire once when you arrive, not on every slide.')),
+    h('div', { class: 'row' }, h('div', { class: 'grow' }, h('h2', {}, 'Triggers'),
+      h('p', { class: 'hint' }, 'Fire wall cues or scenes automatically when ProPresenter reaches a slide group, a song, or some slide text. Group and song rules fire once when you arrive, not on every slide.')),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: sh.settings.followPP, onchange: (e) => edit((s) => { s.settings.followPP = e.target.checked; }) }), h('b', {}, 'Follow ProPresenter'))),
     h('div', { class: 'card', style: { margin: '10px 0' } },
       h('div', { class: 'row' }, h('span', { class: 'hint', style: { margin: 0 } }, 'Right now:'),
@@ -2150,25 +2152,25 @@ function pageTriggers() {
 function pageMedia() {
   const page = h('div', { class: 'page' });
   const input = h('input', { type: 'file', multiple: true, accept: 'video/*,image/*,audio/*,.mov,.mp4,.m4v,.webm', style: { display: 'none' }, onchange: async (e) => { await uploadFiles([...e.target.files]); renderPage(); } });
-  const zone = h('div', { class: 'dropzone' }, 'Drop videos, pictures and sound files here, or ', h('button', { class: 'btn primary', onclick: () => input.click() }, 'choose files…'), input,
+  const zone = h('div', { class: 'dropzone' }, 'Drop videos, pictures and sound files here, or ', h('button', { class: 'btn primary', onclick: () => input.click() }, 'Add files…'), input,
     h('div', { class: 'hint', style: { marginTop: '8px' } }, 'H.264 or HEVC .mp4/.mov at canvas size or 1080p. HEVC with alpha (.mov) and .webm keep transparency. ProRes and HAP are not supported.'));
   zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('over'); });
   zone.addEventListener('dragleave', () => zone.classList.remove('over'));
   zone.addEventListener('drop', async (e) => { e.preventDefault(); zone.classList.remove('over'); await uploadFiles([...e.dataTransfer.files]); renderPage(); });
   const used = (m) => S.show.cues.filter((c) => c.mediaId === m.id).length;
+  const removeMedia = async (m) => {
+    if (!(await askConfirm({ title: `Remove ${m.name} from this show?`, label: used(m) ? `${used(m)} cue(s) use it and will stop working. The file stays in the library.` : 'It is taken out of this show. The file stays in the library.', okLabel: 'Remove from show', danger: true }))) return;
+    await flushSave();
+    await api(`/api/media/${m.id}`, { method: 'DELETE' }).catch((err) => toast(err.message, true));
+  };
   const grid = h('div', { class: 'media-grid' }, S.show.media.map((m) => {
     const tile = mediaTile(m);
+    const more = h('button', { class: 'more', title: 'More', 'aria-label': `More for ${m.name}`, onclick: (e) => { const r = e.currentTarget.getBoundingClientRect(); popMenu(r.left - 160, r.bottom + 4, [
+      ...layersOf().map((l) => ({ label: `Add to ${l.name}`, icon: 'plus', onclick: () => { edit((s) => { s.cues.push(newCue(l.id, { kind: 'media', mediaId: m.id, name: m.name })); }); toast(`Added to ${l.name}`); } })),
+      'hr', { label: 'Remove from this show…', icon: 'trash', danger: true, onclick: () => removeMedia(m) }]); } }, ic('more', 's'));
     tile.querySelector('.meta').replaceChildren(
-      h('input', { value: m.name, onchange: (e) => edit(() => { m.name = e.target.value || m.name; }, { render: 'none' }) }),
-      h('span', { class: 'hint', style: { margin: 0 } }, `${m.kind} · ${fmtSize(m.size)} · used ${used(m)}×`),
-      h('div', { class: 'row' },
-        h('select', { style: { fontSize: '12px', padding: '3px' }, onchange: (e) => { if (!e.target.value) return; const layer = e.target.value; edit((s) => { s.cues.push(newCue(layer, { kind: 'media', mediaId: m.id, name: m.name })); }); toast(`Added to ${layerById(layer).name}`); } },
-          h('option', { value: '' }, 'Add to…'), layersOf().map((l) => h('option', { value: l.id }, l.name))),
-        h('button', { class: 'btn small danger', onclick: async () => {
-          if (!(await askConfirm({ title: `Remove ${m.name}?`, label: used(m) ? `${used(m)} cue(s) use it and will stop working. The file stays in the library.` : 'It is taken out of this show. The file stays in the library.', okLabel: 'Remove media', danger: true }))) return;
-          await flushSave();
-          await api(`/api/media/${m.id}`, { method: 'DELETE' }).catch((err) => toast(err.message, true));
-        } }, 'Remove')));
+      h('div', { class: 'row' }, h('input', { class: 'grow', value: m.name, 'aria-label': 'Name', onchange: (e) => edit(() => { m.name = e.target.value || m.name; }, { render: 'none' }) }), more),
+      h('span', { class: 'hint', style: { margin: 0 } }, `${m.kind} · ${fmtSize(m.size)} · used ${used(m)}×`));
     return tile;
   }));
   page.append(h('h2', {}, 'Media'), zone, S.show.media.length ? grid : h('div', { class: 'empty-note' }, 'Nothing here yet.'));
@@ -2285,7 +2287,7 @@ function pageSettings() {
   const adv = h('details', { class: 'adv', open: S.advOpen }, h('summary', {}, ic('settings', 's'), 'Advanced'), h('div', { class: 'adv-body' }, offsets, remote, companion));
   adv.addEventListener('toggle', () => { S.advOpen = adv.open; });
 
-  page.append(h('h2', {}, 'Settings'), h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(420px, 1fr))', gap: '14px', marginTop: '10px' } }, out, audio, shows), layersCard(), adv);
+  page.append(h('h2', {}, 'Settings'), h('div', { class: 'stack' }, out, audio, shows, layersCard(), adv));
   return page;
 }
 function copyRow(text, label) {
@@ -2308,7 +2310,7 @@ async function loadShows() {
     h('td', { class: 'hint' }, `${s.cues} cues · ${new Date(s.modified).toLocaleString()}`),
     h('td', { style: { textAlign: 'right' } }, s.slug !== current ? [
       h('button', { class: 'btn small', onclick: () => openShow(s) }, 'Open'), ' ',
-      h('button', { class: 'btn small danger', onclick: () => deleteShow(s) }, 'Delete'),
+      h('button', { class: 'more', title: 'More', 'aria-label': `More for ${s.name}`, onclick: (e) => { const r = e.currentTarget.getBoundingClientRect(); popMenu(r.left - 140, r.bottom + 4, [{ label: 'Delete show…', icon: 'trash', danger: true, onclick: () => deleteShow(s) }]); } }, ic('more', 's')),
     ] : null)))));
 }
 async function newShow(copy, folder, from) {

@@ -649,3 +649,80 @@ body.dragging-media .addcue { border-color: var(--sel); color: var(--text); back
 .tb { min-width: 52px; padding: 6px 6px 4px; }
 @media (max-width: 1400px) { .showname { max-width: 150px; margin-right: 4px; } .tb { min-width: 46px; font-size: 11px; } .tb-check span, .spill { font-size: 11px; } .spill { padding: 4px 7px; } .bigbtn.huge { min-width: 128px; } }
 .modeseg { flex-wrap: nowrap; }
+
+/* =====================================================================
+   Group 3: the look. Panels are told apart by background steps, colour is a stripe plus a light tint.
+   ===================================================================== */
+body { font-size: var(--t3); }
+h2 { font-size: var(--t5); font-weight: 700; }
+.side { background: var(--s2); border-right: 0; }
+.right { background: var(--s2); }
+.centre { border-right: 0; background: var(--s1); }
+.rowhead { background: var(--s2); border-top: 0; border-bottom: 0; min-height: 36px; }
+.layerstrip { background: var(--s2); border-top: 0; }
+.striphead { background: var(--s3); border-bottom: 0; }
+.lane { border-bottom: 0; background: var(--s2); margin-bottom: 2px; }
+.lane-head { border-right: 0; }
+.bin { background: var(--s2); border-top: 0; }
+.binhead { border-bottom: 0; background: var(--s3); }
+.transport, .master { background: var(--s3); }
+.card { background: var(--s2); border: 0; border-radius: var(--r3); }
+.modal { background: var(--s3); border: 0; border-radius: var(--r3); }
+.drawer { background: var(--s2); border-left: 0; border-right: 0; }
+.drawer .section { border-top: 0; background: var(--s3); border-radius: var(--r2); padding: var(--sp3); margin-top: var(--sp3); }
+.menu { background: var(--s3); border: 0; }
+.btn { border: 0; background: var(--s4); border-radius: var(--r2); }
+.btn:hover { background: #47474d; }
+.btn.primary { background: var(--sel); }
+.xbtn { background: var(--s4); }
+.cb, .clearall { border: 0; background: var(--s4); }
+.cb:hover, .clearall:hover { background: #47474d; }
+.cb { color: var(--dim); } .cb.active { color: var(--text); } .cb.active::after { height: 4px; }
+.screen-list .screen-card { border: 0; border-left: 5px solid var(--sc); background: var(--s2); }
+table.list th { border-bottom: 0; } table.list td { border-bottom: 1px solid var(--s3); }
+.copyrow { border-bottom: 1px solid var(--s3); }
+details.adv { border: 0; background: var(--s2); border-radius: var(--r3); }
+details.adv[open] > summary { border-bottom: 0; }
+.sh { font-weight: 700; }
+.si.show.cur { font-weight: 700; }
+.pill { border: 0; } .pill.ok { background: #12351d; } .pill.bad { background: #3a1614; }
+
+/* Section headers and scene labels: a stripe and a light tint, not a full fill */
+.svchead { background: color-mix(in srgb, var(--hc) 16%, var(--s2)); border: 0; min-height: 36px; box-shadow: inset 4px 0 0 var(--hc); }
+.svchead .tag { display: none; }
+.svchead .meta { color: var(--dim); }
+.svchead b { font-size: var(--t4); font-weight: 700; }
+.cue.scene .lb { background: color-mix(in srgb, var(--lb) 28%, var(--s3)); box-shadow: inset 4px 0 0 var(--lb); padding-left: 12px; }
+.cue.mini .lb { background: color-mix(in srgb, var(--lb) 35%, var(--s3)); }
+.rowhead .tag { width: 4px; }
+
+/* Destructive: solid danger, white text. Cancel stays the default focus. */
+.btn.danger { background: var(--danger); color: #fff; }
+.btn.danger:hover { background: #d8382f; }
+.menu button.danger { color: #ff8a80; } .menu button.danger:hover { background: var(--danger); color: #fff; }
+button.more { display: inline-flex; padding: 4px 6px; border-radius: var(--r1); color: var(--dim); }
+button.more:hover { background: var(--s4); color: var(--text); }
+
+/* Lane tiles: gear on hover */
+.cue.mini .gear { display: inline-flex; position: absolute; right: 2px; top: 2px; z-index: 4; width: 20px; height: 20px; align-items: center; justify-content: center; background: rgba(0,0,0,.65); border-radius: var(--r1); opacity: 0; margin: 0; }
+.cue.mini:hover .gear { opacity: 1; }
+.cue.mini .lb .gear { opacity: 0; }
+
+/* Pages: one centred column, same alignment on every page */
+.page { padding: var(--sp5) max(var(--sp5), calc((100% - 1100px) / 2)) var(--sp6); }
+.page > * { max-width: none; margin-left: 0; margin-right: 0; }
+.stack { display: flex; flex-direction: column; gap: var(--sp4); margin-top: var(--sp3); }
+.stack .card > h3:first-child, .page > .card > h3:first-child { font-size: var(--t4); text-transform: none; letter-spacing: 0; color: var(--text); margin-bottom: var(--sp2); }
+.stack details.adv { margin-top: 0; }
+.stack .adv-body { grid-template-columns: 1fr; }
+details.adv .adv-body { grid-template-columns: 1fr; }
+.media-grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--sp3); }
+.media-item { background: var(--s2); border: 0; border-radius: var(--r3); }
+.media-item .meta .row { flex-wrap: nowrap; }
+.checker-bg, .media-item .th.checker, .modal .th.checker { background-color: #222; background-image: linear-gradient(45deg, #333 25%, transparent 25%), linear-gradient(-45deg, #333 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #333 75%), linear-gradient(-45deg, transparent 75%, #333 75%); background-size: 16px 16px; background-position: 0 0, 0 8px, 8px -8px, -8px 0; }
+
+/* Media bin header: hint never cut */
+.binhead .drophint { flex: 0 1 auto; white-space: nowrap; overflow: visible; }
+.binhead .search { flex: 1 1 100px; max-width: 200px; }
+.binhead .binfilter { margin-left: auto; }
+#alertsFloat { top: auto; bottom: 72px; }
