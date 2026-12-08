@@ -24,6 +24,9 @@ Only the Lead edits this file; owners send it updates.
 | 8 | Show saving (atomic), shows list/new/open | ✅ automated | ❌ | ❌ | |
 | 8a | Quit asks once; Cancel keeps running (#26) | n/a | ✅ 0.1.0 (Dec 8): asks once, Cancel keeps it running | ❌ | |
 | 8b | Recovery after crash or restart restores the wall | ✅ automated (engine) | ❌ | ❌ | Backgrounds, cameras, graphics, lyrics on/off, blackout, brightness come back; play-once clips don't restart. Auto-relaunch after a full app crash not built yet |
+| 8c | In-app update (Check for Updates → Install) | n/a | ✅ 0.1.0 → 0.2.0 on the user's Mac (Dec 8) | ❌ | Roll Back not yet tried |
+| 11 | Numbered layers (single/stack, add/rename/reorder), 0.1 show conversion | ✅ 54 tests + Chromium renderer/control checks | ❌ re-check on 0.2.0 | ❌ | Rows 2–8 were verified on 0.1.0; the playback core changed in 0.2.0, so re-check them |
+| 12 | Service list: scenes, sections, Space/arrows, /api/next·prev, scene editor | ✅ automated + Chromium | ❌ | ❌ | |
 | 9 | 8-hour soak, memory/CPU | ✅ 10 min (286 cmds, p95 4 ms, no growth) | ❌ | ❌ | scripts/soak.mjs; 8 h run on the Mac Studio still needed |
 | 10 | Volunteer can run a service from the guide | ❌ | ❌ | ❌ | |
 
