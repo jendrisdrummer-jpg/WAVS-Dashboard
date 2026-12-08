@@ -19,12 +19,12 @@ Only the Lead edits this file; owners send it updates.
 | 5d | Blackout | ✅ | ✅ (Dec 8) | ❌ | |
 | 6b | Transparency (PNG, webm VP9, HEVC alpha) | ✅ PNG/SVG | ❌ | ❌ | HEVC alpha unverified |
 | 6c | Audio to the chosen output device | ❌ | ❌ | ❌ | |
-| 7 | Companion HTTP | ✅ automated | ❌ | ❌ | |
+| 7 | Companion HTTP | ✅ automated (graphic off fixed, #31) | ❌ | ❌ | |
 | 7b | Companion OSC | ✅ automated | ❌ | ❌ | |
 | 8 | Show saving (atomic), shows list/new/open | ✅ automated | ❌ | ❌ | |
 | 8a | Quit asks once; Cancel keeps running (#26) | n/a | ❌ first build asked twice; fix in later build, retest | ❌ | |
 | 8b | Recovery after crash or restart restores the wall | ✅ automated (engine) | ❌ | ❌ | Backgrounds, cameras, graphics, lyrics on/off, blackout, brightness come back; play-once clips don't restart. Auto-relaunch after a full app crash not built yet |
-| 9 | 8-hour soak, memory/CPU | ❌ | ❌ | ❌ | |
+| 9 | 8-hour soak, memory/CPU | ✅ 10 min (286 cmds, p95 4 ms, no growth) | ❌ | ❌ | scripts/soak.mjs; 8 h run on the Mac Studio still needed |
 | 10 | Volunteer can run a service from the guide | ❌ | ❌ | ❌ | |
 
 _Last updated: Dec 8, 2026_
