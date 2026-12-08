@@ -83,6 +83,13 @@ function createOutput(plan) {
   });
   win.setMenuBarVisibility(false);
   win.loadURL(`http://127.0.0.1:${PORT}/output`);
+  // The output only goes away when the app quits or Output on is turned off (that path uses
+  // destroy(), which skips 'close'). Cmd+W or Window > Close on the output must not blank the wall.
+  win.on('close', (e) => {
+    if (quitting) return;
+    e.preventDefault();
+    if (control && !control.isDestroyed()) { if (control.isMinimized()) control.restore(); control.show(); control.focus(); }
+  });
   win.on('closed', () => { if (output === win) { output = null; appliedPlan = ''; } });
   // Fullscreen is applied only after the window is shown: simple fullscreen on a hidden window
   // can misbehave. If ready-to-show never comes (page failed to paint), show it anyway.
