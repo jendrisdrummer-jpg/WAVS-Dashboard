@@ -1,6 +1,6 @@
 # WAVS Wall: releasing, updating, rolling back
 
-Versions are `0.x.y` until the event. Release candidates are tagged `wall-v0.x.y-rc.N`; the final one is `wall-v1.0.0` (Dec 26, after the release-gatekeeper says GO). The Lead approves every tag; nobody else tags or publishes.
+Versions are `0.x.y` until the event. Release candidates are tagged `wall-v0.x.y-rc.N`; the final one is `wall-v1.0.0` (Dec 26, after the release-gatekeeper says GO). The Lead approves every release (pushing a version bump publishes it); nobody else tags, bumps the version on the release branch or publishes.
 
 ## What a release contains
 
@@ -16,21 +16,31 @@ The updater reads `GET /repos/jendrisdrummer-jpg/WAVS-Dashboard/releases?per_pag
 
 The zip is made by electron-builder's own mac zip target, which keeps the app bundle's symlinks and the ad-hoc signature intact. Do not re-zip the app by hand (Finder's "Compress" or a plain `zip` can break the Electron frameworks' symlinks and the signature, and the app then will not open). Builds are universal and ad-hoc signed (`identity: "-"`); there is no Apple Developer ID.
 
-## Cutting a release (the Lead)
+## How a release happens (automatic)
 
-1. Make sure `npm test` in `apps/wavs-wall` is green and the work is merged to the branch you are releasing from.
-2. Set `version` in `apps/wavs-wall/package.json` to X.Y.Z (for a release candidate, `X.Y.Z-rc.N`).
-3. Add a `## X.Y.Z` section at the top of `apps/wavs-wall/CHANGELOG.md`, in plain English. The heading must be exactly the version. It becomes the release notes; the job fails if it is missing.
-4. Commit and push.
-5. Publish, any of these ways:
-   - **GitHub website (simplest):** Releases → Draft a new release → "Choose a tag": type `wall-vX.Y.Z` (create new tag) → Target: the branch to release → Publish. The workflow builds on a Mac and attaches the .dmg and .zip (about 15 minutes); notes come from CHANGELOG.md if left empty.
-   - **One click (works from any branch, no tag push needed):** GitHub → Actions → "WAVS Wall Mac app" → Run workflow → pick the branch, tick "release" → Run. The workflow creates the tag `wall-v<package.json version>` on that commit.
-   - Or tag and push: `git tag wall-vX.Y.Z && git push origin wall-vX.Y.Z`
-   (release candidates: `wall-v0.2.0-rc.1`)
-6. Watch the "WAVS Wall Mac app" run in the Actions tab. It runs the tests, builds the .dmg and .zip on a Mac runner, checks that the tag version equals the `package.json` version (fails if not), then creates the Release. If the tag and `package.json` disagree: fix `package.json`, delete the tag (`git push origin :refs/tags/wall-vX.Y.Z`), tag again.
-7. Open the Release page and check both files are attached. Then on a Mac: Check for Updates... should offer it.
+1. Make sure `npm test` in `apps/wavs-wall` is green.
+2. Bump `version` in `apps/wavs-wall/package.json` to X.Y.Z (for a release candidate, `X.Y.Z-rc.N`).
+3. Add a `## X.Y.Z` section at the top of `apps/wavs-wall/CHANGELOG.md`, in plain English. The heading must be exactly the version. It becomes the release notes; the job fails with a clear error if it is missing.
+4. Commit and push to the branch `claude/clever-cannon-y09gz3` (or to the default branch).
+5. GitHub tests, builds the .dmg and .zip on a Mac runner (about 15 minutes) and publishes the Release `wall-vX.Y.Z` (`-rc.` versions as pre-release). Nothing to click on GitHub. The user then sees Update Available in the app and installs it with one click; updates never install by themselves.
 
-Without a tag, every push touching `apps/wavs-wall` still builds and uploads the dmg and zip as a run artifact (Actions run page, "Artifacts"), which is how to try a build without releasing. Running the workflow by hand with "release" ticked publishes from whichever branch or tag you pick.
+The release job runs after every push to those two branches but only acts when the version in `package.json` has no complete Release yet: no Release `wall-vX.Y.Z`, or one that is missing `WAVS-Wall-X.Y.Z.dmg` or `WAVS-Wall-X.Y.Z-mac.zip` (then the missing file is attached). If the Release already has both files, the job ends green without doing anything, so ordinary pushes and merges never re-release. Pushes to any other branch only run the tests and build (artifact, no Release).
+
+Watch the "WAVS Wall Mac app" run in the Actions tab, open the Release page, check both files are attached, then on a Mac: Check for Updates... should offer it. A Release made by the workflow does not start a second workflow run.
+
+After the Dec 22 feature freeze, only bump the version for a P0/P1 fix the Lead approved. From Dec 26 the freeze rule below applies. Pushing a version bump to the release branch publishes immediately, so the Lead (and after the freeze, only the Lead, and for 1.0.0 only after the release-gatekeeper says GO) decides when a bump is pushed.
+
+## Manual ways to publish (fallbacks)
+
+Use these if the automatic path is not wanted or not working (steps 1 to 4 above first, with the version set and CHANGELOG written):
+
+- **GitHub website:** Releases > Draft a new release > "Choose a tag": type `wall-vX.Y.Z` (create new tag) > Target: the branch to release > Publish. The workflow builds on a Mac and attaches the .dmg and .zip; notes come from CHANGELOG.md if left empty.
+- **One click:** GitHub > Actions > "WAVS Wall Mac app" > Run workflow > pick the branch, tick "release" > Run. The workflow creates the tag `wall-v<package.json version>` on that commit.
+- **Tag and push:** `git tag wall-vX.Y.Z && git push origin wall-vX.Y.Z` (release candidates: `wall-v0.2.0-rc.1`).
+
+All paths check that the tag version equals the `package.json` version (fails if not). If they disagree: fix `package.json`, delete the tag (`git push origin :refs/tags/wall-vX.Y.Z`), tag again.
+
+Without a release, every push touching `apps/wavs-wall` still builds and uploads the dmg and zip as a run artifact (Actions run page, "Artifacts"), which is how to try a build without releasing.
 
 ## Installing the first time (Mac Studio)
 
