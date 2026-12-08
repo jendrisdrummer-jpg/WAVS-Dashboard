@@ -2,11 +2,13 @@
  * WAVS Wall for Mac: runs the engine, opens the control window, and puts the output window
  * fullscreen on the display that feeds the LED processor.
  */
+import * as electron from 'electron';
 import { app, BrowserWindow, Menu, dialog, powerMonitor, powerSaveBlocker, screen, session, shell, systemPreferences } from 'electron';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createWall } from '../engine/server.js';
+import { createUpdater } from './updater.mjs';
 
 const PORT = Number(process.env.WAVS_WALL_PORT || 7300);
 const OSC_PORT = Number(process.env.WAVS_WALL_OSC || 7000);
@@ -374,9 +376,42 @@ function createControl() {
   watchRenderer(control, 'Control');
 }
 
+/*
+ * Updates (WAVS Wall > Check for Updates…). Never installs on its own: the launch check only changes
+ * the menu label. Installing quits through the normal quit path without the question, because the
+ * operator already confirmed in the update dialog.
+ */
+const updater = createUpdater({
+  electron,
+  log,
+  logFile: () => logFile(),
+  dataDir: DATA_DIR,
+  getControl: () => control,
+  onMenuChange: () => buildMenu(),
+  quitWithoutAsking: (why) => {
+    log(`QUIT for ${why} (operator confirmed in the update dialog)`);
+    quitConfirmed = true;
+    app.quit();
+  },
+});
+
 function buildMenu() {
   const template = [
-    { role: 'appMenu' },
+    {
+      label: app.name,
+      submenu: [
+        { role: 'about' },
+        ...updater.menuItems(),
+        { type: 'separator' },
+        { role: 'services' },
+        { type: 'separator' },
+        { role: 'hide' },
+        { role: 'hideOthers' },
+        { role: 'unhide' },
+        { type: 'separator' },
+        { role: 'quit' },
+      ],
+    },
     { role: 'editMenu' },
     {
       label: 'Wall',
@@ -432,6 +467,7 @@ app.whenReady().then(async () => {
   buildMenu();
   createControl();
   placeOutput();
+  updater.start();
 
   let last = JSON.stringify(wall.show.settings.output);
   wall.events.on('settings', (s) => {

@@ -10,7 +10,7 @@
     "start": "electron .",
     "browser": "node bin/start.js",
     "test": "node --test test/*.test.js",
-    "dist": "electron-builder --mac --universal",
+    "dist": "electron-builder --mac --universal --publish never",
     "dist:dir": "electron-builder --mac --dir"
   },
   "engines": {
@@ -36,7 +36,18 @@
     "mac": {
       "category": "public.app-category.video",
       "target": [
-        "dmg"
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "universal"
+          ]
+        }
       ],
       "hardenedRuntime": false,
       "gatekeeperAssess": false,
@@ -45,7 +56,11 @@
         "NSMicrophoneUsageDescription": "WAVS Wall does not record audio; macOS asks because capture devices can carry sound.",
         "NSLocalNetworkUsageDescription": "WAVS Wall talks to ProPresenter and Bitfocus Companion on your network."
       },
-      "identity": "-"
+      "identity": "-",
+      "artifactName": "WAVS-Wall-${version}-mac.${ext}"
+    },
+    "dmg": {
+      "artifactName": "WAVS-Wall-${version}.${ext}"
     }
   }
 }
