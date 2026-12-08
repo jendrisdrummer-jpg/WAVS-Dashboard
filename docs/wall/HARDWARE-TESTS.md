@@ -59,8 +59,8 @@ Expected time: about 45 minutes. One screen is fine. A second screen (TV or moni
 **A5. The two windows**
 - Do: look at your screen.
 - Expect: a large window called **WAVS Wall** (the control window, with Live / Screens / Lyrics / ProPresenter cues / Media / Settings across the top),
-  and a smaller window called **WAVS Wall Output** (black, about 960×400). With only one screen the output is a normal window, not fullscreen.
-  If you can't see the output window, look behind the control window or use the **Window** menu.
+  and a smaller window (black, about 960×400) with **no title bar** (frameless). With only one screen the output is a small window, not fullscreen.
+  If you can't see the output window, look behind the control window or use the **Window** menu: it is listed there as **WAVS Wall Output**.
 - [ ] Pass  [ ] Fail  Note: ____________________
 
 **A6. Status dots**
@@ -145,12 +145,23 @@ Expected time: about 45 minutes. One screen is fine. A second screen (TV or moni
 **A19a. Cancel quitting**
 - Do: with the background playing, press **⌘Q**. When asked "Quit WAVS Wall?", click **Cancel**. Then click **Blackout** twice.
 - Expect: the app stays open, the output keeps showing the background, the green **Output** dot stays green, and Blackout still works.
+  Repeat with **Dock > Quit** and with the red close button: each asks exactly once.
 - [ ] Pass  [ ] Fail  Note: ____________________
 
 **A19b. Quit and relaunch**
-- Do: press **⌘Q** and click **Quit WAVS Wall**. Write down if the question was asked twice. Open WAVS Wall again.
+- Do: press **⌘Q** and click **Quit WAVS Wall**. Write down if the question was asked twice (it must be asked exactly once). Repeat the quit with **Dock > Quit** and with the red close button; each asks exactly once. Open WAVS Wall again.
 - Expect: the app opens normally, and all your cards (background, video, logo, camera) are still in their rows.
   **Known for this build:** the wall starts empty; you have to click the background again. Note whether it started empty or not.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**A19c. Close the output window**
+- Do: with the output as a small window and a background playing: click the output window, press **⌘W**, then **Window > Close**.
+- Expect: the output stays, the background keeps playing, the control window comes forward, and no quit question appears.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**A19d. Close the control window, then Cancel**
+- Do: on the control window: press **⌘W** and click **Cancel**. Then **Window > Close** and click **Cancel**.
+- Expect: asked exactly once each time. After Cancel everything keeps running (background, output, Output dot).
 - [ ] Pass  [ ] Fail  Note: ____________________
 
 ### Second screen (bonus: only if you have a TV or monitor to plug in)
@@ -167,7 +178,7 @@ Expected time: about 45 minutes. One screen is fine. A second screen (TV or moni
 
 **A22. Unplug the second screen**
 - Do: with a background playing, unplug the second screen. Wait 10 seconds. Plug it back in. Wait 10 seconds.
-- Expect: when unplugged, the output becomes a small window on your Mac's screen. When plugged back in, it goes back to fullscreen on the second screen. Note whether the background restarted from the beginning.
+- Expect: when unplugged, the output becomes a small window on your Mac's screen. When plugged back in, it goes back to fullscreen on the second screen. The background (and a playing clip, and its sound) must NOT restart from the beginning; note if it did. Within 10 seconds of replugging, the output is back fullscreen. Repeat the test pattern check (B5/B6 equivalent) if you can.
 - [ ] Pass  [ ] Fail  [ ] Skipped  Note: ____________________
 
 ---
@@ -187,6 +198,11 @@ Expected time: about 3 hours (including the 2-hour run). Install the app the sam
 - Do: in WAVS Wall: **Settings > Output to the LED processor**. Make sure **Output on** is ticked and **In a window (for testing)** is not. In the list, choose the VX400 display (not the one marked "· main").
 - Expect: the list entry for the VX400 shows **1920×1080**. The output goes fullscreen on the wall display; there's no menu bar, dock or mouse pointer on the wall.
 - [ ] Pass  [ ] Fail  Note: list shows ____________________
+
+**B2a. ⌘W on the wall**
+- Do: click on the wall display, then press **⌘W**.
+- Expect: the wall stays fullscreen; nothing changes.
+- [ ] Pass  [ ] Fail  Note: ____________________
 
 **B3. Identify**
 - Do: click **Identify**.
@@ -226,7 +242,7 @@ Expected time: about 3 hours (including the 2-hour run). Install the app the sam
 
 **B9. Unplug and replug the wall display**
 - Do: with a background and a logo on, unplug the cable to the VX400 for 10 seconds, then plug it back in. Time how long until the picture is back.
-- Expect: when unplugged, the output moves to a small window on the operator monitor (that's fine). After plugging back in, the output is fullscreen on the wall again within 10 seconds, with the background and logo, and the test pattern still lines up (repeat B5 quickly). Note whether the background restarted from the beginning.
+- Expect: when unplugged, the output moves to a small window on the operator monitor (that's fine). After plugging back in, the output is fullscreen on the wall again within 10 seconds, with the background and logo, and the test pattern still lines up (repeat B5 quickly). The background and any playing clip (and its sound) must NOT restart; note if they did. Then B5 and B6 must still pass.
 - [ ] Pass  [ ] Fail  Note: seconds to recover ____
 
 **B10. Mac doesn't sleep**
@@ -248,9 +264,10 @@ Expected time: about 3 hours (including the 2-hour run). Install the app the sam
 
 **B13. Capture unplug and replug**
 - Do: with the camera on the wall, unplug the USB capture for 10 seconds, plug it back in, wait 10 seconds.
-- Expect: the camera picture comes back by itself, or comes back after clicking the camera card off and on.
-  If it doesn't come back either way: **Settings > Reload output** and write down whether that brought it back.
-- [ ] Pass  [ ] Fail  Note: came back by: [ ] itself [ ] card off/on [ ] Reload output [ ] not at all
+- Expect: within about 1 second of unplugging, the wall's camera area goes transparent (the background shows through) and the operator preview shows "Camera disconnected: retrying…". After replugging, the picture comes back by itself within a few seconds.
+  If it doesn't come back by itself: try turning the camera card off and on, and note whether that fixes it. If it still doesn't: **Settings > Reload output** and write down whether that brought it back.
+  Also check: capture lyrics come back after the replug; after a cleared camera cue, the device is released (another app such as Photo Booth can open it); and losing the signal (cable from the ATEM unplugged, USB still in) behaves the same way. Note any difference.
+- [ ] Pass  [ ] Fail  Note: came back by: [ ] itself [ ] card off/on [ ] Reload output [ ] not at all; lyrics back [ ] yes [ ] no; device released [ ] yes [ ] no; signal loss same [ ] yes [ ] no
 
 ### ProPresenter 7
 
@@ -277,8 +294,8 @@ Expected time: about 3 hours (including the 2-hour run). Install the app the sam
 ### Bitfocus Companion
 
 **B18. The right address**
-- Do: **Settings > Bitfocus Companion / Stream Deck**. Compare the IP shown in the URLs with **System Settings > Network > Ethernet** on the Mac Studio.
-- Expect: they are the same IP (not one starting with 169.254).
+- Do: **Settings > Bitfocus Companion / Stream Deck**. Compare the IP shown in the URLs with **System Settings > Network > Ethernet** (or Wi-Fi) on the Mac Studio. Settings now prefers the wired/Wi-Fi network address over Thunderbolt Bridge.
+- Expect: they are the same IP (not one starting with 169.254, and not the Thunderbolt Bridge address).
 - [ ] Pass  [ ] Fail  Note: IP shown ________ real IP ________
 
 **B19. HTTP buttons**

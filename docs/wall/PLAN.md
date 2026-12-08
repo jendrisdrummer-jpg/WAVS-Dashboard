@@ -29,8 +29,10 @@
 ### Now (M1)
 - [x] release-manager: get the GitHub .dmg build green (Dec 8, first run)
 - [ ] **User** + output-engineer: launch the Electron app on the user's Mac (Remote Control isn't available for this session, so the user runs it and reports back); fix startup, window and permission problems; add a log file
-- [ ] qa-engineer: write the hardware checklist (`docs/wall/HARDWARE-TESTS.md`); Electron smoke test on the dev Mac
-- [ ] Lead + output-engineer: restore the wall after a crash or restart (keep live state, relaunch on crash)
+- [x] qa-engineer: write the hardware checklist (`docs/wall/HARDWARE-TESTS.md`); Electron smoke test on the dev Mac
+- [x] Lead: restore the wall after a restart (engine, Dec 8)
+- [ ] output-engineer: relaunch automatically after a full app crash; operator-ux: show "restored after restart" on the control page
+- [x] Fixed in code (verify on Mac): #26 quit, #27 capture replug, #28 display replug, #29 fullscreen churn, #30 Companion IP
 ### Next (M2)
 - [ ] integrations-engineer: real ProPresenter test; Companion button page
 - [ ] qa-engineer: 8-hour soak script and run; performance numbers on the Mac Studio

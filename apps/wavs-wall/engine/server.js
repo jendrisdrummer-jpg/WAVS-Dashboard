@@ -104,7 +104,44 @@ export function createWall(opts = {}) {
   function liveChanged() {
     // Coalesce bursts (e.g. a trigger firing several things) into one message.
     if (liveTimer) return;
-    liveTimer = setImmediate(() => { liveTimer = null; broadcast({ type: 'live', live }); });
+    liveTimer = setImmediate(() => { liveTimer = null; broadcast({ type: 'live', live }); saveLiveSoon(); });
+  }
+
+  // ---------- Recovery: remember what's on the wall, so a crash or restart brings it back ----------
+  const liveFile = path.join(dataDir, 'live.json');
+  let liveSaveTimer = null;
+  function liveSnapshot() {
+    return { slug, at: Date.now(), layers: live.layers, lyricsOn: live.lyrics.on, blackout: live.blackout, master: live.master };
+  }
+  function writeLiveSync() {
+    fs.writeFileSync(liveFile + '.tmp', JSON.stringify(liveSnapshot()));
+    fs.renameSync(liveFile + '.tmp', liveFile);
+  }
+  function saveLiveSoon() {
+    if (liveSaveTimer) return;
+    liveSaveTimer = setTimeout(() => { liveSaveTimer = null; try { writeLiveSync(); } catch (err) { log(`Could not save live state: ${err.message}`); } }, 300);
+  }
+  /**
+   * Put back what was on the wall. Backgrounds, cameras, graphics, lyrics on/off, blackout and brightness
+   * come back. A clip that plays once does not (restarting a walk-in video with sound mid-service is worse than
+   * leaving it off), unless it loops. Old snapshots (over 12 hours) are ignored.
+   */
+  function restoreLive() {
+    let snap;
+    try { snap = JSON.parse(fs.readFileSync(liveFile, 'utf8')); } catch { return false; }
+    if (!snap || snap.slug !== slug || !(Date.now() - snap.at < 12 * 3600_000)) return false;
+    const ok = (l) => l && typeof l.cueId === 'string' && show.cues.some((c) => c.id === l.cueId);
+    const take = (l) => { live.seq++; return { cueId: l.cueId, seq: live.seq, at: Date.now() }; };
+    const L = snap.layers || {};
+    for (const k of ['bg', 'camera']) if (ok(L[k])) live.layers[k] = take(L[k]);
+    if (ok(L.video) && show.cues.find((c) => c.id === L.video.cueId)?.loop) live.layers.video = take(L.video);
+    live.layers.graphics = (Array.isArray(L.graphics) ? L.graphics : []).filter(ok).map(take);
+    if (typeof snap.lyricsOn === 'boolean') live.lyrics.on = snap.lyricsOn;
+    if (typeof snap.blackout === 'boolean') live.blackout = snap.blackout;
+    if (Number.isFinite(snap.master)) live.master = Math.min(1, Math.max(0, snap.master));
+    live.restored = snap.at;
+    log('Restored what was on the wall before the restart.');
+    return true;
   }
   function showChanged(from = null) {
     rev++;
@@ -258,6 +295,7 @@ export function createWall(opts = {}) {
     if (show.lyrics.source === 'network' && show.lyrics.pp.host) feed.connect(show.lyrics.pp.host, show.lyrics.pp.port);
     else feed.connect(null);
   }
+  if (opts.restore !== false) restoreLive();
   applyLyricsSource();
 
   // ---------- HTTP ----------
@@ -526,7 +564,9 @@ export function createWall(opts = {}) {
     },
     async stop() {
       clearTimeout(saveTimer);
+      clearTimeout(liveSaveTimer);
       try { writeSync(); } catch { /* ignore */ }
+      try { writeLiveSync(); } catch { /* ignore */ }
       feed.stop();
       osc?.close();
       for (const c of clients) c.terminate();

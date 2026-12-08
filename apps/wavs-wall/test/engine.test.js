@@ -314,3 +314,33 @@ test('Companion address: LAN first, Thunderbolt Bridge / link-local last', () =>
   });
   assert.deepEqual(ips, ['10.0.0.25', '192.168.1.40', '100.80.1.2', '169.254.10.2']);
 });
+
+test('recovery: after a restart the wall comes back (but a play-once clip does not restart)', async () => {
+  const dataDir = tmp();
+  const opts = { dataDir, port: 0, oscPort: false, log: () => {} };
+  let wall = createWall(opts);
+  let base = `http://127.0.0.1:${await wall.start()}`;
+  const st = await get(`${base}/api/state`);
+  await put(`${base}/api/show`, { show: { ...st.show, lyrics: { ...st.show.lyrics, source: 'off' }, cues: [
+    { id: 'bg', name: 'Loop', layer: 'bg', kind: 'color' },
+    { id: 'logo', name: 'Logo', layer: 'graphics', kind: 'color' },
+    { id: 'clip', name: 'Walk In', layer: 'video', kind: 'color', loop: false },
+  ] } });
+  wall.run('fire', 'Loop');
+  wall.run('fire', 'Logo');
+  wall.run('fire', 'Walk In');
+  wall.run('lyrics', false);
+  wall.run('master', 0.6);
+  await wait(400);
+  await wall.stop();
+  wall = createWall(opts);
+  base = `http://127.0.0.1:${await wall.start()}`;
+  try {
+    assert.equal(wall.live.layers.bg?.cueId, 'bg');
+    assert.deepEqual(wall.live.layers.graphics.map((g) => g.cueId), ['logo']);
+    assert.equal(wall.live.layers.video, null, 'a walk-in video must not restart with sound after a crash');
+    assert.equal(wall.live.lyrics.on, false);
+    assert.equal(wall.live.master, 0.6);
+    assert.ok(wall.live.restored);
+  } finally { await wall.stop(); }
+});
