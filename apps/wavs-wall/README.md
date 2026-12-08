@@ -74,46 +74,53 @@ send ProPresenter's lyrics output (white text on black) into a capture device, a
 
 ## Bitfocus Companion
 
-Use the **Generic: HTTP** module (GET) or **Generic: OSC** (UDP port 7000). *Settings* lists every address with
-this Mac's IP and a Copy button. `NAME` is a cue's name, or `bg/2` (2nd background), or a number.
+Use Companion's **Generic: HTTP Requests** module (GET) or **Generic: OSC** (UDP). WAVS Wall's *Settings* page lists every address with this
+Mac's IP and a Copy button. Full button-by-button guide: `companion/STREAM-DECK-PAGE.md`.
 
-| HTTP GET | OSC | Does |
+**Finding the address.** Port is `7300` (HTTP) and `7000` (OSC) unless you changed them. The Mac's IP is shown in *Settings* (the wired one, such as `192.168.1.40`).
+Without the app: *System Settings > Network > (your connection) > Details*, or in Terminal `ipconfig getifaddr en0` (try `en1` if it prints nothing).
+Companion on the same Mac can use `127.0.0.1`. Base URL: `http://MAC-IP:7300`.
+
+**Terms.** A *layer* is a numbered row of the Layers list; **layer 1 is the top one** (`1`, `layer 1`, `l1` and the layer's own name all work).
+`NAME` is a cue's name (any case), its id, or `layer/3` (3rd cue on that layer). A space in a URL is `%20`.
+
+| Button | HTTP GET | OSC (UDP 7000) |
 |---|---|---|
-| `/api/fire/NAME` | `/wall/fire "NAME"` | Take a cue (graphics toggle). If no cue has that name, a scene with that name is taken instead |
-| `/api/scene/NAME` | `/wall/scene "NAME"` · `/wall/scene 2` · `/wall/scene/NAME` | Take a scene: fires its cues together and takes the wall to its saved state |
-| `/api/graphic/NAME/on` · `/off` | `/wall/graphic/NAME 1` | Set a graphic on or off |
-| `/api/clear/ROW` · `/api/clear` | `/wall/clear "ROW"` · `/wall/clear` | Clear a row (`bg`, `camera`, `video`, `graphics`, `lyrics`) or everything |
-| `/api/next/ROW` · `/api/prev/ROW` | `/wall/next "ROW"` | Step through a row |
-| `/api/blackout` · `/on` · `/off` | `/wall/blackout [1/0]` | Blackout |
-| `/api/lyrics` · `/on` · `/off` | `/wall/lyrics [1/0]` | Lyrics on/off |
-| `/api/master/80` | `/wall/master 0.8` | Wall brightness |
-| `/api/test` | `/wall/test` | Test pattern |
+| Next scene | `/api/next` | `/wall/next` or `/wall/go next` |
+| Previous scene | `/api/prev` | `/wall/prev` or `/wall/go prev` |
+| Fire a scene | `/api/scene/NAME` (name, or its number in the Scenes list) | `/wall/scene "NAME"` · `/wall/scene 2` (integer) · `/wall/scene/NAME` |
+| Fire a cue | `/api/fire/NAME` | `/wall/fire "NAME"` · `/wall/go "NAME"` |
+| Fire a cue on layer N | `/api/fire/NAME/2` (or `/api/fire/NAME/layer%202`) | not available (OSC has no layer argument; use a scene or the cue's own layer) |
+| Clear layer N | `/api/clear/2` | `/wall/clear 2` (integer) · `/wall/clear/2` |
+| Clear everything | `/api/clear` | `/wall/clear` |
+| Blackout | `/api/blackout` (toggle) · `/api/blackout/on` · `/off` | `/wall/blackout` · `/wall/blackout 1` · `/wall/blackout 0` |
+| Lyrics on/off | `/api/lyrics` · `/on` · `/off` | `/wall/lyrics [1/0]` |
+| Next / previous cue on a layer | `/api/next/2` · `/api/prev/2` | `/wall/next 2` · `/wall/prev 2` |
+| Turn a cue on / off | `/api/graphic/NAME/on` · `/off` | `/wall/graphic/NAME 1` · `0` |
+| Wall brightness | `/api/master/80` | `/wall/master 0.8` |
+| Test pattern | `/api/test` | `/wall/test` |
+| Emergency clear | `/api/panic` | `/wall/panic` |
+
+Also accepted: `POST` to the same paths, and `/wall/` may be written `/wavs/`.
+
+**What a button does when something does not exist.** HTTP: nothing changes on the wall and the reply is
+`{"ok":false,"error":"No scene called \"Nope\""}` with status 404 (same for an unknown cue or layer: `No cue called ...`, `No layer called ...`).
+Companion shows this in its connection log; the button itself gives no sign. OSC: nothing changes and the engine writes the error to its log; OSC has no reply.
+Test every button once before the service.
+
+**Behaviour to know.**
+
+- A scene only changes the layers it lists. It does not clear the others, and a clip already playing that the scene wants is left playing.
+- Next stays on the last scene (it does not wrap to the first). Previous stays on the first.
+- Firing a cue that is already on a *single* layer leaves it on; on a *stack* layer it switches it off. Use `/api/clear/N` to take it off.
+- Old 0.1 names such as `/api/clear/bg` only work if a layer has that id. In a 0.2 show use layer numbers.
 
 ### Ready-made Stream Deck page and ProPresenter checklist
 
-- `companion/STREAM-DECK-PAGE.md`: every button (next, previous, blackout, clear, lyrics, test, clear layer 1 to 4, scenes) with text, colour, URL and OSC address, plus 5-minute setup. Plain HTTP buttons cannot show state (a Blackout button cannot turn red by itself).
+- `companion/STREAM-DECK-PAGE.md`: every button with text, colour, URL and OSC address, plus 5-minute setup. Plain HTTP buttons cannot show state (a Blackout button cannot turn red by itself).
 - `companion/PROPRESENTER-SETUP.md`: turning on ProPresenter's network, what to type in the Lyrics page, how to tell it works, group rules, and what to do when the light stays red. Not yet verified against a real ProPresenter 7.
 
-### A button for a scene
-
-A scene is a saved state of the wall (background, camera, video, graphics, lyrics) that one button takes in a single step.
-`NAME` is the scene's name, its number in the Scenes list (`2` is the second scene; `scene/2` also works), or its id.
-A scene's name is not case sensitive. In a URL, write a space as `%20` (`/api/scene/Sunday%20Opening`);
-a name with no spaces is simplest. Scenes can also be taken by a ProPresenter trigger, with no button at all.
-
-**Generic: HTTP module**
-
-1. Add a button and choose *Generic: HTTP* → *GET Request*.
-2. URL: `http://MAC-IP:PORT/api/scene/Opening` (the IP and port are shown in *Settings*, with a Copy button). A number works too: `http://MAC-IP:PORT/api/scene/2`.
-3. Press the button. The reply `{"ok":true,...}` means it worked; `{"ok":false,"error":"No scene called ..."}` (HTTP 404) means the name or number is wrong.
-
-**Generic: OSC module** (UDP port 7000)
-
-1. Add a button and choose *Generic: OSC* → *Send message*. Target IP: this Mac's IP. Target port: `7000`.
-2. Path `/wall/scene`, with one argument: type *string* and value `Opening`, or type *integer* and value `2` for the second scene.
-3. Alternatively put the name in the path and send no argument: `/wall/scene/Opening`.
-
-A scene button does not need clearing first; the scene itself says what to clear. A clip already playing that the scene also wants is left playing, not restarted.
+Verified against a running engine (HTTP and OSC, fake data, no real Companion and no real Stream Deck). Every address above was sent and the wall state checked.
 
 ## Development
 

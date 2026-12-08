@@ -1,6 +1,6 @@
 # WAVS Wall: running a service
 
-Print this page and keep it at the booth. Wall version 0.2.
+Print this page and keep it at the booth. Wall version 0.2.3.
 
 ## Part 1. Running a service
 
@@ -13,8 +13,8 @@ Print this page and keep it at the booth. Wall version 0.2.
    - ProPresenter green: lyrics will work. Red: see "If something goes wrong".
    - Camera green: the camera is connected. Grey means this show does not use one.
 4. Press **Test** (top right). A grid pattern appears on the wall. Check that it fills the whole screen with no black gaps, then press **Test ON** to turn it off.
-5. Know where **Blackout** is: the big button at the top right, next to Test. Pressing it turns the whole wall black at once. Press it again to bring the wall back.
-6. Press Space once to try the first scene, then press **Clear everything** (right side). The wall should go empty.
+5. Know where **Blackout** is: the big button in the top right corner, set apart from Test. Pressing it turns the whole wall black at once, with no questions asked. Press it again to bring the wall back. No key on the keyboard presses it, so typing can never black out the wall.
+6. Press Space once to try the first scene, then press **Clear everything** (right side). The wall should go empty. Try **Panic reset** once too (see below): press and hold it until the red fill reaches the end.
 
 ### During the service
 
@@ -25,7 +25,7 @@ Print this page and keep it at the booth. Wall version 0.2.
 3. **Click a scene tile** to put it on the wall straight away. Click once only: a second click right away is ignored on purpose. To change a scene, use the small gear on the tile or right-click it. Editing never puts anything on the wall.
 4. **One thing by hand:** open the **Layers** strip below the scenes. Each row is a layer (Layer 1 is on top). Click a tile in a row to put it on the wall. On a layer marked "several" (logos, lower thirds), each tile is an on/off switch. Click again to turn it off.
 5. **Clear one layer:** press **Clear** at the end of that layer's row, or its button in the **Clear** box on the right.
-6. **Clear everything:** the **Clear everything** button on the right takes everything off the wall, lyrics too.
+6. **Clear everything:** the **Clear everything** button on the right takes everything off the wall, lyrics too. If a video or a camera is on the wall, it asks "Clear everything?" first. Press **Clear everything** in the box to confirm. **Cancel** is already selected, so pressing Enter or Escape keeps the wall as it is. If only pictures are up, or the wall is empty, it clears at once with one click.
 7. **Lyrics on or off:** in the **Lyrics** bar press **Hide** or **Show**. A scene can also turn lyrics on or off by itself (the tile says "Lyrics on" or "Lyrics off").
 8. **Stream Deck:** if your show is set up with one, the buttons do the same things (scene, next, clear, blackout, lyrics). Ask the person who built the service which button is which.
 
@@ -36,11 +36,12 @@ Print this page and keep it at the booth. Wall version 0.2.
 3. **A camera shows "Camera disconnected: retrying…".** The wall hides the camera and shows what is under it. Check the cable. It reconnects by itself. Press **Clear** on the camera layer if you want the message gone.
 4. **The app restarted or crashed.** Do nothing. The wall comes back by itself the way it was. A yellow note at the top of the Live page says so. Videos that play once are not restarted, so press them again if needed, then press **Dismiss**.
 5. **The wrong thing is on the wall.** Click the right scene tile, or press **Clear everything**.
-6. **Still stuck:** stay on Blackout, then call: ______________________ (name and phone, filled in by the tech lead).
+6. **Everything is a mess and Blackout is not enough: Panic reset.** At the bottom of the right side. Press and **hold** it for about half a second until the red fill reaches the end, then let go. It takes every layer off the wall and turns Blackout and Test off, so the wall goes back to empty and visible. Lyrics are not touched (use **Hide** for those). A quick click does nothing on purpose; if you let go early, nothing happens. Works with a finger on a touch screen too.
+7. **Still stuck:** stay on Blackout, then call: ______________________ (name and phone, filled in by the tech lead).
 
 ### After the service
 
-1. Press **Clear everything**, then **Blackout** if the wall should stay dark.
+1. Press **Clear everything** (confirm if it asks), then **Blackout** if the wall should stay dark.
 2. Leave the app open and the Mac on unless told otherwise. Do not drag or delete anything.
 3. Tell the tech lead about anything odd (lights that went red, scenes that misfired).
 

@@ -1,60 +1,88 @@
-# Stream Deck page for WAVS Wall (Bitfocus Companion)
+# Stream Deck page for WAVS Wall (Bitfocus Companion), 0.2
 
-This is a button-by-button recipe, not an importable file. I could not confirm the exact `.companionconfig` / page export format of
-current Companion from authoritative sources, and a wrongly guessed export would fail on the day, so none is shipped.
-Building the page takes about 5 minutes.
+A button-by-button recipe, not an importable file. The exact `.companionconfig` page export format of current Companion could not be
+confirmed from authoritative sources, and a wrongly guessed export would fail on the day, so none is shipped. Building the page takes about 5 minutes.
 
-## Setup (5 minutes)
+Tested: every HTTP path and OSC address below was sent to a running engine and the wall state checked (see "What was tested" at the end).
+Not tested: Companion itself and a real Stream Deck. Companion's editor differs between 3.x and 4.x, so field names may not match exactly; the paths do not change.
 
-1. In Companion, open **Connections** and add **Generic: HTTP Requests** (the stock module). Name it `wall`.
-2. Set its **Base URL** to `http://MAC-IP:PORT`. WAVS Wall's *Settings* page shows this Mac's IP and port, with a Copy button.
-   If Companion runs on the same Mac, `http://127.0.0.1:PORT` works. Nothing else needs setting.
-3. Open **Buttons**, pick a page (say page 1) and drag **HTTP GET Request** from the `wall` connection onto a key.
-   In the action, put only the path from the table below (for example `/api/next`).
-   If your Companion version has no Base URL field, type the full URL instead (`http://MAC-IP:PORT/api/next`).
-4. Set the button's text and colours from the table. Repeat for each key.
-5. Press a button. The wall acts at once. In Companion's connection log a reply of `{"ok":true,...}` means it worked.
-   `{"ok":false,"error":"..."}` (HTTP 404) means the name or number is wrong.
+## 1. Find the Mac's address
 
-Companion's button editor changes its layout between versions (3.x and 4.x differ), so field names may not match exactly.
-The paths below do not change.
+- **Port:** `7300` for buttons (HTTP), `7000` for OSC. These are the defaults.
+- **IP address:** open WAVS Wall's *Settings* page. It shows this Mac's IP and port with a Copy button (for example `http://192.168.1.40:7300`).
+  Without the app: *System Settings > Network > your connection > Details*, or in Terminal run `ipconfig getifaddr en0` (try `en1` if it prints nothing).
+- Use the wired network's IP. If Companion runs on the same Mac as the wall, use `127.0.0.1`.
+- Quick check: open `http://MAC-IP:7300/api/info` in a browser on the Companion computer. You should see JSON. If not, it is a network or firewall problem, not a button problem.
 
-## Buttons
+## 2. Set up Companion (once)
 
-Suggested layout is 4 columns by 3 rows (a 15-key Stream Deck is 5 by 3; the order is free).
+1. In Companion, open **Connections** and add **Generic: HTTP Requests**. Name it `wall`.
+2. Set its **Base URL** to `http://MAC-IP:7300`. If your version has no Base URL field, put the full URL in each button instead.
+3. Open **Buttons**, pick a page, and drag **GET Request** from the `wall` connection onto a key.
+   In the action, type only the path from the table (for example `/api/next`).
+4. Set the button text and colours from the table. Repeat for each key.
+5. Press the button. The wall acts at once. In the connection log, `{"ok":true,...}` means it worked.
 
-| Key | Button text | Colour (text on background) | HTTP GET path | OSC alternative (UDP 7000) |
+For OSC instead, add **Generic: OSC**, target IP = the Mac's IP, target port `7000`, and use *Send message* with the address from the OSC column.
+
+## 3. Buttons
+
+A layer number is the row in WAVS Wall's Layers list. **Layer 1 is the top layer.** Layers are also accepted as `layer 1` (write the space as `%20` in a URL) or by the layer's name.
+
+| Key | Button text | Colour | HTTP GET path | OSC (UDP 7000) |
 |---|---|---|---|---|
-| 1 | `NEXT` | white on green | `/api/next` | `/wall/next` |
-| 2 | `PREV` | white on dark grey | `/api/prev` | `/wall/prev` |
-| 3 | `BLACK-OUT` | white on dark red | `/api/blackout` | `/wall/blackout` |
+| 1 | `NEXT` | white on green | `/api/next` | `/wall/next` or `/wall/go next` |
+| 2 | `PREV` | white on dark grey | `/api/prev` | `/wall/prev` or `/wall/go prev` |
+| 3 | `BLACKOUT` | white on dark red | `/api/blackout` | `/wall/blackout` |
 | 4 | `CLEAR ALL` | white on orange | `/api/clear` | `/wall/clear` |
-| 5 | `LYRICS` | black on yellow | `/api/lyrics` | `/wall/lyrics` |
-| 6 | `TEST` | white on purple | `/api/test` | `/wall/test` |
-| 7 | `CLEAR L1` | white on dark blue | `/api/clear/1` | `/wall/clear 1` |
-| 8 | `CLEAR L2` | white on dark blue | `/api/clear/2` | `/wall/clear 2` |
-| 9 | `CLEAR L3` | white on dark blue | `/api/clear/3` | `/wall/clear 3` |
-| 10 | `CLEAR L4` | white on dark blue | `/api/clear/4` | `/wall/clear 4` |
-| 11 | `SCENE 1` | white on teal | `/api/scene/1` | `/wall/scene 1` (integer) |
-| 12 | `SCENE 2` | white on teal | `/api/scene/2` | `/wall/scene 2` (integer) |
+| 5 | `CLEAR L1` | white on dark blue | `/api/clear/1` | `/wall/clear 1` (integer) |
+| 6 | `CLEAR L2` | white on dark blue | `/api/clear/2` | `/wall/clear 2` |
+| 7 | `CLEAR L3` | white on dark blue | `/api/clear/3` | `/wall/clear 3` |
+| 8 | `CLEAR L4` | white on dark blue | `/api/clear/4` | `/wall/clear 4` |
+| 9 | `OPENING` (scene) | white on teal | `/api/scene/Opening` | `/wall/scene "Opening"` (string) |
+| 10 | `SCENE 2` | white on teal | `/api/scene/2` | `/wall/scene 2` (integer) |
+| 11 | `LOGO L2` (cue on layer 2) | white on purple | `/api/fire/Logo/2` | not available over OSC (see below) |
+| 12 | `LYRICS` | black on yellow | `/api/lyrics` | `/wall/lyrics` |
+| spare | `PANIC` | white on red | `/api/panic` | `/wall/panic` |
+| spare | `TEST` | white on purple | `/api/test` | `/wall/test` |
 
-Notes:
+Replace `Opening` and `Logo` with your own scene and cue names.
 
-- Blackout, Lyrics and Test are toggles. If you want a button that can only switch on (safe to press twice), use
-  `/api/blackout/on`, `/api/blackout/off`, `/api/lyrics/on`, `/api/lyrics/off`, `/api/test/on`, `/api/test/off`
-  (OSC: `/wall/blackout 1` or `0`).
-- Clear Layer `1..4`: the number is the layer's position in the Layers list (the same `NAME` rules as in the README table apply: a layer id such as `bg` works too).
-  `/api/clear` with no layer clears everything; `/api/panic` (OSC `/wall/panic`) is the emergency version, worth putting on a spare key.
-- Scene buttons: use the scene's number in the Scenes list, or its name (`/api/scene/Opening`; write a space as `%20`).
-  If you reorder the Scenes list, numbered buttons follow the new order. Names are safer for a fixed show.
-- `/api/next` and `/api/prev` (no layer) step through the scenes of the service. `/api/next/bg` steps one row instead.
+### How each button works
 
-## Feedback (button lights)
+- **Next / Previous** step through the Scenes list, in the order shown in WAVS Wall. Next on the last scene stays on the last scene; Previous on the first stays on the first (no wrap-around).
+- **Fire a scene** (`/api/scene/NAME`): `NAME` is the scene's name (any capitals), its number in the Scenes list (`/api/scene/2`), or its id. A space in a name is `%20`:
+  `/api/scene/Sunday%20Opening`. A name with no spaces is simplest. A scene changes only the layers it lists; others are left as they are.
+  If you reorder the Scenes list, number buttons follow the new order, so use names for a fixed show.
+- **Fire a cue on a numbered layer** (`/api/fire/CUE/LAYER`): puts the cue on that layer instead of its own. `/api/fire/Logo/2` and `/api/fire/Logo/layer%202` do the same thing.
+  Without the layer (`/api/fire/Logo`) the cue goes on its own layer. Pressing it again on a stack layer switches it off; on a single layer it stays on, so use Clear to take it off.
+  OSC has no layer argument: `/wall/fire "Logo"` always uses the cue's own layer. Use HTTP for this button, or a scene.
+- **Clear a layer** (`/api/clear/N`) empties just that layer. `/api/clear` empties everything. `/api/panic` is the emergency version: put it on a spare key.
+- **Blackout** toggles. For a button that can only switch on (safe to press twice) use `/api/blackout/on` and a second key `/api/blackout/off` (OSC `/wall/blackout 1` and `/wall/blackout 0`). Lyrics and Test work the same way (`/on`, `/off`).
+- **Next / previous cue inside one layer:** `/api/next/2`, `/api/prev/2` (OSC `/wall/next 2`).
 
-Plain HTTP GET only sends. It cannot read the wall's state, so **the Blackout button cannot turn red by itself** and the Lyrics and Test
-buttons cannot show on/off. To keep the operator honest without extra features:
+### If the name or number does not exist
 
-- Look at the wall (or the WAVS Wall control page, which does show blackout and lyrics state).
-- Use separate On and Off keys (`/api/blackout/on`, `/api/blackout/off`) so a press never leaves you guessing.
-- Companion can only light a button from a poll if you add a feedback that reads JSON from `/api/state` through an HTTP-capable
-  module. That is possible in principle but is not set up here, and has not been tested.
+The wall does nothing and the current picture stays. HTTP replies `{"ok":false,"error":"No scene called \"Nope\""}` with status 404
+(`No cue called ...` for a cue, `No layer called ...` for a layer). The Stream Deck key shows no error by itself; you can only see it in Companion's connection log.
+Over OSC there is no reply at all; the engine writes the error to its own log. So press every button once before the service and watch the wall.
+
+## 4. Feedback (button lights)
+
+Plain HTTP GET only sends. It cannot read the wall's state, so **the Blackout button cannot turn red by itself**, and Lyrics and Test cannot show on/off. To keep the operator honest:
+
+- Look at the wall, or the WAVS Wall control page, which does show blackout and lyrics state.
+- Use separate On and Off keys so a press never leaves you guessing.
+- Reading `/api/state` for lights is possible with an HTTP-capable Companion module but is not set up here and has not been tested.
+
+## What was tested
+
+Against a running engine (`node bin/start.js --port 5097 --osc 5098 --data <tmpdir>`, a show with two colour cues and two scenes), live state read back after every press:
+
+- HTTP: `/api/next`, `/api/prev`, `/api/scene/Opening`, `/api/scene/Sunday%20Service`, `/api/scene/2`, `/api/scene/Nope` (404, wall unchanged),
+  `/api/fire/Blue/1`, `/api/fire/Blue/layer%202`, `/api/fire/Red/2`, `/api/fire/Red/9` (404), `/api/fire/nope` (404), `/api/clear`, `/api/clear/1`, `/api/clear/layer%202`, `/api/clear/9` (404),
+  `/api/blackout` and `/on`/`/off`, `/api/lyrics`, `/api/test`, `/api/master/80`, `/api/graphic/Red/on|off`, `/api/next/1`, `/api/prev/1`, `/api/panic`, and POST to `/api/clear/1`.
+- OSC (string and integer arguments sent as a Companion would): `/wall/go next|prev`, `/wall/next`, `/wall/prev`, `/wall/scene "Sunday Service"`, `/wall/scene 1`, `/wall/scene/Sunday%20Service`,
+  `/wall/scene "Nope"` (logged, no change), `/wall/clear`, `/wall/clear 2`, `/wall/clear/1`, `/wavs/clear 1`, `/wall/blackout 1|0|(none)`, `/wall/fire "Red"`, `/wall/go "Blue"`,
+  `/wall/next 1`, `/wall/graphic/Blue 1|0`, `/wall/master 0.5`, `/wall/lyrics 1|0`, `/wall/test`, `/wall/panic`.
+- Not tested: Companion's own modules and a real Stream Deck. Only the requests were sent, from curl and a small Node OSC sender.
