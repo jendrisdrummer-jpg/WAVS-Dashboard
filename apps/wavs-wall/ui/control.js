@@ -54,7 +54,7 @@ const S = {
   sel: null, // cue id open in the inspector
   selScene: null, // scene id open in the inspector
   advOpen: false,
-  shows: null, showCur: '', offline: false, binTab: 'media', binQ: '',
+  shows: null, folders: [], folderOpen: (() => { try { return JSON.parse(localStorage.getItem('wavs.folderOpen') || '{}'); } catch { return {}; } })(), showCur: '', offline: false, binTab: 'media', binQ: '',
   selScreen: null,
   displays: [],
   previewOn: localStorage.getItem('wall.preview') !== '0',
@@ -362,21 +362,103 @@ async function openShowMenu(anchor) {
   const { shows, current } = await api('/api/shows').catch(() => ({ shows: [], current: '' }));
   const r = anchor.getBoundingClientRect();
   const m = h('div', { class: 'menu', style: { left: `${r.left}px`, top: `${r.bottom + 4}px` } },
-    shows.map((s) => h('button', { class: s.slug === current ? 'cur' : '', onclick: () => { closeMenu(); if (s.slug !== current) openShow(s); } }, s.name, h('span', { class: 'n' }, s.slug === current ? 'open' : `${s.cues} cues`))),
+    shows.map((s) => h('button', { class: s.slug === current ? 'cur' : '', onclick: () => { closeMenu(); if (s.slug !== current) openShow(s); } }, s.name, h('span', { class: 'n' }, s.slug === current ? 'open' : `${s.folder ? `${s.folder} · ` : ''}${s.cues} cues`))),
     h('hr'),
-    h('button', { onclick: () => { closeMenu(); newShow(false); } }, ic('plus', 's'), 'New show…'),
-    h('button', { onclick: () => { closeMenu(); newShow(true); } }, ic('copy', 's'), 'Duplicate this show…'));
+    ...newMenuButtons());
   document.body.append(m);
 }
+/** New show / New folder / Duplicate: the same three entries in the toolbar menu and the sidebar "+". */
+function newMenuButtons() {
+  return [
+    h('button', { onclick: () => { closeMenu(); newShow(false); } }, ic('plus', 's'), 'New show…'),
+    h('button', { onclick: () => { closeMenu(); newFolder(); } }, ic('folder', 's'), 'New folder…'),
+    h('button', { onclick: () => { closeMenu(); newShow(true); } }, ic('copy', 's'), 'Duplicate this show…'),
+  ];
+}
+/** A small floating menu at x,y. items: [{ label, icon, onclick, disabled, danger, sub: [items] }] or 'hr'. */
+function popMenu(x, y, items) {
+  closeMenu();
+  const m = h('div', { class: 'menu', style: { left: `${x}px`, top: `${y}px` } });
+  const fill = (list, back) => {
+    m.replaceChildren(...(back ? [h('button', { onclick: () => fill(back) }, ic('chevron', 's'), 'Back'), h('hr')] : []),
+      ...list.map((it) => it === 'hr' ? h('hr') : h('button', { class: it.danger ? 'danger' : '', disabled: it.disabled || null, title: it.title || '',
+        onclick: () => { if (it.sub) fill(it.sub, list); else { closeMenu(); it.onclick?.(); } } }, it.icon ? ic(it.icon, 's') : null, it.label, it.sub ? h('span', { class: 'n' }, '▸') : null)));
+  };
+  fill(items);
+  document.body.append(m);
+  const r = m.getBoundingClientRect();
+  if (r.right > innerWidth - 8) m.style.left = `${Math.max(8, innerWidth - r.width - 8)}px`;
+  if (r.bottom > innerHeight - 8) m.style.top = `${Math.max(8, innerHeight - r.height - 8)}px`;
+}
+
+// ---- in-page dialogs (Electron has no window.prompt; we never use the browser's dialogs)
+function askDialog({ title, label, value, okLabel = 'OK', danger = false }) {
+  return new Promise((resolve) => {
+    closeMenu();
+    const withInput = value !== undefined;
+    const input = withInput ? h('input', { class: 'ask-input', value, 'aria-label': label || title, autocomplete: 'off', spellcheck: 'false' }) : null;
+    let done = false;
+    const finish = (v) => {
+      if (done) return;
+      done = true;
+      document.removeEventListener('keydown', onKey, true);
+      bg.remove();
+      resolve(v);
+    };
+    const ok = () => finish(withInput ? input.value : true);
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); finish(withInput ? null : false); }
+      else if (e.key === 'Enter' && !(e.target.tagName === 'BUTTON')) { e.preventDefault(); e.stopImmediatePropagation(); ok(); }
+      else if (e.key !== 'Tab') e.stopImmediatePropagation(); // Space / arrows must not fire scenes while a dialog is open
+    };
+    document.addEventListener('keydown', onKey, true);
+    const bg = h('div', { class: 'modal-bg', onclick: (e) => { if (e.target === bg) finish(withInput ? null : false); } },
+      h('div', { class: 'modal ask', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
+        h('h2', {}, title),
+        label ? h('p', { class: 'hint', style: { margin: '6px 0 10px' } }, label) : null,
+        input,
+        h('div', { class: 'row ask-btns' }, h('span', { class: 'grow' }),
+          h('button', { class: 'btn', onclick: () => finish(withInput ? null : false) }, 'Cancel'),
+          h('button', { class: `btn ${danger ? 'danger' : 'primary'}`, onclick: ok }, okLabel))));
+    document.body.append(bg);
+    (input || bg.querySelector('.btn:last-child')).focus();
+    input?.select();
+  });
+}
+/** Ask for a line of text: resolves to the string, or null when cancelled. */
+const askText = (o) => askDialog({ ...o, value: o.value ?? '' });
+/** Yes/no: resolves to true or false. */
+const askConfirm = (o) => askDialog({ ...o, value: undefined });
+
+async function newFolder() {
+  const name = (await askText({ title: 'New folder', label: 'Folders group your shows in the list.', value: 'Folder', okLabel: 'Create folder' }))?.trim();
+  if (!name) return;
+  try { await api('/api/folders', { method: 'POST', body: JSON.stringify({ name }) }); S.folderOpen[name] = true; saveFolderOpen(); toast(`Folder "${name}" created`); } catch (err) { toast(err.message, true); }
+  loadShowsList();
+}
+async function deleteFolder(name) {
+  try { await api(`/api/folders/${encodeURIComponent(name)}`, { method: 'DELETE' }); toast(`Folder "${name}" deleted`); } catch (err) { toast(err.message, true); }
+  loadShowsList();
+}
+async function moveShow(slug, folder) {
+  try { await api('/api/shows/move', { method: 'POST', body: JSON.stringify({ slug, folder }) }); } catch (err) { toast(err.message, true); }
+  loadShowsList();
+}
+async function deleteShow(s) {
+  if (!(await askConfirm({ title: `Delete the show "${s.name}"?`, label: 'The show is removed. Media files stay.', okLabel: 'Delete show', danger: true }))) return;
+  try { await api(`/api/shows/${s.slug}`, { method: 'DELETE' }); } catch (err) { toast(err.message, true); }
+  loadShowsList();
+  if (document.getElementById('showList')) loadShows();
+}
 async function openShow(s) {
-  if (!confirm(`Switch to the show "${s.name}"?`)) return;
+  if (!(await askConfirm({ title: `Switch to the show "${s.name}"?`, label: 'The wall keeps showing what is on it now.', okLabel: 'Open show' }))) return;
   await flushSave();
   await api('/api/shows/open', { method: 'POST', body: JSON.stringify({ slug: s.slug }) }).catch((err) => toast(err.message, true));
   toast(`Opened ${s.name}`);
   loadShowsList();
 }
 async function loadShowsList() {
-  try { const r = await api('/api/shows'); S.shows = r.shows; S.showCur = r.current; } catch { return; }
+  try { const r = await api('/api/shows'); S.shows = r.shows; S.showCur = r.current; S.folders = r.folders || []; } catch { return; }
   renderSideShows();
 }
 let showsTimer;
@@ -450,7 +532,7 @@ function sidebar() {
   return h('aside', { class: 'side' },
     h('div', { class: 'sh' }, h('span', {}, 'Show')),
     h('div', { id: 'sideItems' }),
-    h('div', { class: 'sh', style: { marginTop: '8px' } }, h('span', {}, 'Shows'), h('button', { title: 'New show', onclick: () => newShow(false) }, ic('plus', 's'))),
+    h('div', { class: 'sh', style: { marginTop: '8px' } }, h('span', {}, 'Shows'), h('button', { title: 'New show, new folder, duplicate', 'aria-label': 'New show or folder', onclick: (e) => { const r = e.currentTarget.getBoundingClientRect(); const m = h('div', { class: 'menu', style: { left: `${r.left}px`, top: `${r.bottom + 4}px` } }, newMenuButtons()); closeMenu(); document.body.append(m); } }, ic('plus', 's'))),
     h('div', { id: 'sideShows' }),
     h('div', { class: 'sidefoot', id: 'sideFoot' }));
 }
@@ -467,11 +549,56 @@ function renderSideItems() {
   const svc = box.querySelector('[data-sb="svc"] .n'); if (svc) svc.textContent = n || '';
   for (const l of layersOf()) { const e = box.querySelector(`[data-sb="layer:${l.id}"] .n`); if (e) e.textContent = S.show.cues.filter((c) => c.layer === l.id).length || ''; }
 }
+const saveFolderOpen = () => { try { localStorage.setItem('wavs.folderOpen', JSON.stringify(S.folderOpen)); } catch { /* private mode */ } };
+function showItem(s) {
+  const cur = s.slug === S.showCur;
+  const b = h('button', { class: `si show${cur ? ' cur' : ''}${s.folder ? ' infolder' : ''}`, draggable: true, title: cur ? 'This show is open. Right-click for more.' : `Open ${s.name}. Right-click for more, drag onto a folder to move.`, onclick: () => { if (!cur) openShow(s); } },
+    h('span', { class: 'nm' }, s.name), cur ? h('span', { class: 'n' }, 'open') : null);
+  b.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/show', s.slug); e.dataTransfer.effectAllowed = 'move'; });
+  b.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    const dests = [...(S.folders || [])].filter((f) => f !== s.folder).map((f) => ({ label: f, icon: 'folder', onclick: () => moveShow(s.slug, f) }));
+    popMenu(e.clientX, e.clientY, [
+      { label: 'Open', disabled: cur, onclick: () => openShow(s) },
+      { label: 'Move to folder', sub: [...dests, ...(s.folder ? [{ label: 'No folder', onclick: () => moveShow(s.slug, '') }] : []), 'hr',
+        { label: 'New folder…', icon: 'plus', onclick: async () => { const f = (await askText({ title: 'New folder', label: `The show "${s.name}" moves into it.`, value: 'Folder', okLabel: 'Create and move' }))?.trim(); if (!f) return; try { await api('/api/folders', { method: 'POST', body: JSON.stringify({ name: f }) }); S.folderOpen[f] = true; saveFolderOpen(); } catch (err) { toast(err.message, true); return; } moveShow(s.slug, f); } }] },
+      { label: 'Duplicate…', onclick: () => (cur ? newShow(true, s.folder) : toast('Open the show first, then Duplicate (+ menu).', true)) },
+      'hr',
+      { label: 'Delete…', danger: true, disabled: cur, title: cur ? 'The open show cannot be deleted' : '', onclick: () => deleteShow(s) },
+    ]);
+  });
+  return b;
+}
+function folderHead(name, count) {
+  const open = S.folderOpen[name] !== false;
+  const hd = h('div', { class: `fold${open ? ' open' : ''}`, 'data-folder': name, title: 'Click to open or close. Right-click to delete an empty folder. Drop a show here to move it.' },
+    h('button', { class: 'fold-main', onclick: () => { S.folderOpen[name] = !open; saveFolderOpen(); renderSideShows(); } }, ic('chevron', 's'), ic('folder', 's'), h('span', { class: 'nm' }, name), h('span', { class: 'n' }, count || '')),
+    h('button', { class: 'fold-add', title: `New show in "${name}"`, 'aria-label': `New show in ${name}`, onclick: () => newShow(false, name) }, ic('plus', 's')));
+  hd.addEventListener('contextmenu', (e) => { e.preventDefault(); popMenu(e.clientX, e.clientY, [{ label: 'New show in this folder…', icon: 'plus', onclick: () => newShow(false, name) }, 'hr', { label: 'Delete folder', danger: true, onclick: () => deleteFolder(name) }]); });
+  hd.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('text/show')) { e.preventDefault(); hd.classList.add('drop'); } });
+  hd.addEventListener('dragleave', () => hd.classList.remove('drop'));
+  hd.addEventListener('drop', (e) => { hd.classList.remove('drop'); const slug = e.dataTransfer.getData('text/show'); if (!slug) return; e.preventDefault(); e.stopPropagation(); moveShow(slug, name); });
+  return hd;
+}
 function renderSideShows() {
   const box = document.getElementById('sideShows');
   if (!box) return;
-  box.replaceChildren(...(S.shows || []).map((s) => h('button', { class: `si show${s.slug === S.showCur ? ' cur' : ''}`, title: s.slug === S.showCur ? 'This show is open' : `Open ${s.name}`, onclick: () => { if (s.slug !== S.showCur) openShow(s); } },
-    h('span', { class: 'nm' }, s.name), s.slug === S.showCur ? h('span', { class: 'n' }, 'open') : null)));
+  if (!box.dataset.dnd) {
+    box.dataset.dnd = '1';
+    // Dropping on the empty part of the list takes a show out of its folder.
+    box.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('text/show')) e.preventDefault(); });
+    box.addEventListener('drop', (e) => { const slug = e.dataTransfer.getData('text/show'); if (slug) { e.preventDefault(); moveShow(slug, ''); } });
+  }
+  const shows = S.shows || [];
+  const names = [...new Set([...(S.folders || []), ...shows.map((s) => s.folder).filter(Boolean)])].sort((a, b) => a.localeCompare(b));
+  const out = [];
+  for (const f of names) {
+    const inside = shows.filter((s) => s.folder === f);
+    out.push(folderHead(f, inside.length));
+    if (S.folderOpen[f] !== false) out.push(...inside.map(showItem));
+  }
+  out.push(...shows.filter((s) => !s.folder).map(showItem));
+  box.replaceChildren(...out);
   renderStatus();
 }
 function jumpTo(elId) {
@@ -545,14 +672,14 @@ function addScene() {
   edit((s) => { s.scenes = [...(s.scenes || []), k]; }, { render: 'none' });
   openSceneInspector(k.id);
 }
-function addSection() {
-  const name = prompt('Name for the new section:', 'Section');
+async function addSection() {
+  const name = await askText({ title: 'New section', label: 'A section is a heading in the service list, like "Worship".', value: 'Section', okLabel: 'Add section' });
   if (name === null) return;
   edit((s) => { s.scenes = [...(s.scenes || []), { id: uid('s_'), kind: 'header', name: name.trim() || 'Section', color: '' }]; }, { render: 'layers' });
 }
 async function saveWallAsScene() {
   const n = playable().length + 1;
-  const name = prompt('Name for the new scene (it saves what is on the wall now):', `Scene ${n}`);
+  const name = await askText({ title: 'Save wall as scene', label: 'Saves what is on the wall right now as a new scene.', value: `Scene ${n}`, okLabel: 'Save scene' });
   if (name === null) return;
   await flushSave();
   try { const k = await cmd('saveScene', name.trim() || `Scene ${n}`); toast(`Saved scene "${k?.name || name}"`); } catch { /* toasted */ }
@@ -1666,14 +1793,17 @@ async function loadShows() {
     h('td', { class: 'hint' }, `${s.cues} cues · ${new Date(s.modified).toLocaleString()}`),
     h('td', { style: { textAlign: 'right' } }, s.slug !== current ? [
       h('button', { class: 'btn small', onclick: () => openShow(s) }, 'Open'), ' ',
-      h('button', { class: 'btn small danger', onclick: async () => { if (confirm(`Delete the show "${s.name}"? Media files stay.`)) { await api(`/api/shows/${s.slug}`, { method: 'DELETE' }); loadShows(); } } }, 'Delete'),
+      h('button', { class: 'btn small danger', onclick: () => deleteShow(s) }, 'Delete'),
     ] : null)))));
 }
-async function newShow(copy) {
-  const name = prompt(copy ? 'Name for the copy:' : 'Name for the new show:', copy ? `${S.show.name} copy` : 'Sunday');
+async function newShow(copy, folder) {
+  const name = (await askText({ title: copy ? 'Duplicate this show' : 'New show', label: copy ? 'Name for the copy:' : 'Name for the new show:', value: copy ? `${S.show.name} copy` : 'Sunday', okLabel: copy ? 'Duplicate' : 'Create show' }))?.trim();
   if (!name) return;
   await flushSave();
-  await api('/api/shows', { method: 'POST', body: JSON.stringify({ name, copy }) }).catch((err) => toast(err.message, true));
+  const body = { name, copy: Boolean(copy) };
+  if (folder !== undefined) body.folder = folder;
+  await api('/api/shows', { method: 'POST', body: JSON.stringify(body) }).catch((err) => toast(err.message, true));
+  loadShowsList();
 }
 
 connect();

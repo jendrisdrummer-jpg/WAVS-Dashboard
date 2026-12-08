@@ -404,3 +404,22 @@ table.list tr.off td { opacity: .5; }
 .bin.closed .binitems { display: none; }
 .bin:not(.closed) .binfold .ic { transform: none; }
 .bin.closed .binfold .ic { transform: rotate(180deg); }
+
+/* in-page dialogs and show folders */
+.modal.ask { width: min(420px, 100%); }
+.modal.ask h2 { margin: 0; font-size: 17px; }
+.ask-input { width: 100%; font-size: 16px; padding: 9px 10px; }
+.ask-btns { margin-top: 14px; gap: 8px; }
+.menu button.danger { color: #ff7a72; }
+.menu button:disabled { opacity: .4; pointer-events: none; }
+.fold { display: flex; align-items: center; }
+.fold-main { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; padding: 6px 4px 6px 10px; min-height: 30px; text-align: left; color: var(--dim); font-weight: 600; }
+.fold-main .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fold-main .n { margin-left: auto; color: var(--faint); font-size: 12px; font-weight: 400; }
+.fold-main .ic:first-child { transition: transform .12s; transform: rotate(-90deg); }
+.fold.open .fold-main .ic:first-child { transform: none; }
+.fold:hover, .fold.drop { background: var(--hover); }
+.fold.drop { outline: 2px solid var(--sel); outline-offset: -2px; }
+.fold-add { padding: 6px 10px; color: var(--faint); }
+.fold-add:hover { color: var(--text); }
+.si.show.infolder { padding-left: 30px; }

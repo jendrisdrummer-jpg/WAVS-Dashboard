@@ -2,6 +2,20 @@
 
 Newest first. Each version below becomes the notes on its GitHub Release, so write them for the church tech director, not for developers.
 
+## 0.2.1
+
+Fixes the buttons that did nothing in the Mac app, and adds show folders.
+
+What's new:
+- Show folders, like ProPresenter's library. The + above the Shows list now gives New show, New folder and Duplicate this show. Folders fold away. Right-click a show to open it, move it to a folder, duplicate it (the open show) or delete it, or drag a show onto a folder. Right-click a folder to add a show to it, or to delete it when it is empty.
+- New shows start in the current folder, with your screens, layers, lyrics style and settings already filled in.
+
+Fixes:
+- In the Mac app, the + above the shows list, + Section and Save wall as scene did nothing, because the page used a pop-up name box that the Mac app doesn't support (issue #32). They now use a name box built into the page.
+
+Good to know:
+- Tested in the browser and with 54 automated tests. Please check the folders and the + buttons in the Mac app itself.
+
 ## 0.2.0
 
 A new control page and a service list. Your old shows open as they were and your existing Stream Deck buttons keep working.
