@@ -225,7 +225,7 @@ export function normalizeHost(h) {
   if (typeof h !== 'string') return h ?? null;
   let s = h.trim().replace(/^[a-z]+:\/\//i, '').replace(/\/.*$/, '');
   if (/^[^:]+:\d+$/.test(s)) s = s.replace(/:\d+$/, ''); // host:port typed into the host box (port is its own field)
-  s = s.replace(/^\[(.*)\]$/, '$1');
+  s = s.replace(/^\[([^\]]*)\](?::\d+)?$/, '$1'); // "[::1]" or "[::1]:1025" (a bare "::1" has no brackets and is left alone)
   return s || null;
 }
 

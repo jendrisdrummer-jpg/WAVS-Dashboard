@@ -243,8 +243,7 @@ test('normalizeHost accepts what people type into the host box', () => {
   assert.equal(f.base, 'http://[::1]:1025', 'IPv6 is bracketed in the URL');
 });
 
-// Known engine bug (P2, reported to the Lead): the port is not stripped when the address is a bracketed IPv6 one. Remove `todo` once fixed.
-test('normalizeHost strips scheme and port from a bracketed IPv6 address', { todo: 'normalizeHost("http://[::1]:1025/") returns "[::1]:1025"' }, () => {
+test('normalizeHost strips scheme and port from a bracketed IPv6 address', () => {
   assert.equal(normalizeHost('http://[::1]:1025/'), '::1');
   assert.equal(normalizeHost('[::1]:1025'), '::1');
 });

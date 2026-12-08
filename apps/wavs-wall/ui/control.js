@@ -323,9 +323,9 @@ function buildToolbar() {
   const pageBtns = PAGES.map(([id, label, i]) => (TB.pages[id] = h('button', { class: 'tb', title: id === 'triggers' ? 'ProPresenter cues' : label, onclick: () => go(id) }, ic(i, 'l'), label)));
   const light = (id, label) => { TB.dots[id] = h('i', { class: 'dot' }); return h('div', { class: 'tb light', 'data-light': id }, TB.dots[id], label); };
   TB.test = h('button', { class: 'bigbtn', onclick: () => send('test', 'toggle') }, ic('grid'), h('span', {}, 'Test'));
-  TB.black = h('button', { class: 'bigbtn black', id: 'btnBlackout', onclick: () => send('blackout', 'toggle') }, ic('ban'), h('span', {}, 'Blackout'));
+  TB.black = h('button', { class: 'bigbtn black huge', id: 'btnBlackout', title: 'Blackout: turn the whole wall black at once. Press again to bring it back.', onclick: () => send('blackout', 'toggle') }, ic('ban'), h('span', {}, 'Blackout'));
   bar.replaceChildren(showBtn, ...pageBtns, h('div', { class: 'grow' }), h('div', { class: 'offline-chip' }, 'Not connected to WAVS Wall'),
-    light('output', 'Output'), light('pp', 'ProPresenter'), light('camera', 'Camera'), h('div', { class: 'sep' }), TB.test, TB.black);
+    light('output', 'Output'), light('pp', 'ProPresenter'), light('camera', 'Camera'), h('div', { class: 'sep' }), TB.test, h('div', { class: 'sep wide' }), TB.black);
 }
 
 function renderStatus(offline) {
@@ -397,7 +397,7 @@ function onceClick(fn) {
   let last = -Infinity;
   return (e) => { const now = performance.now(); if (now - last < 400) { e?.preventDefault?.(); return; } last = now; fn(e); };
 }
-function askDialog({ title, label, value, okLabel = 'OK', danger = false }) {
+function askDialog({ title, label, value, okLabel = 'OK', danger = false, safe = false }) {
   return new Promise((resolve) => {
     closeMenu();
     const withInput = value !== undefined;
@@ -426,7 +426,8 @@ function askDialog({ title, label, value, okLabel = 'OK', danger = false }) {
           h('button', { class: 'btn', onclick: () => finish(withInput ? null : false) }, 'Cancel'),
           h('button', { class: `btn ${danger ? 'danger' : 'primary'}`, onclick: ok }, okLabel))));
     document.body.append(bg);
-    (input || bg.querySelector('.btn:last-child')).focus();
+    // safe: Enter and Space land on Cancel, so a nervous double-press never confirms.
+    (input || bg.querySelector(safe ? '.btn:first-of-type' : '.btn:last-child')).focus();
     input?.select();
   });
 }
@@ -970,8 +971,45 @@ function rightPanel() {
     h('div', { class: 'pv' }, previewBlock('On the wall'), TR.root),
     h('div', { class: 'clears' }, h('div', { class: 'pvlabel' }, h('span', {}, 'Clear')),
       h('div', { class: 'cgrid' }, clears.map((c) => h('button', { class: 'cb', 'data-clear': c.id, title: `Clear ${c.name}`, style: { '--k': c.color }, onclick: () => send('clear', c.id) }, ic(c.icon), h('span', { class: 'cbn' }, c.name)))),
-      h('button', { class: 'clearall', title: 'Take everything off the wall (lyrics too)', onclick: () => send('clear', 'all') }, ic('x'), 'Clear everything')),
-    master);
+      h('button', { class: 'clearall', title: 'Take everything off the wall (lyrics too)', onclick: clearEverything }, ic('x'), 'Clear everything')),
+    master,
+    panicButton());
+}
+/** True when something is moving on the wall: a video or audio clip on any layer, or a live camera. */
+function wallIsMoving() {
+  return layersOf().some((l) => liveEntries(l.id).some((e) => {
+    const c = cueById(e.cueId);
+    if (!c) return false;
+    if (c.kind === 'camera') return true;
+    const m = c.kind === 'media' ? mediaById(c.mediaId) : null;
+    return Boolean(m && (m.kind === 'video' || m.kind === 'audio'));
+  }));
+}
+/** One click on a still or empty wall; asks first when a video or camera would be cut. Cancel is the default. */
+async function clearEverything() {
+  if (wallIsMoving() && !(await askConfirm({ title: 'Clear everything?', label: 'A video or camera is on the wall right now. It will be cut.', okLabel: 'Clear everything', danger: true, safe: true }))) return;
+  send('clear', 'all');
+}
+/** Panic: press and hold 0.6 s (mouse, touch or Space/Enter). The fill shows progress; letting go early does nothing. */
+const PANIC_HOLD_MS = 600;
+function panicButton() {
+  const fill = h('i', { class: 'pfill' });
+  const hint = h('span', { class: 'phint' }, 'Hold to use');
+  const b = h('button', { class: 'panic', id: 'btnPanic', title: 'Panic: hold for a moment to take everything off the wall, turn Blackout and Test off. Lyrics are not touched.' }, fill, ic('rotate'), h('span', { class: 'plabel' }, 'Panic reset'), hint);
+  let timer = null;
+  const stop = () => { clearTimeout(timer); timer = null; b.classList.remove('holding'); };
+  const start = () => {
+    if (timer) return;
+    b.classList.add('holding');
+    timer = setTimeout(() => { stop(); b.classList.add('fired'); setTimeout(() => b.classList.remove('fired'), 900); send('panic'); }, PANIC_HOLD_MS);
+  };
+  b.addEventListener('pointerdown', (e) => { if (e.button > 0) return; e.preventDefault(); start(); });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, stop);
+  b.addEventListener('contextmenu', (e) => e.preventDefault());
+  b.addEventListener('keydown', (e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); e.stopPropagation(); start(); } });
+  b.addEventListener('keyup', (e) => { if (e.key === ' ' || e.key === 'Enter') stop(); });
+  b.addEventListener('blur', stop);
+  return b;
 }
 /** The clip the output is timing right now, if it is still on the wall. */
 function timedClip() {
