@@ -50,6 +50,11 @@ export class Renderer {
     this.loop = this.loop.bind(this);
     requestAnimationFrame(this.loop);
     if (this.role === 'output') this.timeTimer = setInterval(() => this.reportTime(), 250);
+    // Stalled videos: notice a frozen picture and try to get it moving again (checkPlayback).
+    this.watchTimer = setInterval(() => this.checkPlayback(), 1000);
+    // The first build (page opened or reloaded mid-show) and rebuilds resume clips where they should be
+    // instead of restarting them from 0 (see resumeFrom).
+    this.resumeNext = true;
     if (this.cameras && navigator.mediaDevices) {
       // A capture device plugged back in: try now instead of waiting for the next retry.
       navigator.mediaDevices.addEventListener?.('devicechange', () => {
@@ -90,6 +95,7 @@ export class Renderer {
       for (const it of this.items.values()) this.removeItem(it, 0);
       this.items.clear();
       this.lyricsState.key = null;
+      this.resumeNext = true; // the rebuild continues clips from where they are, not from 0
     }
     if (this.live) this.sync();
     this.setAudioSink(show.settings.audioSinkId);
@@ -146,6 +152,8 @@ export class Renderer {
     // Only layers the show has; a stale live entry for a removed layer is ignored. Accepts either shape
     // (single object or list) because the show and the live state arrive in separate messages.
     const want = new Map();
+    const resume = this.resumeNext;
+    this.resumeNext = false;
     const layerOf = new Map(this.layerList.map((l) => [l.id, l]));
     for (const L of this.layerList) {
       const v = live.layers?.[L.id];
@@ -160,28 +168,28 @@ export class Renderer {
       const sig = cueSig(cue, show);
       const it = this.items.get(key);
       if (it && it.sig === sig) continue;
+      const replaced = [];
       if (it) {
         // Same cue edited while live: update in place where possible.
         if (it.mediaSig === mediaSig(cue)) { this.updateItem(it, cue); it.sig = sig; continue; }
-        this.removeItem(it, 0.2);
         this.items.delete(key);
+        replaced.push(it);
       }
       const fade = cue.fade ?? layerOf.get(w.layer)?.fade ?? 0.5;
-      const item = this.createItem(key, w, cue);
+      const item = this.createItem(key, w, cue, fade, resume);
       this.items.set(key, item);
-      // Crossfade: the new one fades in on top; on a single layer the older one fades away underneath.
-      requestAnimationFrame(() => requestAnimationFrame(() => {
-        item.el.style.transition = `opacity ${fade}s ease`;
-        item.el.style.opacity = '1';
-      }));
+      // Crossfade: the new one fades in on top; on a single layer the older one fades away underneath,
+      // but only once the new one has a picture (reveal). If the new file can't be played, the old one stays.
       if (layerOf.get(w.layer)?.mode !== 'stack') {
-        for (const other of this.items.values()) {
+        for (const other of [...this.items.values()]) {
           if (other !== item && other.layer === w.layer && !want.has(other.key)) {
-            this.removeItem(other, fade, true);
+            replaced.push(other);
             this.items.delete(other.key);
           }
         }
       }
+      this.handOver(item, replaced);
+      if (!item.waiting) this.reveal(item);
     }
     for (const it of [...this.items.values()]) {
       if (!want.has(it.key)) {
@@ -194,12 +202,196 @@ export class Renderer {
   }
 
   // ---------------------------------------------------------------- cue items
-  createItem(key, w, cue) {
-    const item = { key, layer: w.layer, cueId: cue.id, seq: w.seq, sig: cueSig(cue, this.show), mediaSig: mediaSig(cue), el: el('div', 'wall-item'), regions: [], primary: null, mirrors: [], ended: false };
+  /**
+   * @param fade  seconds for the fade in (and for the item(s) it replaces to fade out)
+   * @param resume  true when building a wall that was already live (page reload): clips continue from
+   *   where they are (w.at = engine time the cue was fired) instead of from 0
+   */
+  createItem(key, w, cue, fade = 0.5, resume = false) {
+    const item = {
+      key, layer: w.layer, cueId: cue.id, seq: w.seq, sig: cueSig(cue, this.show), mediaSig: mediaSig(cue), el: el('div', 'wall-item'), regions: [], primary: null, mirrors: [], ended: false,
+      fadeIn: fade,
+      resumeAt: resume && Number.isFinite(w.at) ? w.at : null,
+      waiting: false, // a file that has to load before it is shown
+      shown: false, // faded in (has a picture)
+      failed: false, // couldn't load: hidden, the item(s) it replaced stay on screen
+      gone: false, // a play-once clip that had already finished before this page built it
+      fallback: [], // items still on screen until this one has a picture
+    };
     item.el.style.opacity = '0';
     this.layerEls[w.layer].append(item.el); // sync() only asks for layers that have a container
     this.buildContent(item, cue);
+    if (item.waiting) {
+      // Keep the old picture while it loads; tell the operator if it takes far too long.
+      item.loadTimer = setTimeout(() => {
+        if (!item.shown && !item.failed && !item.removed && !item.gone) this.reportError(item, 'File is taking too long to load');
+      }, 8000);
+    }
     return item;
+  }
+
+  /** `item` replaces `olds` on its layer: the ones with a picture stay until it has one; the rest go now. */
+  handOver(item, olds) {
+    for (const o of olds) {
+      if (o.shown && !o.failed && !o.gone) {
+        item.fallback.push(o);
+      } else {
+        // Never got a picture (still loading or failed): whatever it was holding on screen passes on.
+        item.fallback.push(...o.fallback);
+        o.fallback = [];
+        this.removeItem(o, 0.2, true);
+      }
+    }
+  }
+
+  /** The item has a picture: fade it in and fade out what it replaces. */
+  reveal(item) {
+    if (item.shown || item.removed || item.failed) return;
+    item.shown = true;
+    item.waiting = false;
+    clearTimeout(item.loadTimer);
+    const fade = item.fadeIn;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (item.removed) return;
+      item.el.style.transition = `opacity ${fade}s ease`;
+      item.el.style.opacity = '1';
+    }));
+    for (const f of item.fallback) this.removeItem(f, fade, true);
+    item.fallback = [];
+  }
+
+  /**
+   * The file couldn't be played. Before it had a picture: hide it (what it replaced stays on screen).
+   * Once playing: leave the last frame up. Either way the engine is told once.
+   */
+  mediaFailed(item, error) {
+    if (item.removed || item.gone) return;
+    clearTimeout(item.loadTimer);
+    if (!item.shown && !item.failed) {
+      item.failed = true;
+      item.waiting = false;
+      item.el.style.visibility = 'hidden';
+      const v = item.primary;
+      if (v) { v.pause(); v.removeAttribute('src'); v.load(); } // free the decoder
+    } else if (item.shown && item.primary && !item.snap) {
+      this.snapshot(item);
+    }
+    Promise.resolve(error).then((msg) => this.reportError(item, msg));
+  }
+
+  reportError(item, error) {
+    if (item.errorReported || item.removed) return;
+    item.errorReported = true;
+    if (this.role === 'output') this.report({ type: 'mediaError', layer: item.layer, cueId: item.cueId, seq: item.seq, error: String(error || 'Could not play') });
+  }
+
+  /** A short, readable reason for a media error ("File missing", "Can't play this file (codec)"). */
+  async describeError(url, code, kind) {
+    if (this.role !== 'output') return ''; // only the output reports; don't ask the server for nothing
+    try {
+      const r = await fetch(url, { method: 'HEAD', cache: 'no-store' });
+      if (r.status === 404) return 'File missing';
+      if (!r.ok) return `File can't be read (HTTP ${r.status})`;
+    } catch { return "File can't be read"; }
+    if (kind === 'image') return "Can't show this image (format)";
+    if (code === 3) return "Can't play this file (decode error)";
+    if (code === 2) return "File can't be read (network)";
+    return "Can't play this file (codec)";
+  }
+
+  /**
+   * Built while already live (page reload, watchdog restart, GPU crash): continue from where the clip
+   * should be. Play-once clips that have finished are not shown again and don't report 'ended' again
+   * (the engine already handled it); 'hold' clips show their last frame.
+   */
+  resumeFrom(item, cue) {
+    const v = item.primary;
+    if (item.removed || item.failed || !v) return;
+    const d = v.duration;
+    const elapsed = Math.max(0, (Date.now() - item.resumeAt) / 1000) * (v.playbackRate > 0 ? v.playbackRate : 1);
+    let t = null;
+    if (!Number.isFinite(d) || d <= 0) t = null; // unknown length: just play
+    else if (v.loop) t = elapsed % d;
+    else if (elapsed < d - 0.05) t = elapsed;
+    else {
+      item.ended = true; // never report this one as ended
+      if (cue.end === 'hold') {
+        t = Math.max(0, d - 0.05); // the frame it stopped on, silent
+      } else {
+        item.gone = true;
+        clearTimeout(item.loadTimer);
+        item.el.style.visibility = 'hidden';
+        v.pause();
+        v.removeAttribute('src');
+        v.load();
+        return;
+      }
+    }
+    const show = () => this.reveal(item);
+    if (t != null && t > 0.01) {
+      v.addEventListener('seeked', show, { once: true });
+      setTimeout(show, 1500); // in case the seek never reports back
+      v.currentTime = t;
+    } else if (v.readyState >= 2) show();
+    else v.addEventListener('loadeddata', show, { once: true });
+    if (!item.ended) playSafe(v);
+  }
+
+  /** Put a still of the video's current frame over it (kept while it reloads; stays if it can't). */
+  snapshot(item) {
+    const v = item.primary;
+    const box = v?.parentElement;
+    if (!box || v.readyState < 2) return;
+    const c = document.createElement('canvas');
+    c.className = 'wall-content';
+    c.width = box.clientWidth || v.videoWidth || 1;
+    c.height = box.clientHeight || v.videoHeight || 1;
+    c.style.transform = v.style.transform;
+    c.style.zIndex = '1';
+    try { drawFit(c.getContext('2d'), v, c.width, c.height, item.fit); } catch { return; }
+    v.after(c);
+    item.snap = c;
+  }
+
+  /**
+   * Once a second: a video that should be playing but whose time hasn't moved for 3 s is reloaded and
+   * played from the same time, once (its last frame stays up meanwhile). If that doesn't get it going,
+   * the engine is told and the last frame stays up.
+   */
+  checkPlayback() {
+    const now = performance.now();
+    const visible = document.visibilityState === 'visible';
+    for (const it of this.items.values()) {
+      const v = it.primary;
+      if (!v || it.removed || !it.shown || it.failed || it.gone || it.ended) continue;
+      const t = v.currentTime;
+      // Not supposed to be moving (hidden page, ended, speed 0, never started): nothing to check.
+      const exempt = !visible || v.ended || !(v.playbackRate > 0) || (v.paused && !it.stall);
+      if (exempt || t !== it.lastT) {
+        it.lastT = t;
+        it.lastMove = now;
+        if (!exempt && it.snap && !v.seeking && v.readyState >= 3) { it.snap.remove(); it.snap = null; }
+        if (!exempt && it.stall && !it.stall.reported && now - it.stall.at > 10000) it.stall = null; // recovered
+        continue;
+      }
+      if (now - it.lastMove < 3000) continue;
+      if (!it.stall) this.restartStalled(it, now);
+      else if (!it.stall.reported) { it.stall.reported = true; this.mediaFailed(it, 'Video stalled'); }
+    }
+  }
+
+  restartStalled(it, now) {
+    const v = it.primary;
+    const t = v.currentTime;
+    it.stall = { at: now, reported: false };
+    it.lastMove = now;
+    if (!it.snap) this.snapshot(it);
+    v.addEventListener('loadedmetadata', () => {
+      if (it.removed) return;
+      try { v.currentTime = t; } catch { /* ignore */ }
+      playSafe(v);
+    }, { once: true });
+    v.load();
   }
 
   buildContent(item, cue) {
@@ -226,12 +418,22 @@ export class Renderer {
         node = this.attachCamera(box, cue.deviceId, cue.deviceLabel);
       } else if (media?.kind === 'image') {
         node = document.createElement('img');
-        node.src = this.mediaBase + encodeURIComponent(media.file);
+        const url = this.mediaBase + encodeURIComponent(media.file);
+        item.waiting = true;
+        node.addEventListener('load', () => this.reveal(item), { once: true });
+        node.addEventListener('error', () => this.mediaFailed(item, this.describeError(url, 0, 'image')), { once: true });
+        node.src = url;
         node.draggable = false;
       } else if (media?.kind === 'video' || media?.kind === 'audio') {
         if (i === 0) {
           node = document.createElement('video');
-          node.src = this.mediaBase + encodeURIComponent(media.file);
+          const url = this.mediaBase + encodeURIComponent(media.file);
+          item.waiting = true;
+          node.addEventListener('error', () => {
+            if (item.removed || item.gone || !node.getAttribute('src')) return;
+            this.mediaFailed(item, this.describeError(url, node.error?.code, media.kind));
+          });
+          node.src = url;
           node.playsInline = true;
           node.preload = 'auto';
           node.loop = cue.loop || cue.end === 'loop';
@@ -243,10 +445,18 @@ export class Renderer {
             item.ended = true;
             if (this.role === 'output') this.report({ type: 'ended', layer: item.layer, seq: item.seq, cueId: item.cueId });
           });
-          node.addEventListener('loadedmetadata', () => { item.duration = node.duration; });
-          const p = node.play();
-          if (p) p.catch(() => { node.muted = true; node.play().catch(() => {}); });
+          node.addEventListener('loadedmetadata', () => {
+            item.duration = node.duration;
+            // A video whose picture Chromium can't decode (e.g. ProRes) may still load and play only its sound.
+            if (media.kind === 'video' && !node.videoWidth && !item.shown) this.mediaFailed(item, "Can't play this file (video codec)");
+          });
           item.primary = node;
+          if (item.resumeAt != null) {
+            node.addEventListener('loadedmetadata', () => this.resumeFrom(item, cue), { once: true });
+          } else {
+            node.addEventListener('loadeddata', () => this.reveal(item), { once: true });
+            playSafe(node);
+          }
           if (media.kind === 'audio') node.style.display = 'none';
         } else {
           // Other screens copy frames from the first video, so they stay in sync and it decodes once.
@@ -296,6 +506,10 @@ export class Renderer {
   removeItem(item, fade = 0.5, under = false) {
     const node = item.el;
     item.removed = true;
+    clearTimeout(item.loadTimer);
+    // Whatever it was still holding on screen (it never got a picture) goes with it.
+    for (const f of item.fallback || []) this.removeItem(f, fade, under);
+    item.fallback = [];
     if (under) node.style.zIndex = '-1';
     node.style.transition = `opacity ${fade}s ease`;
     node.style.opacity = '0';
@@ -564,7 +778,7 @@ export class Renderer {
     let once = null, any = null;
     for (const it of this.items.values()) {
       const v = it.primary;
-      if (it.removed || !v || !Number.isFinite(v.duration) || !(v.duration > 0)) continue;
+      if (it.removed || it.failed || it.gone || !v || !Number.isFinite(v.duration) || !(v.duration > 0)) continue;
       if (!any || it.seq > any.seq) any = it;
       if (!v.loop && (!once || it.seq > once.seq)) once = it;
     }
@@ -618,6 +832,11 @@ function layersOf(show) {
   if (Array.isArray(L)) return L.filter((l) => l && typeof l.id === 'string' && l.id && l.id !== 'lyrics');
   const o = L && typeof L === 'object' ? L : {};
   return [...LAYER_ORDER].reverse().map((id) => ({ id, mode: LEGACY_MODES[id], fade: o[id]?.fade, opacity: o[id]?.opacity ?? 1 }));
+}
+/** play(), and if autoplay with sound is refused, play muted. (Not on other refusals: a reload interrupting play() must not mute the clip.) */
+function playSafe(v) {
+  const p = v.play();
+  if (p) p.catch((e) => { if (e?.name !== 'NotAllowedError') return; v.muted = true; v.play().catch(() => {}); });
 }
 function el(tag, cls) { const e = document.createElement(tag); if (cls) e.className = cls; return e; }
 function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
