@@ -52,3 +52,9 @@ All media files live in `<data>/media/` and are shared by every show. A show lis
 - `POST /api/library/add {file, name?}` → adds that library file to the open show's `media` (no upload) and returns `{ ok, media, added }`. Adding a file the show already has returns its existing record with `added: false`. Unknown file or a path → 404.
 - `DELETE /api/library/:file` → deletes the file only when no show uses it; otherwise 409 `{ ok:false, error, shows:[names] }`.
 - Change: `DELETE /api/media/:id` now only removes the media from the open show; the file stays in the library.
+
+## Check show and new-show defaults (0.2.4, Dec 8)
+- `GET /api/check` → `{ ok, problems: [{ level: 'error'|'warn', kind: 'cue'|'scene'|'show'|'lyrics'|'output'|'save'|'disk', text, cueId?, sceneId?, layer? }], at }`. `ok` is false when any problem is an error. Read-only; safe to call any time.
+  - error: a media cue whose media record is gone or whose file is missing on disk; a scene using such a cue; lyrics source set but ProPresenter not online; no output window; saving failing; under 2 GB free.
+  - warn: a scene that changes nothing; no scenes; scenes turn lyrics on while the source is Off; under 5 GB free.
+- A brand-new show (`defaultShow`, first run only; New show still copies the open show's layers and lyrics) starts with layers Graphics (stack, fit contain), Video (single, plays once with sound, clears at the end), Camera, Background, and lyrics source Off.

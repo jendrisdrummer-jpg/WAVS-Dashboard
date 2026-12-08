@@ -597,6 +597,47 @@ export function createWall(opts = {}) {
     showChanged();
     res.json({ ok: true });
   });
+  // Check show: what to fix before the service (missing files, empty scenes, lyrics or output not ready).
+  app.get('/api/check', async (req, res) => {
+    const problems = [];
+    const add = (level, kind, text, extra = {}) => problems.push({ level, kind, text, ...extra });
+    const layerNo = (id) => show.layers.findIndex((l) => l.id === id) + 1;
+    const mediaById = new Map(show.media.map((m) => [m.id, m]));
+    const missingFile = new Set();
+    for (const m of show.media) if (!fs.existsSync(path.join(mediaDir, m.file))) missingFile.add(m.id);
+    const badCue = new Map(); // cue id -> reason
+    for (const c of show.cues) {
+      if (c.kind !== 'media') continue;
+      const m = mediaById.get(c.mediaId);
+      if (!m) badCue.set(c.id, 'its media was removed from the show');
+      else if (missingFile.has(m.id)) badCue.set(c.id, `the file ${m.file} is missing`);
+    }
+    for (const c of show.cues) if (badCue.has(c.id)) add('error', 'cue', `Cue "${c.name}" on layer ${layerNo(c.layer)} can't play: ${badCue.get(c.id)}.`, { cueId: c.id });
+    const usesLyrics = show.lyrics.source !== 'off';
+    let wantsLyrics = false;
+    for (const k of playableScenes(show)) {
+      const used = Object.entries(k.set || {});
+      if (k.lyrics === 'on') wantsLyrics = true;
+      if (!used.length && k.lyrics === 'keep') add('warn', 'scene', `Scene "${k.name}" changes nothing on the wall.`, { sceneId: k.id });
+      for (const [lid, v] of used) {
+        for (const id of v === null ? [] : typeof v === 'string' ? [v] : v.on || []) {
+          if (badCue.has(id)) add('error', 'scene', `Scene "${k.name}" uses cue "${findCue(id)?.name || id}", which can't play.`, { sceneId: k.id, cueId: id, layer: lid });
+        }
+      }
+    }
+    if (!playableScenes(show).length) add('warn', 'show', 'The service list has no scenes yet.');
+    if (wantsLyrics && !usesLyrics) add('warn', 'lyrics', 'Some scenes turn lyrics on, but the lyrics source is Off (Lyrics page).');
+    if (usesLyrics && live.pp?.state !== 'online') add('error', 'lyrics', `Lyrics are set to come from ProPresenter, but it is not connected${live.pp?.error ? ` (${live.pp.error})` : ''}.`);
+    if (!live.outputs) add('error', 'output', 'No output window is open: nothing reaches the wall.');
+    if (live.saveError) add('error', 'save', live.saveError);
+    try {
+      const st = await fsp.statfs(dataDir);
+      const gb = (st.bavail * st.bsize) / 1024 ** 3;
+      if (gb < 5) add(gb < 2 ? 'error' : 'warn', 'disk', `Only ${gb.toFixed(1)} GB free on this Mac.`);
+    } catch { /* not available */ }
+    res.json({ ok: !problems.some((p) => p.level === 'error'), problems, at: Date.now() });
+  });
+
   // Media library: every media file in the data folder, whatever show is open. Files are shared by all shows;
   // a show lists the ones it uses in show.media.
   app.get('/api/library', async (req, res) => {

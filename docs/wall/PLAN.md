@@ -49,6 +49,11 @@
 - [ ] integrations-engineer: Stream Deck page for Companion; ProPresenter setup checklist; PP API review
 - [ ] qa-engineer: soak script for 0.2 + overnight run instructions; Stage B checklist ready for Dec 9; tests for folders/duplicate
 - [ ] **User**: Mac Studio + VX400 + capture + ProPresenter + Stream Deck, evening of Dec 9 (Stage B), then start the overnight soak
+- [x] Lead: shared media library in the engine; Check show route; new shows get named layers, lyrics off (Dec 8)
+- [ ] operator-ux: 0.2.4 UI from the Dec 8 UX + design reviews (user approved all): media library bin, colours fixed, LIVE never shown when the wall isn't showing it, Check show, duplicate scene, Show/Edit lock, small-screen layout, new look
+- [ ] playback-engineer: clip timer never times a loop
+- [ ] qa-engineer: tests for Check show and new defaults; UI smoke script
+- [ ] release 0.2.4 after the Dec 9 Mac Studio test of 0.2.3
 ### Next (M2)
 - [ ] integrations-engineer: real ProPresenter test; Companion button page
 - [ ] qa-engineer: 8-hour soak script and run; performance numbers on the Mac Studio

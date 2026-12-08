@@ -112,8 +112,19 @@ export function defaultScreens() {
   ];
 }
 
+/** Layers a brand-new show starts with: named for what usually goes on them (any layer can hold anything). */
+export function starterLayers() {
+  const L = defaultLayers(4);
+  const names = ['Graphics', 'Video', 'Camera', 'Background'];
+  L.forEach((l, i) => { l.name = names[i]; });
+  L[0].mode = 'stack'; // logos and lower thirds: several at once
+  L[0].defaults = { ...L[0].defaults, fit: 'contain' };
+  L[1].defaults = { ...L[1].defaults, loop: false, audio: true, end: 'clear' }; // clips with sound play once
+  return L;
+}
 export function defaultShow(name = 'My show') {
-  return normalizeShow({ name, canvas: { w: 1792, h: 512 }, screens: defaultScreens() });
+  // Lyrics start off: a new show doesn't expect ProPresenter until someone sets it up.
+  return normalizeShow({ name, canvas: { w: 1792, h: 512 }, screens: defaultScreens(), layers: starterLayers(), lyrics: { source: 'off' } });
 }
 
 function normBox(b, def = { x: 0, y: 0, w: 1, h: 1 }) {
