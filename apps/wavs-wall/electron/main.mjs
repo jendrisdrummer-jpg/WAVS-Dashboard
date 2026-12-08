@@ -19,6 +19,9 @@ let quitConfirmed = false; // the operator said Quit (or there's nothing to ask 
 let quitting = false;      // windows are closing; the engine stops in will-quit
 let stopping = false;
 let engineStopped = false;
+// Wall > Full Screen Output: force the output fullscreen even with one display. Session only,
+// never saved, so a restart with one display is back in the safe windowed mode.
+let forceFullscreen = false;
 
 /*
  * Logs: ~/Documents/WAVS Wall/logs/wall-YYYY-MM-DD.log (same data folder as the engine).
@@ -139,13 +142,53 @@ function outputPlan() {
   if (!s.enabled) return null;
   const d = targetDisplay();
   // With just one display (for example the wall display was unplugged), use a window so the
-  // control window stays usable.
-  const windowed = Boolean(s.windowed) || screen.getAllDisplays().length === 1;
+  // control window stays usable, unless the operator forced fullscreen from the Wall menu.
+  const only = screen.getAllDisplays().length === 1;
+  const windowed = !forceFullscreen && (Boolean(s.windowed) || only);
+  // The override is part of the plan, so toggling it changes the plan key (#29).
+  const forced = forceFullscreen;
   if (windowed) {
     const b = d.workArea;
-    return { windowed, displayId: d.id, bounds: { x: b.x + 40, y: b.y + 40, width: Math.min(960, b.width - 80), height: Math.min(400, b.height - 80) } };
+    return { windowed, forced, onTop: false, displayId: d.id, bounds: { x: b.x + 40, y: b.y + 40, width: Math.min(960, b.width - 80), height: Math.min(400, b.height - 80) } };
   }
-  return { windowed, displayId: d.id, bounds: { ...d.bounds } };
+  // Forced fullscreen on the only display: not always-on-top, so Cmd+Tab, the control window and
+  // the Quit question can still come in front of it.
+  return { windowed, forced, onTop: !(forced && only), displayId: d.id, bounds: { ...d.bounds } };
+}
+
+/** Forced fullscreen and the output covers the only display: nothing should be raised over it. */
+function forcedOnOnlyDisplay() {
+  return forceFullscreen && screen.getAllDisplays().length === 1;
+}
+
+/**
+ * A display was added or removed: drop the override (before placing the output), so a cable glitch
+ * on the wall can never leave the output covering the operator's only screen.
+ */
+function clearForceFullscreen(why) {
+  if (!forceFullscreen) return;
+  forceFullscreen = false;
+  const item = Menu.getApplicationMenu()?.getMenuItemById('force-fullscreen');
+  if (item) item.checked = false;
+  log(`Full Screen Output OFF (${why}; cleared automatically)`);
+}
+
+function setForceFullscreen(on) {
+  on = Boolean(on);
+  const item = Menu.getApplicationMenu()?.getMenuItemById('force-fullscreen');
+  if (item) item.checked = on;
+  if (on === forceFullscreen) return;
+  forceFullscreen = on;
+  log(`Full Screen Output ${on ? 'ON' : 'OFF'} (Wall menu, this session only; ${screen.getAllDisplays().length} display(s), output ${output ? 'open' : 'off'})`);
+  placeOutput();
+  if (on) {
+    // Bring the output to the front; raise nothing over it.
+    if (output && !output.isDestroyed() && output.isVisible()) { output.moveTop(); output.focus(); }
+  } else if (control && !control.isDestroyed()) {
+    if (control.isMinimized()) control.restore();
+    control.show();
+    control.focus();
+  }
 }
 
 let appliedPlan = ''; // JSON of the plan last applied to the shown output window
@@ -240,6 +283,7 @@ function createOutput(plan) {
   win.on('close', (e) => {
     if (quitting) return;
     e.preventDefault();
+    if (forcedOnOnlyDisplay()) return; // forced fullscreen on the only display: raise nothing over it
     if (control && !control.isDestroyed()) { if (control.isMinimized()) control.restore(); control.show(); control.focus(); }
   });
   win.on('closed', () => { if (output === win) { output = null; appliedPlan = ''; } });
@@ -284,8 +328,13 @@ function placeOutput() {
     output.setBounds(plan.bounds);
   } else {
     output.setBounds(plan.bounds);
-    output.setAlwaysOnTop(true, 'screen-saver');
-    output.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    if (plan.onTop) {
+      output.setAlwaysOnTop(true, 'screen-saver');
+      output.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    } else {
+      output.setAlwaysOnTop(false);
+      output.setVisibleOnAllWorkspaces(false);
+    }
     // Simple fullscreen: no Spaces animation and nothing else can cover it.
     if (mac) output.setSimpleFullScreen(true); else output.setFullScreen(true);
   }
@@ -336,6 +385,14 @@ function buildMenu() {
         { label: 'Clear Everything', accelerator: 'CmdOrCtrl+Shift+Backspace', click: () => wall.run('clear', 'all') },
         { label: 'Test Pattern', accelerator: 'CmdOrCtrl+T', click: () => wall.run('test', 'toggle') },
         { type: 'separator' },
+        {
+          id: 'force-fullscreen',
+          label: 'Full Screen Output',
+          type: 'checkbox',
+          checked: forceFullscreen,
+          accelerator: 'CmdOrCtrl+Shift+F',
+          click: (item) => setForceFullscreen(item.checked),
+        },
         { label: 'Reload Output', click: () => { log('Reload Output (menu)'); output?.reload(); } },
         { label: 'Identify Displays', click: identify },
         { label: 'Open Media Folder', click: () => shell.openPath(`${wall.dataDir}/media`) },
@@ -384,8 +441,8 @@ app.whenReady().then(async () => {
   wall.events.on('identify', identify);
   const describe = (d) => `${d.label || 'display'} id ${d.id} ${Math.round(d.size.width * d.scaleFactor)}x${Math.round(d.size.height * d.scaleFactor)} @${d.scaleFactor}x at ${d.bounds.x},${d.bounds.y}`;
   const onDisplays = () => { placeOutput(); wall.displaysChanged(); };
-  screen.on('display-added', (_e, d) => { log('display added:', describe(d)); onDisplays(); });
-  screen.on('display-removed', (_e, d) => { log('display removed:', describe(d)); onDisplays(); });
+  screen.on('display-added', (_e, d) => { log('display added:', describe(d)); clearForceFullscreen('display added'); onDisplays(); });
+  screen.on('display-removed', (_e, d) => { log('display removed:', describe(d)); clearForceFullscreen('display removed'); onDisplays(); });
   screen.on('display-metrics-changed', (_e, d, changed) => { log(`display changed (${(changed || []).join(', ')}):`, describe(d)); onDisplays(); });
   powerMonitor.on('suspend', () => log('Mac going to sleep'));
   powerMonitor.on('resume', () => { log('Mac woke up'); for (const w of watchdogs) w.resume(); });
