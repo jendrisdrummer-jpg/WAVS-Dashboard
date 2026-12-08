@@ -354,7 +354,7 @@ function buildToolbar() {
   TB.checkBtn = h('button', { class: 'tb-check', id: 'btnCheck', title: 'Check the show for problems before the service', onclick: () => openCheck() }, ic('check', 's'), h('span', {}, 'Check show'), TB.checkBadge = h('i', { class: 'badge' }));
   TB.mode = h('div', { class: 'seg modeseg', id: 'modeSeg', title: 'Edit mode lets you change the show. Show mode locks editing so nothing changes by accident during the service.' },
     h('button', { 'data-m': 'edit', onclick: () => setMode('edit') }, ic('sliders', 's'), 'Edit'),
-    h('button', { 'data-m': 'show', onclick: () => setMode('show') }, ic('lock', 's'), 'SHOW MODE'));
+    h('button', { 'data-m': 'show', onclick: () => setMode('show') }, ic('lock', 's'), h('span', { class: 'lg' }, 'SHOW MODE'), h('span', { class: 'sm' }, 'SHOW')));
   bar.replaceChildren(showBtn, ...pageBtns, h('div', { class: 'grow' }), h('div', { class: 'offline-chip' }, 'Not connected to WAVS Wall'),
     TB.checkBtn, TB.mode, h('div', { class: 'spills' }, light('output', 'Output'), light('pp', 'ProPresenter'), light('camera', 'Camera')),
     TB.test, h('div', { class: 'sep wide' }), TB.black);

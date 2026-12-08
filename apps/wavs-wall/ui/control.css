@@ -726,3 +726,12 @@ details.adv .adv-body { grid-template-columns: 1fr; }
 .binhead .search { flex: 1 1 100px; max-width: 200px; }
 .binhead .binfilter { margin-left: auto; }
 #alertsFloat { top: auto; bottom: 72px; }
+.modeseg .sm { display: none; }
+.modeseg { flex: none; }
+@media (max-width: 1400px) {
+  .modeseg .lg { display: none; } .modeseg .sm { display: inline; }
+  .modeseg button { padding: 6px 8px; }
+  .tb { min-width: 42px; padding-left: 4px; padding-right: 4px; }
+  .spills { margin: 0 var(--sp1); } .tb-check { padding: 0 var(--sp2); } .modeseg { margin: 0 var(--sp1); }
+  .bigbtn { padding: 0 12px; }
+}
