@@ -79,7 +79,8 @@ this Mac's IP and a Copy button. `NAME` is a cue's name, or `bg/2` (2nd backgrou
 
 | HTTP GET | OSC | Does |
 |---|---|---|
-| `/api/fire/NAME` | `/wall/fire "NAME"` | Take a cue (graphics toggle) |
+| `/api/fire/NAME` | `/wall/fire "NAME"` | Take a cue (graphics toggle). If no cue has that name, a scene with that name is taken instead |
+| `/api/scene/NAME` | `/wall/scene "NAME"` · `/wall/scene 2` · `/wall/scene/NAME` | Take a scene: fires its cues together and takes the wall to its saved state |
 | `/api/graphic/NAME/on` · `/off` | `/wall/graphic/NAME 1` | Set a graphic on or off |
 | `/api/clear/ROW` · `/api/clear` | `/wall/clear "ROW"` · `/wall/clear` | Clear a row (`bg`, `camera`, `video`, `graphics`, `lyrics`) or everything |
 | `/api/next/ROW` · `/api/prev/ROW` | `/wall/next "ROW"` | Step through a row |
@@ -87,6 +88,27 @@ this Mac's IP and a Copy button. `NAME` is a cue's name, or `bg/2` (2nd backgrou
 | `/api/lyrics` · `/on` · `/off` | `/wall/lyrics [1/0]` | Lyrics on/off |
 | `/api/master/80` | `/wall/master 0.8` | Wall brightness |
 | `/api/test` | `/wall/test` | Test pattern |
+
+### A button for a scene
+
+A scene is a saved state of the wall (background, camera, video, graphics, lyrics) that one button takes in a single step.
+`NAME` is the scene's name, its number in the Scenes list (`2` is the second scene; `scene/2` also works), or its id.
+A scene's name is not case sensitive. In a URL, write a space as `%20` (`/api/scene/Sunday%20Opening`);
+a name with no spaces is simplest. Scenes can also be taken by a ProPresenter trigger, with no button at all.
+
+**Generic: HTTP module**
+
+1. Add a button and choose *Generic: HTTP* → *GET Request*.
+2. URL: `http://MAC-IP:PORT/api/scene/Opening` (the IP and port are shown in *Settings*, with a Copy button). A number works too: `http://MAC-IP:PORT/api/scene/2`.
+3. Press the button. The reply `{"ok":true,...}` means it worked; `{"ok":false,"error":"No scene called ..."}` (HTTP 404) means the name or number is wrong.
+
+**Generic: OSC module** (UDP port 7000)
+
+1. Add a button and choose *Generic: OSC* → *Send message*. Target IP: this Mac's IP. Target port: `7000`.
+2. Path `/wall/scene`, with one argument: type *string* and value `Opening`, or type *integer* and value `2` for the second scene.
+3. Alternatively put the name in the path and send no argument: `/wall/scene/Opening`.
+
+A scene button does not need clearing first; the scene itself says what to clear. A clip already playing that the scene also wants is left playing, not restarted.
 
 ## Development
 
