@@ -5,7 +5,7 @@ Only the Lead edits this file; owners send it updates.
 
 | # | Area | Browser | Electron | Hardware | Notes |
 |---|---|---|---|---|---|
-| 1 | App launches from .dmg / launcher | n/a | ✅ user's Mac, first build (Dec 8): Open Anyway needed | ❌ | .dmg builds in CI ✅; quit/⌘W/display fixes (#26, #28, #29) code-only so far |
+| 1 | App launches from .dmg / launcher | n/a | ✅ user's Mac, first build and 0.1.0 release dmg (Dec 8): Open Anyway needed | ❌ | .dmg builds in CI ✅; quit/⌘W/display fixes (#26, #28, #29) code-only so far |
 | 2 | Output fullscreen on chosen display, 1:1 pixels | ✅ canvas only | ❌ | ❌ | Retina compensation untested on a real display |
 | 2b | Test pattern / mapping to VX400 | ✅ | ✅ windowed (Dec 8) | ❌ | |
 | 3 | ProPresenter lyrics: streaming | ✅ fake PP | ❌ | ❌ | |
@@ -22,7 +22,7 @@ Only the Lead edits this file; owners send it updates.
 | 7 | Companion HTTP | ✅ automated (graphic off fixed, #31) | ❌ | ❌ | |
 | 7b | Companion OSC | ✅ automated | ❌ | ❌ | |
 | 8 | Show saving (atomic), shows list/new/open | ✅ automated | ❌ | ❌ | |
-| 8a | Quit asks once; Cancel keeps running (#26) | n/a | ❌ first build asked twice; fix in later build, retest | ❌ | |
+| 8a | Quit asks once; Cancel keeps running (#26) | n/a | ✅ asks once on 0.1.0 (Dec 8); Cancel-keeps-running not yet checked | ❌ | |
 | 8b | Recovery after crash or restart restores the wall | ✅ automated (engine) | ❌ | ❌ | Backgrounds, cameras, graphics, lyrics on/off, blackout, brightness come back; play-once clips don't restart. Auto-relaunch after a full app crash not built yet |
 | 9 | 8-hour soak, memory/CPU | ✅ 10 min (286 cmds, p95 4 ms, no growth) | ❌ | ❌ | scripts/soak.mjs; 8 h run on the Mac Studio still needed |
 | 10 | Volunteer can run a service from the guide | ❌ | ❌ | ❌ | |
