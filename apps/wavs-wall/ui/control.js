@@ -41,6 +41,9 @@ const ICONS = {
   scenes: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
   music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
+  lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  more: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
+  alert: '<path d="m21.7 18-8-14a2 2 0 0 0-3.5 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3z"/><path d="M12 9v4M12 17h.01"/>',
 };
 const ic = (name, size = '') => h('span', { class: `ic ${size}`.trim(), html: `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>` });
 
@@ -150,10 +153,12 @@ function connect() {
       renderStatus(false);
       loadShowsSoon();
       loadLibrary();
+      loadCheckSoon(300);
     } else if (m.type === 'show') {
       S.rev = m.rev;
       S.slug = m.slug;
       libCheck(m);
+      loadCheckSoon(1500);
       if (m.from === S.clientId) {
         // Our own change coming back: keep what we have (we may already be typing the next letter),
         // but take the server's media list.
@@ -172,6 +177,8 @@ function connect() {
       renderStatus();
     } else if (m.type === 'live') {
       const devChanged = JSON.stringify(m.live.devices) !== JSON.stringify(S.live?.devices);
+      const sig = `${m.live.outputs}|${m.live.pp?.state}|${m.live.saveError || ''}|${m.live.mediaError?.at || ''}`;
+      if (sig !== S.checkSig) { S.checkSig = sig; loadCheckSoon(600); }
       S.live = m.live;
       preview?.setLive(withSampleLive(S.live));
       renderAlerts();
@@ -232,7 +239,7 @@ function previewBlock(label = 'On the wall') {
     wrap.append(h('div', { class: 'preview-off', style: { aspectRatio: `${S.show.canvas.w} / ${S.show.canvas.h}` } }, 'Preview is off.'));
     return h('div', {}, head, wrap);
   }
-  wrap.append(previewHost, h('div', { class: 'overlay', id: 'overlay' }));
+  wrap.append(previewHost, h('div', { class: 'overlay', id: 'overlay' }), h('div', { class: 'pv-state', 'data-pvmsg': '' }));
   requestAnimationFrame(fitPreview);
   return h('div', {}, head, wrap);
 }
@@ -316,21 +323,41 @@ function drawOverlay() {
 
 // ------------------------------------------------------------------ toolbar & status
 const TB = { pages: {}, dots: {} };
-const PAGES = [['live', 'Live', 'play'], ['screens', 'Screens', 'screens'], ['lyrics', 'Lyrics', 'type'], ['triggers', 'Cues', 'zap'], ['media', 'Media', 'folder'], ['settings', 'Settings', 'settings']];
+const PAGES = [['live', 'Live', 'play'], ['screens', 'Screens', 'screens'], ['lyrics', 'Lyrics', 'type'], ['triggers', 'Triggers', 'zap'], ['media', 'Media', 'folder'], ['settings', 'Settings', 'settings']];
 /** Fire-and-forget command from a button: errors are already toasted by cmd(). */
 const send = (name, ...args) => cmd(name, ...args).catch(() => {});
+
+/** Show mode locks editing (gear, drag, delete, add) so a stray click cannot change the service. Remembered on this computer. */
+const modeKey = 'wall.mode';
+S.mode = (() => { try { return localStorage.getItem(modeKey) === 'show' ? 'show' : 'edit'; } catch { return 'edit'; } })();
+const editing = () => S.mode !== 'show';
+function setMode(m) {
+  S.mode = m;
+  try { localStorage.setItem(modeKey, m); } catch { /* private mode */ }
+  if (m === 'show') { S.sel = null; S.selScene = null; closeMenu(); }
+  renderPage();
+}
+document.addEventListener('dragstart', (e) => { if (!editing()) e.preventDefault(); }, true);
+
+/** Wall state the operator must never misread: 'none' (no output window), 'blk' (blackout), 'test' (test pattern), 'live'. */
+const wallState = () => (!S.live ? 'live' : !S.live.outputs ? 'none' : S.live.blackout ? 'blk' : S.live.test ? 'test' : 'live');
 
 function buildToolbar() {
   const bar = document.getElementById('toolbar');
   TB.bar = bar;
   TB.name = h('span', {}, '');
   const showBtn = h('button', { class: 'showname', title: 'Switch or create a show', onclick: (e) => openShowMenu(e.currentTarget) }, TB.name, ic('chevron', 's'));
-  const pageBtns = PAGES.map(([id, label, i]) => (TB.pages[id] = h('button', { class: 'tb', title: id === 'triggers' ? 'ProPresenter cues' : label, onclick: () => go(id) }, ic(i, 'l'), label)));
-  const light = (id, label) => { TB.dots[id] = h('i', { class: 'dot' }); return h('div', { class: 'tb light', 'data-light': id }, TB.dots[id], label); };
-  TB.test = h('button', { class: 'bigbtn', onclick: () => send('test', 'toggle') }, ic('grid'), h('span', {}, 'Test'));
+  const pageBtns = PAGES.map(([id, label, i]) => (TB.pages[id] = h('button', { class: 'tb', title: id === 'triggers' ? 'Triggers: fire wall cues when ProPresenter reaches a slide' : label, onclick: () => go(id) }, ic(i, 'l'), label)));
+  const light = (id, label) => { TB.dots[id] = h('i', { class: 'dot' }); return h('div', { class: 'spill', 'data-light': id }, TB.dots[id], label); };
+  TB.test = h('button', { class: 'bigbtn', id: 'btnTest', title: 'Test pattern: show the screen layout on the wall. Press again to take it off.', onclick: () => send('test', 'toggle') }, ic('grid'), h('span', {}, 'Test'));
   TB.black = h('button', { class: 'bigbtn black huge', id: 'btnBlackout', title: 'Blackout: turn the whole wall black at once. Press again to bring it back.', onclick: () => send('blackout', 'toggle') }, ic('ban'), h('span', {}, 'Blackout'));
+  TB.checkBtn = h('button', { class: 'tb-check', id: 'btnCheck', title: 'Check the show for problems before the service', onclick: () => openCheck() }, ic('check', 's'), h('span', {}, 'Check show'), TB.checkBadge = h('i', { class: 'badge' }));
+  TB.mode = h('div', { class: 'seg modeseg', id: 'modeSeg', title: 'Edit mode lets you change the show. Show mode locks editing so nothing changes by accident during the service.' },
+    h('button', { 'data-m': 'edit', onclick: () => setMode('edit') }, ic('sliders', 's'), 'Edit'),
+    h('button', { 'data-m': 'show', onclick: () => setMode('show') }, ic('lock', 's'), 'SHOW MODE'));
   bar.replaceChildren(showBtn, ...pageBtns, h('div', { class: 'grow' }), h('div', { class: 'offline-chip' }, 'Not connected to WAVS Wall'),
-    light('output', 'Output'), light('pp', 'ProPresenter'), light('camera', 'Camera'), h('div', { class: 'sep' }), TB.test, h('div', { class: 'sep wide' }), TB.black);
+    TB.checkBtn, TB.mode, h('div', { class: 'spills' }, light('output', 'Output'), light('pp', 'ProPresenter'), light('camera', 'Camera')),
+    TB.test, h('div', { class: 'sep wide' }), TB.black);
 }
 
 function renderStatus(offline) {
@@ -338,9 +365,12 @@ function renderStatus(offline) {
   if (!TB.name) return;
   TB.bar.classList.toggle('offline', Boolean(S.offline));
   for (const [id, b] of Object.entries(TB.pages)) b.classList.toggle('on', id === S.page);
+  for (const b of TB.mode.children) b.classList.toggle('on', b.dataset.m === S.mode);
+  document.body.classList.toggle('mode-show', S.mode === 'show');
   if (!S.live || !S.show) return;
   TB.name.textContent = S.show.name;
   const L = S.live, pp = L.pp, src = S.show.lyrics.source;
+  document.body.dataset.wall = wallState();
   const dot = (id, cls, tip) => { TB.dots[id].className = `dot ${cls}`; TB.dots[id].parentElement.title = tip; };
   dot('output', L.outputs ? 'ok' : 'bad', L.outputs ? 'The output window is connected' : 'No output window is open: nothing reaches the LED wall');
   dot('pp', src !== 'network' ? '' : pp.state === 'online' ? 'ok' : pp.state === 'connecting' ? 'warn' : 'bad', src === 'network' ? (pp.state === 'online' ? 'ProPresenter is connected' : pp.error || pp.state) : 'Lyrics are not coming from ProPresenter');
@@ -350,14 +380,7 @@ function renderStatus(offline) {
   TB.test.lastChild.textContent = L.test ? 'Test ON' : 'Test';
   TB.black.classList.toggle('on', Boolean(L.blackout));
   TB.black.lastChild.textContent = L.blackout ? 'BLACKOUT ON' : 'Blackout';
-  const foot = document.getElementById('sideFoot');
-  if (foot) {
-    const row = (cls, text) => h('div', { class: 'st', title: text }, h('i', { class: cls }), text);
-    foot.replaceChildren(
-      row(S.offline ? 'bad' : 'ok', S.offline ? 'Engine not connected' : 'Engine connected'),
-      row(L.outputs ? 'ok' : 'bad', L.outputs ? `Wall output · ${S.show.canvas.w}×${S.show.canvas.h}` : 'No wall output'),
-      row(src !== 'network' ? '' : pp.state === 'online' ? 'ok' : 'bad', src !== 'network' ? 'ProPresenter · not used' : pp.state === 'online' ? `ProPresenter${L.group ? ` · ${L.group}` : ''}` : 'ProPresenter · offline'));
-  }
+  renderCheckBadge();
 }
 
 function closeMenu() { document.querySelector('.menu')?.remove(); }
@@ -514,12 +537,18 @@ const liveEntries = (id) => { const v = S.live.layers[id]; return Array.isArray(
 const isOnLayer = (layerId, cueId) => liveEntries(layerId).some((e) => e.cueId === cueId);
 const playable = () => (S.show.scenes || []).filter((k) => k.kind !== 'header');
 
-/** Problem banners under the toolbar, on every page. Red: saveError, showProblem. Amber: mediaError (can be dismissed). */
+/** Problem banners on every page. Red, in the page: no output window, saveError, showProblem (rare and serious). Amber, floating over the page so nothing moves under the operator's mouse: mediaError (can be dismissed). */
 function renderAlerts() {
   const box = document.getElementById('alerts');
-  if (!box) return;
+  const float = document.getElementById('alertsFloat');
+  if (!box || !float) return;
   const L = S.live || {};
   const items = [];
+  const floatItems = [];
+  if (S.live && !S.offline && !L.outputs) items.push(h('div', { class: 'alert-banner bad', 'data-alert': 'output' },
+    h('b', { class: 'grow' }, 'NOT REACHING THE WALL — no output window is open'),
+    h('span', {}, 'Nothing you press will show on the LED wall. Tell the tech lead now.'),
+    h('button', { class: 'btn small', onclick: () => go('settings') }, 'How to fix')));
   if (L.saveError) items.push(h('div', { class: 'alert-banner bad', 'data-alert': 'save' },
     h('span', { class: 'grow' }, `Your changes are NOT being saved: ${L.saveError}. The wall still works. Tell the tech lead now, and do not close the app (changes made since the last good save would be lost).`)));
   if (L.showProblem) items.push(h('div', { class: 'alert-banner bad', 'data-alert': 'show' },
@@ -529,14 +558,102 @@ function renderAlerts() {
     const idx = S.show ? layersOf().findIndex((l) => l.id === me.layer) : -1;
     const cue = S.show ? cueById(me.cueId) : null;
     const where = idx >= 0 ? `layer ${idx + 1}` : 'a layer';
-    items.push(h('div', { class: 'alert-banner warn', 'data-alert': 'media' },
+    floatItems.push(h('div', { class: 'alert-banner warn', 'data-alert': 'media' },
       h('span', { class: 'grow' }, `The wall could not play "${cue ? cue.name : 'a cue'}" on ${where}${me.error ? ` (${me.error})` : ''}. The wall may be showing something else or nothing. Press Clear on that layer, or fire a different cue. Tell the tech lead after the service: the file may be missing.`),
       h('button', { class: 'btn small', onclick: () => { S.mediaSeen = me.at; renderAlerts(); } }, 'Dismiss')));
   }
   const key = items.map((i) => i.textContent).join('|');
-  if (box.dataset.key === key) return;
-  box.dataset.key = key;
-  box.replaceChildren(...items);
+  if (box.dataset.key !== key) { box.dataset.key = key; box.replaceChildren(...items); }
+  const fkey = floatItems.map((i) => i.textContent).join('|');
+  if (float.dataset.key !== fkey) { float.dataset.key = fkey; float.replaceChildren(...floatItems); }
+}
+
+// ---- Check show: GET /api/check, a badge on the toolbar button, markers on tiles, and a panel that jumps to each problem
+S.check = null;
+async function loadCheck() {
+  try { S.check = await api('/api/check'); } catch { return; }
+  renderCheckBadge();
+  markProblems();
+  if (document.getElementById('checkPanel')) fillCheckPanel();
+}
+let checkTimer;
+const loadCheckSoon = (ms = 1200) => { clearTimeout(checkTimer); checkTimer = setTimeout(loadCheck, ms); };
+setInterval(() => { if (S.show && !document.hidden) loadCheck(); }, 20000);
+const problemsOf = () => [...(S.check?.problems || [])].sort((a, b) => (a.level === b.level ? 0 : a.level === 'error' ? -1 : 1));
+function renderCheckBadge() {
+  if (!TB.checkBadge) return;
+  const p = problemsOf();
+  const errs = p.filter((x) => x.level === 'error').length;
+  TB.checkBadge.textContent = p.length ? String(p.length) : '';
+  TB.checkBtn.classList.toggle('has-err', errs > 0);
+  TB.checkBtn.classList.toggle('has-warn', !errs && p.length > 0);
+  TB.checkBtn.classList.toggle('is-ok', Boolean(S.check) && !p.length);
+}
+/** Red (error) or amber (warning) corner marker on every tile a problem points at. */
+function markProblems() {
+  const byCue = new Map(), byScene = new Map();
+  for (const p of S.check?.problems || []) {
+    const put = (m, id) => { const cur = m.get(id); if (!cur || (cur.level !== 'error' && p.level === 'error')) m.set(id, p); };
+    if (p.cueId) put(byCue, p.cueId);
+    if (p.sceneId) put(byScene, p.sceneId);
+  }
+  for (const card of document.querySelectorAll('.cue[data-cue], .cue[data-scene]')) {
+    const p = card.dataset.cue ? byCue.get(card.dataset.cue) : byScene.get(card.dataset.scene);
+    card.classList.toggle('prob-err', p?.level === 'error');
+    card.classList.toggle('prob-warn', p?.level === 'warn');
+    const mk = card.querySelector('.errmark');
+    if (mk) mk.title = p ? p.text : '';
+  }
+}
+function closeCheck() { document.getElementById('checkPanel')?.remove(); document.removeEventListener('keydown', checkKey, true); document.removeEventListener('pointerdown', checkAway, true); }
+const checkKey = (e) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); closeCheck(); } };
+const checkAway = (e) => { if (!e.target.closest('#checkPanel') && !e.target.closest('#btnCheck')) closeCheck(); };
+async function openCheck() {
+  if (document.getElementById('checkPanel')) { closeCheck(); return; }
+  closeMenu();
+  const panel = h('div', { class: 'check-panel', id: 'checkPanel', role: 'dialog', 'aria-label': 'Check show' });
+  document.body.append(panel);
+  document.addEventListener('keydown', checkKey, true);
+  document.addEventListener('pointerdown', checkAway, true);
+  fillCheckPanel(true);
+  await loadCheck();
+}
+function fillCheckPanel(loading = false) {
+  const panel = document.getElementById('checkPanel');
+  if (!panel) return;
+  const probs = problemsOf();
+  const nScenes = playable().length;
+  const list = probs.map((p) => {
+    const where = p.sceneId ? scene_(p.sceneId)?.name : p.cueId ? cueById(p.cueId)?.name : '';
+    const goes = Boolean(p.sceneId || p.cueId || p.kind === 'output' || p.kind === 'lyrics');
+    return h('button', { class: `chk-item ${p.level}`, disabled: !goes || null, onclick: () => gotoProblem(p) },
+      h('span', { class: 'chk-dot' }, ic(p.level === 'error' ? 'x' : 'alert', 's')),
+      h('span', { class: 'chk-text' }, p.text, where ? h('i', {}, ` (${where})`) : null),
+      goes ? h('span', { class: 'chk-go' }, p.kind === 'output' ? 'Settings' : p.kind === 'lyrics' ? 'Lyrics page' : 'Show me') : null);
+  });
+  panel.replaceChildren(
+    h('div', { class: 'chk-head' }, h('b', {}, 'Check show'), h('span', { class: 'grow' }), h('button', { class: 'btn small', onclick: () => { fillCheckPanel(true); loadCheck(); } }, 'Check again'), h('button', { class: 'btn small', onclick: closeCheck }, 'Close')),
+    loading && !S.check ? h('div', { class: 'chk-empty' }, 'Checking…')
+      : probs.length ? h('div', { class: 'chk-list' }, list)
+        : h('div', { class: 'chk-ok' }, ic('check'), h('div', {}, h('b', {}, 'No problems found'), h('div', { class: 'hint' }, `${nScenes} scene${nScenes === 1 ? '' : 's'}, ${S.show.media.length} file${S.show.media.length === 1 ? '' : 's'}, output connected.`))),
+    probs.length ? h('div', { class: 'chk-foot' }, `${probs.filter((x) => x.level === 'error').length} to fix, ${probs.filter((x) => x.level !== 'error').length} to look at. Red items can stop or blank the wall.`) : null);
+}
+const scene_ = (id) => (S.show.scenes || []).find((k) => k.id === id);
+function gotoProblem(p) {
+  if (p.kind === 'output') { closeCheck(); go('settings'); return; }
+  if (p.kind === 'lyrics') { closeCheck(); go('lyrics'); return; }
+  if (S.page !== 'live') go('live');
+  const sel = p.sceneId && p.kind !== 'cue' ? `.cue[data-scene="${CSS.escape(p.sceneId)}"]` : `.cue[data-cue="${CSS.escape(p.cueId || '')}"]`;
+  const flash = () => {
+    let el = document.querySelector(sel) || (p.sceneId && document.querySelector(`.cue[data-scene="${CSS.escape(p.sceneId)}"]`)) || document.querySelector(`.cue[data-cue="${CSS.escape(p.cueId || '')}"]`);
+    if (!el) return;
+    if (el.closest('.lanes') && !S.stripOpen) { setStrip(true); }
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    el.classList.add('flash-me');
+    setTimeout(() => el.classList.remove('flash-me'), 2200);
+  };
+  if (editing()) { if (p.cueId && p.kind === 'cue') openInspector(p.cueId); else if (p.sceneId) openSceneInspector(p.sceneId); }
+  requestAnimationFrame(() => requestAnimationFrame(flash));
 }
 
 function restoredBanner() {
@@ -1107,12 +1224,12 @@ function cueTile(c, idx, { mini = false } = {}) {
 const TR = {};
 function rightPanel() {
   TR.root = h('div', { class: 'transport idle' },
-    h('div', { class: 'tr1' }, TR.el = h('span', {}, '0:00'), TR.rem = h('span', { class: 'rem' }, '')),
     TR.name = h('div', { class: 'trname' }, 'No video playing'),
+    h('div', { class: 'tr1' }, h('span', { class: 'trl' }, h('small', {}, 'Played'), TR.el = h('b', {}, '0:00')), h('span', { class: 'trr' }, h('small', {}, 'Left'), TR.rem = h('b', { class: 'rem' }, ''))),
     h('div', { class: 'bar' }, TR.bar = h('i')),
     h('div', { class: 'trbtns' },
       TR.restart = h('button', { title: 'Play this clip again from the start', onclick: () => { const t = timedClip(); if (t) send('fire', t.cue.id, { layer: t.layer }); } }, ic('rotate', 'l'), 'Restart'),
-      TR.next = h('button', { title: 'Next cue on this layer', onclick: () => { const t = timedClip(); if (t) send('next', t.layer, 1); } }, ic('skip', 'l'), 'Next')));
+      TR.next = h('button', { title: 'Skip to the next cue on this layer', onclick: () => { const t = timedClip(); if (t) send('next', t.layer, 1); } }, ic('skip', 'l'), 'Skip')));
   const L = S.live;
   const master = h('div', { class: 'master' }, h('span', {}, 'Wall brightness'),
     h('input', { type: 'range', id: 'masterRange', min: 0, max: 100, value: Math.round(L.master * 100), oninput: (e) => { send('master', Number(e.target.value) / 100); document.getElementById('masterVal').textContent = `${e.target.value}%`; } }),
@@ -1141,11 +1258,11 @@ async function clearEverything() {
   if (wallIsMoving() && !(await askConfirm({ title: 'Clear everything?', label: 'A video or camera is on the wall right now. It will be cut.', okLabel: 'Clear everything', danger: true, safe: true }))) return;
   send('clear', 'all');
 }
-/** Panic: press and hold 0.6 s (mouse, touch or Space/Enter). The fill shows progress; letting go early does nothing. */
-const PANIC_HOLD_MS = 600;
+/** Panic: press and hold 1 s (mouse, touch or Space/Enter). The fill shows progress; letting go early does nothing. */
+const PANIC_HOLD_MS = 1000;
 function panicButton() {
   const fill = h('i', { class: 'pfill' });
-  const hint = h('span', { class: 'phint' }, 'Hold to use');
+  const hint = h('span', { class: 'phint' }, 'Hold 1 s');
   const b = h('button', { class: 'panic', id: 'btnPanic', title: 'Panic: hold for a moment to take everything off the wall, turn Blackout and Test off. Lyrics are not touched.' }, fill, ic('rotate'), h('span', { class: 'plabel' }, 'Panic reset'), hint);
   let timer = null;
   const stop = () => { clearTimeout(timer); timer = null; b.classList.remove('holding'); };
@@ -1165,10 +1282,11 @@ function panicButton() {
 /** The clip the output is timing right now, if it is still on the wall. */
 function timedClip() {
   const t = S.time;
-  if (!t || !t.d) return null;
+  if (!t) return null;
   const e = liveEntries(t.layer).find((x) => x.seq === t.seq);
   const cue = e && cueById(t.cueId);
-  return cue ? { t, cue, layer: t.layer } : null;
+  // d = 0 means the length is not known (the output could not read it): still show the clip, with "--:--" left.
+  return cue ? { t, cue, layer: t.layer, known: t.d > 0 } : null;
 }
 function updateRight() {
   const L = S.live;
@@ -1178,10 +1296,13 @@ function updateRight() {
   }
   const mr = document.getElementById('masterRange');
   if (mr && document.activeElement !== mr) { mr.value = Math.round(L.master * 100); document.getElementById('masterVal').textContent = `${mr.value}%`; }
+  const ws_ = wallState();
+  document.body.dataset.wall = ws_;
   for (const p of document.querySelectorAll('[data-pvstate]')) {
-    p.className = `pill-live${L.blackout ? ' blk' : !L.outputs ? ' none' : ''}`;
-    p.textContent = L.blackout ? 'BLACKOUT' : !L.outputs ? 'NO OUTPUT' : 'LIVE';
+    p.className = `pill-live ${ws_}`;
+    p.textContent = { none: 'NO OUTPUT', blk: 'BLACKOUT', test: 'TEST PATTERN', live: 'LIVE' }[ws_];
   }
+  for (const m of document.querySelectorAll('[data-pvmsg]')) m.textContent = ws_ === 'none' ? 'NOT REACHING THE WALL\nNo output window is open' : ws_ === 'blk' ? 'BLACKOUT\nThe wall is black' : '';
   updateTransport();
 }
 const fmtClock = (s) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`;
@@ -1190,9 +1311,12 @@ function updateTransport() {
   const tc = timedClip();
   TR.root.classList.toggle('idle', !tc);
   TR.name.textContent = tc ? `${layerById(tc.layer)?.name || tc.layer} · ${tc.cue.name}` : 'No video playing';
-  TR.el.textContent = tc ? fmtClock(tc.t.t) : '0:00';
-  TR.rem.textContent = tc ? `−${fmtTime(tc.t.d - tc.t.t)}` : '';
-  TR.bar.style.width = tc ? `${Math.min(100, (tc.t.t / tc.t.d) * 100)}%` : '0';
+  TR.el.textContent = tc ? fmtClock(tc.t.t) : '--:--';
+  const left = tc?.known ? tc.t.d - tc.t.t : null;
+  TR.rem.textContent = !tc ? '--:--' : left === null ? '--:--' : `−${fmtTime(left)}`;
+  TR.rem.classList.toggle('low', left !== null && left <= 10);
+  TR.bar.style.width = tc?.known ? `${Math.min(100, (tc.t.t / tc.t.d) * 100)}%` : '0';
+  TR.bar.parentElement.classList.toggle('unknown', Boolean(tc) && !tc.known);
   TR.restart.disabled = !tc || Boolean(tc.cue.loop);
   TR.next.disabled = !tc;
 }
@@ -1244,9 +1368,9 @@ function renderTime() {
     const on = Boolean(tc && tc.cue.id === card.dataset.cue && tc.layer === card.dataset.layer);
     card.classList.toggle('playing', on);
     const bar = card.querySelector('.prog i');
-    if (bar) bar.style.width = on ? `${Math.min(100, (tc.t.t / tc.t.d) * 100)}%` : '0';
+    if (bar) bar.style.width = on && tc.known ? `${Math.min(100, (tc.t.t / tc.t.d) * 100)}%` : '0';
     const d = card.querySelector('.dur');
-    if (d) d.textContent = on ? `−${fmtTime(tc.t.d - tc.t.t)}` : d.dataset.static || '';
+    if (d) { d.textContent = on ? (tc.known ? `−${fmtTime(tc.t.d - tc.t.t)}` : '--:--') : d.dataset.static || ''; d.classList.toggle('low', on && tc.known && tc.t.d - tc.t.t <= 10); }
   }
   updateTransport();
 }
