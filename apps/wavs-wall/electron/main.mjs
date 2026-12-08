@@ -12,8 +12,13 @@ let wall;
 let control = null;
 let output = null;
 let identifyWins = [];
+let quitConfirmed = false; // the operator said Quit (or there's nothing to ask about)
+let quitting = false;      // windows are closing; the engine stops in will-quit
+let stopping = false;
+let engineStopped = false;
 
-if (!app.requestSingleInstanceLock()) app.quit();
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) app.quit();
 app.on('second-instance', () => { if (control) { if (control.isMinimized()) control.restore(); control.focus(); } });
 
 // Video must keep playing smoothly even when the window isn't focused.
@@ -43,45 +48,85 @@ function targetDisplay() {
     || screen.getPrimaryDisplay();
 }
 
-function placeOutput() {
+/**
+ * Where the output window should be: fullscreen on a display, or a fixed-size window.
+ * Returns null when the output is turned off.
+ */
+function outputPlan() {
   const s = wall.show.settings.output;
-  if (!s.enabled) {
-    if (output) { output.destroy(); output = null; }
+  if (!s.enabled) return null;
+  const d = targetDisplay();
+  // With just one display (for example the wall display was unplugged), use a window so the
+  // control window stays usable.
+  const windowed = Boolean(s.windowed) || screen.getAllDisplays().length === 1;
+  if (windowed) {
+    const b = d.workArea;
+    return { windowed, displayId: d.id, bounds: { x: b.x + 40, y: b.y + 40, width: Math.min(960, b.width - 80), height: Math.min(400, b.height - 80) } };
+  }
+  return { windowed, displayId: d.id, bounds: { ...d.bounds } };
+}
+
+let appliedPlan = ''; // JSON of the plan last applied to the shown output window
+
+function createOutput(plan) {
+  // Always frameless: the same window serves fullscreen and windowed mode, so it is never
+  // recreated when the wall display goes away and comes back (#28). A recreated window would
+  // reload the page and restart backgrounds and clips.
+  const win = new BrowserWindow({
+    title: 'WAVS Wall Output',
+    backgroundColor: '#000000',
+    frame: false,
+    show: false,
+    ...plan.bounds,
+    enableLargerThanScreen: true,
+    webPreferences: { backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' },
+  });
+  win.setMenuBarVisibility(false);
+  win.loadURL(`http://127.0.0.1:${PORT}/output`);
+  win.on('closed', () => { if (output === win) { output = null; appliedPlan = ''; } });
+  // Fullscreen is applied only after the window is shown: simple fullscreen on a hidden window
+  // can misbehave. If ready-to-show never comes (page failed to paint), show it anyway.
+  const reveal = () => {
+    clearTimeout(fallback);
+    if (win.isDestroyed() || win.isVisible()) return;
+    win.showInactive();
+    placeOutput();
+  };
+  const fallback = setTimeout(reveal, 5000);
+  win.once('ready-to-show', reveal);
+  win.webContents.on('render-process-gone', () => setTimeout(() => { if (!win.isDestroyed()) win.reload(); }, 500));
+  return win;
+}
+
+function placeOutput() {
+  if (quitting) return;
+  const plan = outputPlan();
+  if (!plan) {
+    if (output) { output.destroy(); output = null; appliedPlan = ''; }
     return;
   }
-  const d = targetDisplay();
-  const onlyOneDisplay = screen.getAllDisplays().length === 1;
-  // With just one display, use a window so the control window stays usable.
-  const windowed = s.windowed || onlyOneDisplay;
-  // A window's frame can't change after it's made, so switching modes means a new window.
-  if (output && output.__windowed !== windowed) { output.destroy(); output = null; }
-  if (!output) {
-    output = new BrowserWindow({
-      title: 'WAVS Wall Output',
-      backgroundColor: '#000000',
-      frame: windowed,
-      show: false,
-      enableLargerThanScreen: true,
-      webPreferences: { backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' },
-    });
-    output.setMenuBarVisibility(false);
-    output.loadURL(`http://127.0.0.1:${PORT}/output`);
-    output.on('closed', () => { output = null; });
-    output.once('ready-to-show', () => output?.showInactive());
-    output.webContents.on('render-process-gone', () => setTimeout(() => output?.reload(), 500));
+  if (!output) { output = createOutput(plan); return; } // placed once it's shown
+  if (!output.isVisible()) return;
+  // Only touch the window when the display, its bounds or the settings changed (#29).
+  const key = JSON.stringify(plan);
+  if (key === appliedPlan) return;
+  appliedPlan = key;
+  const mac = process.platform === 'darwin';
+  // Leave fullscreen first: simple fullscreen fills the screen the window is on, so moving to
+  // another display (or a changed resolution) means out, move, back in.
+  if (mac ? output.isSimpleFullScreen() : output.isFullScreen()) {
+    if (mac) output.setSimpleFullScreen(false); else output.setFullScreen(false);
   }
-  output.__windowed = windowed;
-  if (windowed) {
-    if (output.isSimpleFullScreen?.()) output.setSimpleFullScreen(false);
+  if (plan.windowed) {
     output.setAlwaysOnTop(false);
-    const b = d.workArea;
-    output.setBounds({ x: b.x + 40, y: b.y + 40, width: Math.min(960, b.width - 80), height: Math.min(400, b.height - 80) });
+    output.setVisibleOnAllWorkspaces(false);
+    output.setBounds(plan.bounds);
   } else {
-    output.setBounds(d.bounds);
+    output.setBounds(plan.bounds);
     output.setAlwaysOnTop(true, 'screen-saver');
     output.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
     // Simple fullscreen: no Spaces animation and nothing else can cover it.
-    if (process.platform === 'darwin') output.setSimpleFullScreen(true); else output.setFullScreen(true);
+    if (mac) output.setSimpleFullScreen(true); else output.setFullScreen(true);
   }
 }
 
@@ -110,11 +155,12 @@ function createControl() {
   control.loadURL(`http://127.0.0.1:${PORT}/control`);
   control.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
   control.on('close', (e) => {
-    // Closing the control window during a service shouldn't kill the wall by accident.
-    const choice = dialog.showMessageBoxSync(control, { type: 'question', buttons: ['Quit WAVS Wall', 'Cancel'], defaultId: 1, cancelId: 1, message: 'Quit WAVS Wall?', detail: 'The LED wall output will stop.' });
-    if (choice !== 0) e.preventDefault();
-    else app.quit();
+    // Closing the control window means quitting: send it through the one quit path, which asks.
+    if (quitConfirmed) return;
+    e.preventDefault();
+    setImmediate(() => app.quit());
   });
+  control.on('closed', () => { control = null; });
 }
 
 function buildMenu() {
@@ -140,6 +186,7 @@ function buildMenu() {
 }
 
 app.whenReady().then(async () => {
+  if (!gotLock) return; // another WAVS Wall is running; this one is quitting
   // Capture devices: allow camera access for our own pages only.
   session.defaultSession.setPermissionRequestHandler((wc, permission, cb) => cb(['media', 'mediaKeySystem', 'speaker-selection'].includes(permission) && wc.getURL().startsWith(`http://127.0.0.1:${PORT}/`)));
   session.defaultSession.setPermissionCheckHandler((wc, permission) => ['media', 'speaker-selection'].includes(permission));
@@ -173,4 +220,30 @@ app.whenReady().then(async () => {
 });
 
 app.on('window-all-closed', () => app.quit());
-app.on('before-quit', async () => { await wall?.stop().catch(() => {}); });
+
+/*
+ * Quitting (#26). Every way of quitting (Cmd+Q, Dock > Quit, closing the control window, which
+ * calls app.quit()) goes through before-quit first, then Electron closes the windows, then will-quit.
+ * - before-quit: ask once. Cancel: preventDefault, nothing has changed. Quit: remember it.
+ * - window close events: the control window lets itself close because quitConfirmed is set;
+ *   the output window never asks.
+ * - will-quit: hold the quit until the engine has saved and stopped, then exit.
+ */
+app.on('before-quit', (e) => {
+  if (!quitConfirmed && control && !control.isDestroyed()) {
+    app.focus({ steal: true });
+    const choice = dialog.showMessageBoxSync({ type: 'question', buttons: ['Quit WAVS Wall', 'Cancel'], defaultId: 1, cancelId: 1, message: 'Quit WAVS Wall?', detail: 'The LED wall output will stop.' });
+    if (choice !== 0) { e.preventDefault(); return; }
+  }
+  quitConfirmed = true;
+  quitting = true;
+});
+
+app.on('will-quit', (e) => {
+  if (engineStopped || !wall) return;
+  e.preventDefault();
+  if (stopping) return;
+  stopping = true;
+  const timeout = new Promise((r) => setTimeout(r, 3000)); // never hang the quit
+  Promise.race([wall.stop().catch(() => {}), timeout]).finally(() => { engineStopped = true; app.exit(0); });
+});
