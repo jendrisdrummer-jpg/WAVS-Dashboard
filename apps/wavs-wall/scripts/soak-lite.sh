@@ -27,7 +27,7 @@ sample() {
   local t=$(( $(date +%s) - START ))
   for pid in $(pgrep -f "$PROC" | grep -v "^$SELF$"); do
     line=$(ps -o rss=,%cpu=,command= -p "$pid" 2>/dev/null) || continue
-    case "$line" in *soak*) continue;; esac
+    case "$line" in *soak-lite.sh*|*soak.mjs*) continue;; esac
     rss=$(echo "$line" | awk '{printf "%.1f", $1/1024}'); cpu=$(echo "$line" | awk '{print $2}')
     kind=main; case "$line" in *--type=gpu-process*) kind=gpu;; *--type=renderer*) kind=renderer;; *--type=utility*) kind=utility;; esac
     echo "$(date -u +%FT%TZ),proc,sample,,,${kind},${pid},${rss},${cpu}" >> "$LOG"

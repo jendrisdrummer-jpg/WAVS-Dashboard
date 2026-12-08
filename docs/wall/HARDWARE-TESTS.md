@@ -6,7 +6,7 @@ If a step fails, carry on with the next one unless the step says to stop.
 
 | | |
 |---|---|
-| **Build to test** | GitHub Actions run [48120504514](https://github.com/jendrisdrummer-jpg/WAVS-Dashboard/actions/runs/48120504514), artifact **WAVS-Wall-mac** (version 0.1.0) |
+| **Build to test** | **Stage B and the soak: WAVS Wall 0.2.1**, installed from the release `.dmg` and then updated inside the app (write the final version in the Results log). Stage A was done on 0.1.0 / 0.2.0 (Dec 8) from the CI build; its wording below was updated for 0.2.x. |
 | **Stage A** | Your own Mac (not the Mac Studio). Checks that the app itself works (level: *electron*). |
 | **Stage B** | The Mac Studio with the Novastar VX400, the USB capture (ATEM), the real ProPresenter 7 and Companion (level: *hardware*). |
 | **Stage C** | Switching to the fallback (Resolume or ProVideoPlayer) in under 1 minute (level: *hardware*). |
@@ -14,7 +14,7 @@ If a step fails, carry on with the next one unless the step says to stop.
 **What to have ready**
 - A short video with sound (an `.mp4` from a phone is fine), about 10 to 30 seconds long.
 - A logo as a `.png` (ideally with a see-through background).
-- Stage B only: a stopwatch (your phone), and about 3 hours with the wall.
+- Stage B only: a stopwatch (your phone), and 60 to 90 minutes with the wall, plus the night for the soak.
 
 **If something fails, send back:**
 1. The step number (for example **A7**).
@@ -58,7 +58,7 @@ Expected time: about 45 minutes. One screen is fine. A second screen (TV or moni
 
 **A5. The two windows**
 - Do: look at your screen.
-- Expect: a large window called **WAVS Wall** (the control window, with Live / Screens / Lyrics / ProPresenter cues / Media / Settings across the top),
+- Expect: a large window called **WAVS Wall** (the control window, with Live / Screens / Lyrics / Cues / Media / Settings across the top),
   and a smaller window (black, about 960×400) with **no title bar** (frameless). With only one screen the output is a small window, not fullscreen.
   If you can't see the output window, look behind the control window or use the **Window** menu: it is listed there as **WAVS Wall Output**.
 - [ ] Pass  [ ] Fail  Note: ____________________
@@ -71,23 +71,23 @@ Expected time: about 45 minutes. One screen is fine. A second screen (TV or moni
 ### Pictures on the wall
 
 **A7. Test pattern**
-- Do: on the **Live** page, click **Test pattern** (or press **⌘T**).
+- Do: on the **Live** page, click **Test** at the top right (or press **⌘T**).
 - Expect: in the output window and in the preview: a grey grid, three coloured boxes labelled with each screen's name and size (main wall 1536×512, two banners 128×384), crossed diagonals, and a white dot on every corner. The button says **Test pattern ON**.
-  Click it again to turn it off.
+  Click it again to turn it off (it reads **Test ON** while it is on).
 - [ ] Pass  [ ] Fail  Note: ____________________
 
 **A8. Background**
-- Do: drag your test video onto the **Backgrounds** row. When the card appears, click it.
+- Do: in the bin at the bottom of the Live page (**Media** tab) click **Add files…** and add your test video and your PNG. Drag the video onto the **bottom layer** in the **Layers** strip (Layer 4 on a new show). When the card appears, click it.
 - Expect: it fades in on all three screens (in the output window and the preview), loops, and has no sound.
 - [ ] Pass  [ ] Fail  Note: ____________________
 
 **A9. Video clip with sound**
-- Do: drag the same video onto the **Videos** row and click the card.
+- Do: drag the same video onto **Layer 2**, click its gear (**Settings for this cue**), tick **Play sound**, set **When it ends** to **Fade out**, click **Done**, then click the card.
 - Expect: it plays once on the main wall, over the background, **with sound**. The card counts down the time left. At the end it fades out and the background is still there.
 - [ ] Pass  [ ] Fail  Note: ____________________
 
 **A10. Logo**
-- Do: drag your PNG onto the **Graphics** row and click the card. Click the card again.
+- Do: drag your PNG onto **Layer 1**, then click its card. Click the card again. (To make a layer switch cues on and off like a logo layer: **Settings > Layers > Several at once**.)
 - Expect: first click: the logo appears (see-through parts really are see-through). Second click: it goes away.
 - [ ] Pass  [ ] Fail  Note: ____________________
 
@@ -98,18 +98,18 @@ Expected time: about 45 minutes. One screen is fine. A second screen (TV or moni
 
 **A12. Clear everything**
 - Do: click **Clear everything**.
-- Expect: all rows fade out; the output is black. The cards are still in their rows.
+- Expect: all layers fade out; the output is black. The cards are still in their layers.
 - [ ] Pass  [ ] Fail  Note: ____________________
 
 ### Camera
 
 **A13. Built-in camera shows up**
-- Do: on the **Camera** row click **Add**, then **📷 Capture device**. In the device list click **Find devices**.
+- Do: open the bin's **Cameras** tab and click **Find devices** (or on a layer click **Add > Capture device**).
 - Expect: your Mac's camera appears in the list by name (for example "FaceTime HD Camera"), not just "Camera 1". If macOS asks for camera access, click **Allow**.
 - [ ] Pass  [ ] Fail  Note: ____________________
 
 **A14. Camera on the wall**
-- Do: choose your camera in the list, then click the camera card on the Live page.
+- Do: drag your camera from the **Cameras** tab onto a layer, then click the camera card.
 - Expect: within about 3 seconds your camera picture is in the output window. The camera light is on. Wave: the movement is smooth.
   Click the card again to take it off.
 - [ ] Pass  [ ] Fail  Note: ____________________
@@ -166,7 +166,7 @@ A scene puts several things on the wall in one press (a background, a graphic, a
 
 ### Service list and layers (Electron level, your own Mac)
 
-The service list is the list of scenes in service order, with section headers between them (for example **Before service**, **Worship**, **Message**). Make a list with a header, three scenes, a header, and two more scenes. Layers are the numbered rows (Layer 1 is on top).
+The service list is the list of scenes in service order, with section headers between them (for example **Before service**, **Worship**, **Message**). Make a list with a header, three scenes, a header, and two more scenes. Layers are numbered (Layer 1 is on top).
 
 **A18e. Step through the service with the keyboard**
 - Do: click the control page so it has focus (not a text box). Press **Space** (or the right arrow) four times, then the left arrow twice. Then press **Space** past the last scene.
@@ -203,8 +203,7 @@ The service list is the list of scenes in service order, with section headers be
 
 **A19b. Quit and relaunch**
 - Do: press **⌘Q** and click **Quit WAVS Wall**. Write down if the question was asked twice (it must be asked exactly once). Repeat the quit with **Dock > Quit** and with the red close button; each asks exactly once. Open WAVS Wall again.
-- Expect: the app opens normally, and all your cards (background, video, logo, camera) are still in their rows.
-  **Known for this build:** the wall starts empty; you have to click the background again. Note whether it started empty or not.
+- Expect: the app opens normally, and all your cards (background, video, logo, camera) are still in their layers, and the wall comes back as it was, with a banner on the Live page saying so (play-once videos are not restarted). Note anything that is missing.
 - [ ] Pass  [ ] Fail  Note: ____________________
 
 **A19c. Close the output window**
@@ -236,221 +235,251 @@ The service list is the list of scenes in service order, with section headers be
 
 ---
 
-## Stage B: the Mac Studio, VX400, capture, ProPresenter and Companion
+## Stage B: the Mac Studio, VX400, capture, audio, ProPresenter and Companion
 
-Expected time: about 3 hours (including the 2-hour run). Install the app the same way as **A1 to A4** first.
+Level: **hardware**. Written for **WAVS Wall 0.2.1** (installed from the release `.dmg`, then updated inside the app). Plan for **60 to 90 minutes** at the wall, then the overnight soak runs by itself.
 
-### Display and mapping
+**Must-pass.** Steps marked **[MUST]** have to pass before December 27. A failed **[MUST]** step goes to the Lead the same evening, with the details listed at the top. Steps without the mark are worth doing but won't stop the event.
 
-**B1. Display resolution**
-- Do: **System Settings > Displays**. Click the display that goes to the VX400. Choose **1920 × 1080** (if it says "looks like", click **Show all resolutions** and pick the real 1920 × 1080). Refresh rate: 60 Hz (or 50 Hz if your video system is 50).
-- Expect: the VX400 shows a picture from the Mac at 1920×1080 (check the input info on the VX400's front screen).
-- [ ] Pass  [ ] Fail  Note: resolution ________ Hz ____
+**Words used below.** *Layer 1* is the top layer on the **Live** page (the strip called **Layers** under the service list; open it with its arrow if it is folded). A *cue* is a card in a layer; clicking it puts it on the wall. The *service list* is the **Service** block with your scenes in order. The buttons across the top are **Live, Screens, Lyrics, Cues, Media, Settings**, then the lights **Output / ProPresenter / Camera**, then **Test** and **Blackout**.
 
-**B2. Choose the output display**
-- Do: in WAVS Wall: **Settings > Output to the LED processor**. Make sure **Output on** is ticked and **In a window (for testing)** is not. In the list, choose the VX400 display (not the one marked "· main").
-- Expect: the list entry for the VX400 shows **1920×1080**. The output goes fullscreen on the wall display; there's no menu bar, dock or mouse pointer on the wall.
-- [ ] Pass  [ ] Fail  Note: list shows ____________________
+**Have ready:** a short video with sound (`.mp4` from a phone, 10 to 30 s), a logo `.png`, a stopwatch (your phone), the Companion/Stream Deck laptop or the Stream Deck software, and the ATEM feeding the USB capture device. Take your phone to photograph the wall.
 
-**B2a. ⌘W on the wall**
-- Do: click on the wall display, then press **⌘W**.
-- Expect: the wall stays fullscreen; nothing changes.
+| Part | Steps | About |
+|---|---|---|
+| 1. Install, update, permissions, sleep | B1 to B5 | 10 min |
+| 2. Display, VX400 mapping, test pattern | B6 to B14 | 20 min |
+| 3. Capture device | B15 to B17 | 8 min |
+| 4. Audio interface | B18 to B19 | 5 min |
+| 5. ProPresenter lyrics and a scene from ProPresenter | B20 to B25 | 15 min |
+| 6. Companion / Stream Deck | B26 to B30 | 10 min |
+| 7. Service list and layers | B31 to B34 | 10 min |
+| 8. Quit, relaunch and crash | B35 to B38 | 8 min |
+| 9. Start the overnight soak | B39 | 5 min |
+
+Fill in the **Results log** at the bottom when you are done (date, the version from B1, who tested).
+
+### Part 1. Install, update, permissions, sleep
+
+**B1. Install 0.2.1 and check the version [MUST]**
+- Do: open the release `.dmg` the Lead sent you (or from the GitHub **Releases** page). Drag **WAVS Wall** onto **Applications**. Open it (first time: **System Settings > Privacy & Security > Open Anyway**, as in A3). Then click **WAVS Wall > About WAVS Wall** in the menu bar.
+- Expect: the app starts; About says **0.2.1**.
+- [ ] Pass  [ ] Fail  Note: version shown ________
+
+**B2. Update inside the app [MUST]**
+- Do: **WAVS Wall > Check for Updates…**. If it offers an update, click through to install it. The app restarts.
+- Expect: either "you're up to date", or it installs and reopens by itself. After it, About shows the new version. Write the final version here and in the Results log: **all later steps are tested on this version**. (If the menu says **Roll Back to Previous Version**, don't click it.)
+- [ ] Pass  [ ] Fail  Note: final version ________
+
+**B3. Permission questions [MUST]**
+- Do: answer what macOS asks, once each: **Camera: Allow**; **devices on your local network: Allow**; **accept incoming network connections: Allow**. Then look in **System Settings > Privacy & Security > Camera**.
+- Expect: **WAVS Wall** is in the Camera list and switched on. No question appears twice.
+- [ ] Pass  [ ] Fail  Note: questions seen ____________________
+
+**B4. The two windows**
+- Do: look at the screens.
+- Expect: the big control window (Live page, with the **Output** light green) and a frameless black output window. With the Mac Studio's other display attached, the output window may already be on it.
 - [ ] Pass  [ ] Fail  Note: ____________________
 
-**B3. Identify**
-- Do: click **Identify**.
+**B5. The Mac never sleeps [MUST]**
+- Do: **System Settings > Lock Screen**: set both "Start Screen Saver when inactive" and "Turn display off when inactive" to **Never**. **System Settings > Energy** (or Battery): switch on **Prevent automatic sleeping when the display is off**. Write down what you changed. This is checked for real by the overnight soak (B39).
+- Expect: settings saved.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+### Part 2. Display, VX400 mapping, test pattern
+
+**B6. Display resolution [MUST]**
+- Do: **System Settings > Displays**. Click the display that goes to the VX400. Choose **1920 × 1080** (if it says "looks like", click **Show all resolutions** and pick the real 1920 × 1080). Refresh rate: 60 Hz (or 50 Hz if your video system is 50). Turn **off** "Mirror" if it is on.
+- Expect: the VX400's front screen shows an input at 1920×1080.
+- [ ] Pass  [ ] Fail  Note: resolution ________ Hz ____
+
+**B7. Choose the output display [MUST]**
+- Do: in WAVS Wall: **Settings** page, card **Output to the LED processor**. **Output on** ticked, **In a window (for testing)** not ticked. In the list choose the VX400 display (not the one marked "· main"). (Only one display on the Mac? **Wall > Full Screen Output** or **⇧⌘F** makes the output fullscreen there.)
+- Expect: the list line for the VX400 reads **1920×1080** (no "(… px)" after it). The output goes fullscreen on the wall display: no menu bar, no dock, no mouse pointer on the wall.
+- [ ] Pass  [ ] Fail  Note: list shows ____________________
+
+**B8. Identify**
+- Do: **Settings > Output to the LED processor > Identify** (or **Wall > Identify Displays**).
 - Expect: the LED wall shows a big blue **OUTPUT** for about 3 seconds; the operator monitor shows its name and size.
 - [ ] Pass  [ ] Fail  Note: ____________________
 
-**B4. VX400 mapping**
-- Do: on the VX400 (front panel or NovaLCT), set the input to 1920×1080 and map:
-  main wall: input **x 128, y 0**, size **1536×512**; left banner: **x 0, y 64**, size **128×384**; right banner: **x 1664, y 64**, size **128×384**.
-- Expect: settings saved on the VX400.
+**B9. Screens page matches the VX400 mapping [MUST]**
+- Do: on the VX400 (front panel or NovaLCT) set the input to 1920×1080 and map: main wall input **x 128, y 0**, size **1536×512**; left banner **x 0, y 64**, size **128×384**; right banner **x 1664, y 64**, size **128×384**. In WAVS Wall open the **Screens** page. Compare with the three screen cards: *Left banner* 0, 64, 128, 384; *Main wall* 128, 0, 1536, 512; *Right banner* 1664, 64, 128, 384; **Output canvas** 1792 × 512. If they differ, the **Wall + 2 banners preset** button puts them right (it asks first).
+- Expect: the numbers on the Screens page and on the VX400 agree.
 - [ ] Pass  [ ] Fail  Note: ____________________
 
-**B5. Test pattern on the wall**
-- Do: in WAVS Wall press **⌘T** (or **Test pattern**). Walk to the wall.
+**B10. Test pattern on the wall [MUST]**
+- Do: click **Test** at the top right (or **⌘T**). Walk to the wall.
 - Expect, on **each** of the three LED screens:
-  - a white quarter-dot in **all four corners** (none missing, none cut in half the wrong way),
+  - a white quarter-dot in **all four corners** (none missing),
   - the coloured border visible on all four edges,
   - the two diagonal lines meeting in the middle, and the circle round (not squashed),
   - the name and size readable (the banners' text runs vertically).
-  If a corner dot is missing or the picture is shifted, fix the VX400 mapping first. Only if that can't be done, use **Offset X / Offset Y** in Settings.
+  If a corner dot is missing or the picture is shifted, fix the VX400 mapping first. Only if that can't be done, use **Settings > Advanced > Output offset** (X / Y).
 - [ ] Pass  [ ] Fail  Note: which corner/screen is wrong ____________________
 
-**B6. Pixel-sharp**
+**B11. Pixel-sharp [MUST]**
 - Do: stand close to the main wall with the test pattern on.
-- Expect: the grid lines are thin and sharp (one LED wide), not blurry or doubled.
+- Expect: grid lines are thin and sharp (one LED wide), not blurry or doubled. Compare the dot positions with B10: 1 pixel on the Mac is 1 LED.
 - [ ] Pass  [ ] Fail  Note: ____________________
 
-**B7. Wall brightness**
-- Do: turn the test pattern off. Put a background on. Move **Wall brightness** to 50%, then back to 100%.
-- Expect: the wall dims smoothly and comes back.
+**B12. Brightness, blackout and ⌘W on the wall**
+- Do: turn **Test** off. In the bin at the bottom of the Live page, **Media** tab, click **Add files…** and add your logo and your test video. Drag the logo onto a layer and click its card so something is on the wall. Move **Wall brightness** (right side of the Live page) to 50%, then back to 100%. Click **Blackout** and click it again. Then click on the wall display and press **⌘W**.
+- Expect: brightness dims smoothly and comes back; Blackout makes the wall fully black (button reads **BLACKOUT ON**) and the picture returns when clicked again; **⌘W** on the wall changes nothing.
 - [ ] Pass  [ ] Fail  Note: ____________________
 
-**B8. Other apps don't cover the wall**
-- Do: click on ProPresenter, Finder and System Settings on the operator monitor, one after the other. Move the mouse to the bottom and top edge of the wall display.
+**B13. Other apps never cover the wall [MUST]**
+- Do: on the operator monitor click ProPresenter, Finder and System Settings one after the other. Move the mouse to the bottom and top edge of the wall display. Make a notification appear if you can (send yourself an iMessage).
 - Expect: nothing (menu bar, dock, notifications, other windows, mouse pointer) ever appears on the LED wall.
 - [ ] Pass  [ ] Fail  Note: ____________________
 
-**B9. Unplug and replug the wall display**
-- Do: with a background and a logo on, unplug the cable to the VX400 for 10 seconds, then plug it back in. Time how long until the picture is back.
-- Expect: when unplugged, the output moves to a small window on the operator monitor (that's fine). After plugging back in, the output is fullscreen on the wall again within 10 seconds, with the background and logo, and the test pattern still lines up (repeat B5 quickly). The background and any playing clip (and its sound) must NOT restart; note if they did. Then B5 and B6 must still pass.
-- [ ] Pass  [ ] Fail  Note: seconds to recover ____
+**B14. Unplug and replug the wall display [MUST]**
+- Do: put a background and the logo on the wall (and, if you can, a video clip playing). Unplug the cable to the VX400, wait 10 seconds, plug it back in. Time how long until the picture is back.
+- Expect: while unplugged the output moves to a small window on the operator monitor (fine). After plugging in, the output is fullscreen on the wall again within 10 seconds, with the same pictures. A playing clip and its sound must **not** start over (write it down if they do). The test pattern still lines up (repeat B10 quickly).
+- [ ] Pass  [ ] Fail  Note: seconds to recover ____ ; clip restarted [ ] yes [ ] no
 
-**B10. Mac doesn't sleep**
-- Do: before this step, note **System Settings > Lock Screen** settings. Leave the Mac untouched for 30 minutes with a background playing (you can do this during B24).
-- Expect: the wall stays on the whole time; no screen saver, no dimming, no lock screen on the wall.
-- [ ] Pass  [ ] Fail  Note: ____________________
+### Part 3. Capture device (ATEM through USB)
 
-### Capture (ATEM through USB)
-
-**B11. Capture device shows up**
-- Do: plug the USB capture device into the Mac Studio with the ATEM feeding it. **Camera** row > **Add** > **📷 Capture device** > **Find devices**.
-- Expect: the capture device appears by name. If macOS asks for camera access, click **Allow**.
+**B15. The capture device shows up [MUST]**
+- Do: plug the USB capture device into the Mac Studio with the ATEM feeding it. On the Live page open the bin's **Cameras** tab and click **Find devices**.
+- Expect: the capture device appears by name (not just "Camera 1") and the **Camera** light at the top turns green. If macOS asks for camera access, click **Allow**.
 - [ ] Pass  [ ] Fail  Note: device name ____________________
 
-**B12. Capture at 1080p on the wall**
-- Do: choose it and click the camera card.
-- Expect: within 3 seconds the ATEM picture is on the main wall: sharp (not low-resolution), smooth motion, colours correct, no tearing. Compare with the ATEM multiview: delay is small (note it if it's more than about 3 frames).
+**B16. Capture at 1080p on the wall [MUST]**
+- Do: drag the device tile onto a layer in the **Layers** strip (or, in the layer: **Add > Capture device**, then pick it in the cue settings). Click the camera cue.
+- Expect: within 3 seconds the ATEM picture is on the main wall: sharp (not low-resolution), smooth motion, correct colours, no tearing. Compare with the ATEM multiview: delay under about 3 frames.
 - [ ] Pass  [ ] Fail  Note: delay ____ frames
 
-**B13. Capture unplug and replug**
+**B17. Unplug and replug the capture device [MUST]**
 - Do: with the camera on the wall, unplug the USB capture for 10 seconds, plug it back in, wait 10 seconds.
-- Expect: within about 1 second of unplugging, the wall's camera area goes transparent (the background shows through) and the operator preview shows "Camera disconnected: retrying…". After replugging, the picture comes back by itself within a few seconds.
-  If it doesn't come back by itself: try turning the camera card off and on, and note whether that fixes it. If it still doesn't: **Settings > Reload output** and write down whether that brought it back.
-  Also check: capture lyrics come back after the replug; after a cleared camera cue, the device is released (another app such as Photo Booth can open it); and losing the signal (cable from the ATEM unplugged, USB still in) behaves the same way. Note any difference.
-- [ ] Pass  [ ] Fail  Note: came back by: [ ] itself [ ] card off/on [ ] Reload output [ ] not at all; lyrics back [ ] yes [ ] no; device released [ ] yes [ ] no; signal loss same [ ] yes [ ] no
+- Expect: within about 1 second of unplugging, the camera area goes transparent (the layers below show through) and the preview says "Camera disconnected: retrying…". After replugging, the picture comes back by itself within a few seconds.
+  If it doesn't: click the camera cue off and on, and note whether that fixes it. If it still doesn't: **Settings > Reload output** (or **Wall > Reload Output**) and write down whether that brought it back.
+  Also check: after you clear the camera cue, the device is released (Photo Booth can open it); and unplugging the cable from the ATEM (USB still in) behaves the same way.
+- [ ] Pass  [ ] Fail  Note: came back by: [ ] itself [ ] cue off/on [ ] Reload output [ ] not at all; device released [ ] yes [ ] no; ATEM signal loss same [ ] yes [ ] no
 
-### ProPresenter 7
+### Part 4. Audio interface
 
-**B14. Connect**
-- Do: in ProPresenter: **Settings > Network > Enable Network**. In WAVS Wall **Lyrics**: choose **ProPresenter (network)**, type the ProPresenter IP (or `127.0.0.1` if it runs on this Mac) and port.
-- Expect: **Connected** within 10 seconds, and the **ProPresenter** dot at the top is green.
+**B18. Sound goes to the sound desk [MUST]**
+- Do: drag your test video (added in B12) from the bin's **Media** tab onto a layer. Click the small gear on its card (**Settings for this cue**) and make sure **Play sound** is on and **When it ends** says **Fade out**; click **Done**. Then **Settings > Sound from video clips**: click **Refresh**, choose the audio interface that goes to the sound desk. Click the video card.
+- Expect: the list shows real device names. The sound comes out at the desk (not from the Mac's own speaker or the monitor), at a sensible level, and fades out with the picture at the end.
+- [ ] Pass  [ ] Fail  Note: output chosen ____________________
+
+**B19. The audio choice is remembered**
+- Do: leave the video off. Click **Settings > Reload output** (this restarts the output page). Click the video card again.
+- Expect: the sound still comes out of the same output.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+### Part 5. ProPresenter lyrics, and a scene fired from ProPresenter
+
+**B20. Connect [MUST]**
+- Do: in ProPresenter: **Settings > Network > Enable Network**, note the port. In WAVS Wall open the **Lyrics** page, under **Where lyrics come from** choose **ProPresenter (network)**, type the ProPresenter IP (or `127.0.0.1` if it runs on this Mac) and the port.
+- Expect: the pill next to the port says **Connected** within 10 seconds, and the **ProPresenter** light at the top is green.
 - [ ] Pass  [ ] Fail  Note: IP/port ____________________
 
-**B15. Lyrics delay**
-- Do: stand where you can see both the ProPresenter screen and the LED wall. Click through 20 slides, some fast.
-- Expect: the wall changes at the same moment as ProPresenter (no delay you can see), every slide, in the right order, none skipped.
+**B21. Lyrics land on the wall, no delay [MUST]**
+- Do: make sure lyrics are on (Live page, **Lyrics** bar: the button says **Hide** when they are showing). Stand where you can see both the ProPresenter screen and the LED wall. Click through 20 slides, some fast.
+- Expect: the wall changes at the same moment as ProPresenter, every slide, in the right order, none skipped. The text is in the right place and size on the wall (check **Lyrics > Where on the wall** if not).
 - [ ] Pass  [ ] Fail  Note: ____________________
 
-**B16. Network cable out for 30 seconds**
+**B22. Lyrics on and off**
+- Do: click **Hide** then **Show** on the Lyrics bar. Then, once you have scenes (B31), fire one whose **Lyrics** setting is **off** and one whose setting is **on**.
+- Expect: the lyrics disappear and come back with a fade; the button text follows.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**B23. A scene fires from ProPresenter [MUST]**
+- Do: make two scenes first (see B31 if the Service list is empty): **Walk in** (a background, the logo on) and **Worship** (another background, lyrics on). Open the **Cues** page. Tick **Follow ProPresenter**. **Add rule**: **When the slide group contains `Chorus`**, **Then fire scene** **Worship**. In ProPresenter click a Chorus slide, the next Chorus slide, a Verse slide, then a Chorus slide again.
+- Expect: the scene fires once when you arrive in the Chorus (not again on the second Chorus slide) and fires again when you come back to a Chorus from the Verse. The **Cues** page shows the current song and group next to "Right now:".
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**B24. Network cable out for 30 seconds [MUST]**
 - Do: with lyrics showing, pull the Mac Studio's network cable. Wait 30 seconds. Plug it back in. Then change slides.
-- Expect: while unplugged, the wall keeps showing the last slide (it does not go blank) and the ProPresenter dot turns red. Within about 15 seconds of plugging back in it says **Connected** again and slides follow again.
+- Expect: while unplugged the wall keeps the last slide (it does **not** go blank) and the ProPresenter light turns red. Within about 15 seconds of plugging back in it is green again and slides follow again.
 - [ ] Pass  [ ] Fail  Note: seconds to reconnect ____
 
-**B17. ProPresenter restart**
+**B25. ProPresenter restart [MUST]**
 - Do: quit ProPresenter, wait 10 seconds, open it again, click a slide.
-- Expect: WAVS Wall reconnects on its own and shows the slide.
+- Expect: WAVS Wall reconnects on its own and shows the slide, no click needed in WAVS Wall.
 - [ ] Pass  [ ] Fail  Note: ____________________
 
-### Bitfocus Companion
+### Part 6. Companion / Stream Deck
 
-**B18. The right address**
-- Do: **Settings > Bitfocus Companion / Stream Deck**. Compare the IP shown in the URLs with **System Settings > Network > Ethernet** (or Wi-Fi) on the Mac Studio. Settings now prefers the wired/Wi-Fi network address over Thunderbolt Bridge.
-- Expect: they are the same IP (not one starting with 169.254, and not the Thunderbolt Bridge address).
+You need at least the two scenes from B23 for these steps, and one cue with a plain name (for example a background called `Blue loop`).
+
+**B26. The right address [MUST]**
+- Do: **Settings**, open **Advanced**, card **Bitfocus Companion / Stream Deck**. Compare the IP in the URLs with **System Settings > Network > Ethernet** (or Wi-Fi) on the Mac Studio. (The addresses are on the Copy buttons.)
+- Expect: the same IP (not one starting with 169.254, and not the Thunderbolt Bridge address).
 - [ ] Pass  [ ] Fail  Note: IP shown ________ real IP ________
 
-**B19. HTTP buttons**
-- Do: in Companion, add the **Generic: HTTP** module pointing at the Mac Studio. Make buttons (GET):
-  `/api/fire/NAME` (use a background's name; if it has spaces, write `%20` for each space), `/api/blackout`, `/api/clear`, `/api/master/50`, `/api/master/100`. Press each button.
-- Expect: each button does its job on the wall within a moment.
+**B27. Next and Previous buttons [MUST]**
+- Do: in Companion add the **Generic: HTTP** module pointing at the Mac Studio (port 7300) and make GET buttons `/api/next` and `/api/prev`. Press **Next** through the whole service list, **Prev** once, Next again. Do it once while a video clip is playing.
+- Expect: the wall follows one scene per press and the control page marks the same scene (the **LIVE** and **NEXT** flags move). Headers are skipped. A press at the end of the list does nothing and does not turn anything off.
 - [ ] Pass  [ ] Fail  Note: ____________________
 
-**B20. OSC buttons**
-- Do: add the **Generic: OSC** module: target the Mac Studio's IP, port **7000** (UDP). Make buttons:
-  `/wall/fire` with the text argument of a cue name, `/wall/blackout` with argument `1`, `/wall/blackout` with argument `0`, `/wall/next` with argument `bg`. Press each.
-- Expect: each works the same as the HTTP buttons.
+**B28. The other HTTP buttons [MUST]**
+- Do: make GET buttons: `/api/scene/Worship` (use your scene's name; a space is `%20`), `/api/fire/Blue%20loop`, `/api/clear/1` (clears Layer 1), `/api/clear` (everything), `/api/blackout`, `/api/lyrics`, `/api/master/50` and `/api/master/100`. Press each.
+- Expect: each does its job on the wall within a moment. Pressing the button of the scene that is already on does not restart a clip or switch the logo off.
 - [ ] Pass  [ ] Fail  Note: ____________________
 
-**B21. Companion after the network comes back**
-- Do: after B16, press a Companion button.
+**B29. OSC buttons (optional)**
+- Do: add **Generic: OSC**, target the Mac Studio IP, port **7000** (UDP). Buttons: `/wall/go` with the text `next`, `/wall/scene` with the text of a scene name, `/wall/blackout` with `1` and with `0`, `/wall/clear` with the text `1`.
+- Expect: each works like its HTTP twin.
+- [ ] Pass  [ ] Fail  [ ] Skipped  Note: ____________________
+
+**B30. Companion after the network comes back [MUST]**
+- Do: after B24 (or pull the cable again for 15 seconds), plug it in and press the **Next** button.
 - Expect: it works without restarting anything.
 - [ ] Pass  [ ] Fail  Note: ____________________
 
-### Scenes on the real wall
+### Part 7. Service list and layers on the real wall
 
-Needs at least two scenes saved, for example **Walk in** (background + logo + clip, lyrics off) and **Worship** (other background + lyrics on, clip and graphics cleared).
-
-**B21a. Fire a scene from the app and watch the LED**
-- Do: stand where you can see the LED wall. Press **Walk in**, then **Worship**, then **Walk in** again.
-- Expect: each scene changes everything in one go: the fades of the background, the logo and the clip start at the same moment (not one after another), on all screen areas. No black flash, no tearing on the wall.
+**B31. Build a small service**
+- Do: on the **Live** page, in the **Service** block: click **+ Section** and call it **Before service**; click **+ Scene**, then the small gear on the new card (**Edit scene**, also: right-click the card) and give it a name, a colour, a layer-by-layer choice (**Leave as is / Clear / Pick a cue**) and **Lyrics** on or off. Make **Walk in**, then **+ Section** **Worship**, then **Worship**, **Message**. Or get a scene from the wall: put things on the wall, click **Save wall as scene**. Drag a scene card to reorder.
+- Expect: the list shows your sections and scenes in order; clicking a scene card puts it on the wall in one go (all fades start together, on all three screens, no black flash).
 - [ ] Pass  [ ] Fail  Note: ____________________
 
-**B21b. A scene from a Stream Deck button**
-- Do: in Companion add a **Generic: HTTP** GET button with `/api/scene/Walk%20in` and another for `/api/scene/Worship` (a number also works: `/api/scene/1`). Press each from the Stream Deck, also while a clip is playing.
-- Expect: the wall goes to the scene within a moment. Pressing the button of the scene that is already on does not restart the clip or switch the logo off. `/api/fire/Worship` (the scene name used as a cue button) also works.
+**B32. Space and arrow keys during a rehearsal [MUST]**
+- Do: click on the control page (not in a text box). Press **Space** (or **→**) through the whole list, **←** twice, then **Space** past the last scene. Try three fast presses.
+- Expect: each press changes the wall at once; headers are skipped; nothing fires twice on a fast press; the end of the list is a stop, not a wrap to the top. The first press with nothing fired comes on with the first scene.
 - [ ] Pass  [ ] Fail  Note: ____________________
 
-**B21c. A scene from OSC (optional)**
-- Do: in the **Generic: OSC** module add a button `/wall/scene` with the text `Worship`. Press it.
-- Expect: same as B21b.
-- [ ] Pass  [ ] Fail  [ ] Skipped  Note: ____________________
-
-**B21d. A scene from ProPresenter**
-- Do: in WAVS Wall **Lyrics** add a trigger: **group** is `Chorus` then **scene** `Worship`. In ProPresenter click a Chorus slide, then the next Chorus slide, then a Verse slide, then Chorus again.
-- Expect: the scene fires once when you arrive at the Chorus group (not again on the second Chorus slide), and fires again when you come back to a Chorus from the Verse. If you turn a graphic off by hand between two Chorus slides, it stays off.
+**B33. Layers stack in the right order on the LED**
+- Do: **Settings > Layers**: rename Layer 1 to `Logos` and switch it to **Several at once**; put a background on the bottom layer, a camera on a middle layer and the logo on Layer 1. Fire a cue on each. Then use the **↑ ↓** buttons to reorder two layers while everything is on.
+- Expect: Layer 1 is drawn on top of the others on the LED. Reordering changes only the stacking; nothing restarts or goes black. A "Several at once" layer lets you switch several cues on and off one by one.
 - [ ] Pass  [ ] Fail  Note: ____________________
 
-**B21e. Scenes keep working after the network comes back and after a crash**
-- Do: pull the network cable for 30 seconds, plug it back in, press a scene Stream Deck button. Then force-quit WAVS Wall (Activity Monitor > Quit > Force Quit), open it again, and press a scene.
-- Expect: the button works without restarting anything. After the force quit the scenes are all still listed and the wall comes back as it was (a clip that was playing does not start again).
+**B34. A layer removed takes only its cues off**
+- Do: **Settings > Layers**: add a spare layer, put a cue on it and fire it. Click the red **x** next to it (accept the question).
+- Expect: only that layer's cue leaves the wall; everything else keeps playing. (Its cues move to the bottom layer.)
 - [ ] Pass  [ ] Fail  Note: ____________________
 
-### Service list and layers on the real wall
+### Part 8. Quit, relaunch and crash
 
-**B21f. Space and arrows during a rehearsal**
-- Do: on the Mac Studio with the wall lit, step through a full service list with **Space** and the arrow keys (include a header between scenes).
-- Expect: each press changes the wall at once, with the fades starting together. Headers are skipped. Nothing fires twice when you press quickly (try three fast presses). The end of the list is a stop, not a wrap.
+**B35. Quit asks once, Cancel keeps it running [MUST]**
+- Do: with a background playing, press **⌘Q** and click **Cancel**. Then **⌘Q** again and **Quit WAVS Wall**. The question must appear exactly once each time.
+- Expect: Cancel changes nothing on the wall. Quit closes everything.
 - [ ] Pass  [ ] Fail  Note: ____________________
 
-**B21g. Stream Deck Next and Prev buttons**
-- Do: in Companion add two **Generic: HTTP** GET buttons: `/api/next` and `/api/prev`. Press Next through the list, press Prev once, press Next again, also while a clip is playing and right after a pulled network cable has been plugged back in.
-- Expect: the wall follows one scene per press, the control page marks the same scene, a play-once clip from the previous scene is not restarted by a scene that keeps it. A button press at the end of the list does nothing and does not turn anything off.
-- [ ] Pass  [ ] Fail  Note: ____________________
+**B36. Relaunch brings the wall back [MUST]**
+- Do: before quitting in B35, put a background, the logo and lyrics on, and fire a scene. After quitting, open WAVS Wall again from Applications. Time how long until the wall shows the picture.
+- Expect: the output comes back fullscreen on the wall display by itself; lyrics reconnect (green light); all cues and scenes are there; the wall is put back as it was, and the Live page shows "The wall was put back the way it was before the app restarted" (**Dismiss** it). A video that was playing is not restarted.
+- [ ] Pass  [ ] Fail  Note: seconds until the wall is back ____
 
-**B21h. OSC next (optional)**
-- Do: in **Generic: OSC** add buttons `/wall/next` (no text) and `/wall/prev`, or `/wall/go` with the text `next`.
-- Expect: same as B21g.
-- [ ] Pass  [ ] Fail  [ ] Skipped  Note: ____________________
+**B37. Force-quit [MUST]**
+- Do: put a background and the logo on the wall. **Activity Monitor**, search **WAVS**, select **WAVS Wall** (the main one), click **X > Force Quit**. The wall goes dark. Open WAVS Wall again by hand. Time it.
+- Expect: the same as B36: fullscreen on the wall, the wall as it was, nothing needs setting up again.
+- [ ] Pass  [ ] Fail  Note: seconds until the wall is back ____
 
-**B21i. Layers on the LED wall**
-- Do: with the show's layers (rename one, add one, put a background on the bottom, a camera in the middle and a logo on Layer 1), fire cues on each. Then reorder the layers in settings while everything is on.
-- Expect: the stacking order on the LED matches the layer numbers (Layer 1 on top). Reordering changes only the stacking, nothing restarts or goes black. Removing a layer takes only its cues off.
-- [ ] Pass  [ ] Fail  Note: ____________________
+**B38. Reopen by itself after a crash (only if 0.2.2 or newer is installed)**
+- Do: if B2 ended on **0.2.1**, tick **Skipped** and move on. Otherwise: from the menu bar choose **Wall > Reopen Automatically After a Crash** (it asks for nothing more; read the message it shows). Put a background on the wall. In Activity Monitor force-quit **WAVS Wall** again. Don't touch anything and time it.
+- Expect: WAVS Wall reopens by itself in under about 20 seconds, fullscreen on the wall, the wall as it was. Then press **⌘Q** and **Quit WAVS Wall** once: it must **stay** closed (no reopening after a normal quit). Open it again by hand. Leave the setting on only if the Lead says so.
+- [ ] Pass  [ ] Fail  [ ] Skipped (0.2.1)  Note: seconds to reopen ____
 
-### Sound
+### Part 9. Start the overnight soak
 
-**B22. Sound goes to the sound desk**
-- Do: **Settings > Sound from video clips**: click **Refresh**, choose the output that goes to the sound desk. Play the test clip on the **Videos** row.
-- Expect: the list shows real device names. The sound comes out at the desk (not from the Mac's speaker), and fades out with the picture at the end.
-- [ ] Pass  [ ] Fail  Note: output chosen ____________________
-
-### Long run
-
-**B23. Start the long run**
-- Do: set up: background looping, camera on, logo on, lyrics connected. Open **Activity Monitor** (Applications > Utilities). Type `WAVS` in its search box. Write down the CPU % and Memory of every WAVS Wall line in the table below (start).
-- Expect: CPU total under about 100 %, nothing in red.
-- [ ] Pass  [ ] Fail  Note: ____________________
-
-**B24. Run for 2 hours**
-- Do: leave it running. Every 30 minutes: click a slide in ProPresenter, fire one Companion button, play the video clip once, and fill in a row of the table.
-- Expect: no freezes, no stutter, no black flashes on the wall. Memory doesn't keep climbing (a small rise in the first 30 minutes is fine).
-- [ ] Pass  [ ] Fail  Note: ____________________
-
-| Time | WAVS Wall CPU % | WAVS Wall memory | Helper (GPU) CPU % / memory | Helper (Renderer) CPU % / memory (largest) | Anything odd on the wall? |
-|---|---|---|---|---|---|
-| Start | | | | | |
-| 30 min | | | | | |
-| 1 h | | | | | |
-| 1 h 30 | | | | | |
-| 2 h | | | | | |
-
-**B25. Quit and relaunch on the Mac Studio**
-- Do: quit WAVS Wall (⌘Q > Quit WAVS Wall), open it again.
-- Expect: the output comes back fullscreen on the wall display by itself (no need to choose it again), lyrics reconnect, all cards are there.
-  **Known for this build:** the wall starts empty until you click the cues again.
-- [ ] Pass  [ ] Fail  Note: ____________________
+**B39. Start the soak and leave [MUST]**
+- Do: follow **Overnight soak** below. Check the first 3 minutes with `--minutes 3`, then start the real run (`--hours 8`).
+- Expect: the first run says **RESULT: PASS** and the CSV file exists. The real run is running when you leave (Terminal window open, Mac awake).
+- [ ] Pass  [ ] Fail  Note: how the soak was started (A / B / C below) ________
 
 ---
 
@@ -491,35 +520,59 @@ Goal: from "we're switching" to a picture from the fallback on the wall in **und
 
 ---
 
-## Soak test (8 hours, run it the night before the event)
+## Overnight soak (8 hours, run it the night you set up and again before the event)
 
-This drives WAVS Wall by itself for hours: random backgrounds, clips, graphics, lyrics on/off and brightness, sent over HTTP and OSC, while it checks that the engine's state stays correct and arrives in under 500 ms. It prints one line per minute and a PASS or FAIL at the end. Level: hardware if you run it on the Mac Studio with the real output open.
+This drives WAVS Wall by itself for hours with a realistic service: **Next / Prev** through the service list, jumping to a scene, cues fired on every layer, "several at once" layers switched on and off, a layer cleared, everything cleared, **Blackout** on and off, lyrics on and off and wall brightness. About 70% of the commands go over HTTP (what a Companion button sends) and 30% over OSC. After every command it checks the wall really went to the state it asked for. Every 5 minutes it also writes down the memory and CPU of **every WAVS Wall process** (the main one, the output and control pages, the GPU helper). Level: **hardware** when it runs on the Mac Studio with the output on the LED wall.
 
-**Set up once.** The script needs Node.js (the WAVS Wall app has its own copy inside, but you can't use that one). Install Node 20 or newer from nodejs.org (the "LTS" installer), then open Terminal and check with `node -v`.
+**It changes the wall.** By default it makes a new show called **Soak test** (using your venue's screens and layers, with colour cues only, no files needed), opens it, and at the end **opens your own show again and deletes Soak test**. Your own shows are never edited. So: run it when nobody needs the wall, and expect colours to change all night. Add `--media ~/Desktop/test.mp4` to also play a real video (a loop and a play-once clip): worth doing, because video playback is where memory problems show up.
+
+**What it needs.** Only the file `soak.mjs` (the Lead sends it to you; put it on the Desktop) and something that can run JavaScript. Pick the first that works:
+
+- **Option A (use this first, nothing to install):** the WAVS Wall app contains Node. In Terminal:
+  `ELECTRON_RUN_AS_NODE=1 "/Applications/WAVS Wall.app/Contents/MacOS/WAVS Wall" ~/Desktop/soak.mjs --minutes 3`
+  It prints a line starting `WAVS Wall soak:` and a summary after 3 minutes. WAVS Wall itself must be open and running as normal. This way of starting it has not been tried on a Mac yet: if it prints an error or nothing at all, go to Option B.
+- **Option B (if A prints an error):** install Node from **nodejs.org**: click the green **LTS** button, open the downloaded `.pkg`, click Continue until it finishes (about 1 minute, needs your password). Open a new Terminal window and run `node ~/Desktop/soak.mjs --minutes 3`.
+- **Option C (no JavaScript at all):** the shell version `soak-lite.sh` (the Lead sends it too). It uses only what every Mac has, works on the show that is **open** (which must have at least 3 scenes in the service list and 2 layers) and does HTTP only: `bash ~/Desktop/soak-lite.sh 0.05` for a 3 minute test, `bash ~/Desktop/soak-lite.sh 8` for the night.
+  From a copy of the project folder (`apps/wavs-wall`), A and B become `node scripts/soak.mjs --hours 8`.
 
 **Run it.**
-1. Open WAVS Wall as for a normal event: output on, on the LED wall (or the test display), capture device plugged in if you want to include it.
-2. In Terminal: `cd` into the `apps/wavs-wall` folder of the project (drag the folder onto the Terminal window after typing `cd `).
-3. Find WAVS Wall's process number: open Activity Monitor, search "WAVS", and note the PID of "WAVS Wall" (the main one). The "WAVS Wall Helper (Renderer)" rows are the output and control pages; note the PID of the one using the most memory too.
-4. Run: `node scripts/soak.mjs --minutes 480 --setup --pid <main PID> --extra-pid output=<renderer PID>`
-   - `--setup` makes a new show called "Soak test" (colour cues only, so it needs no files) and, at the end, opens your previous show again and deletes "Soak test". Your own shows are never touched. Add `--media /path/to/clip.mp4` to also play a real video file. Add `--osc 7000` if you changed the OSC port.
-   - The Mac must not sleep: run `caffeinate -dimsu` in another Terminal window, or set Energy Saver to never sleep.
-5. Leave it. Watch Activity Monitor (Memory tab, and the Energy/CPU tab) now and then. Look at the wall: it should keep changing colours with no black frames, stutter or frozen picture.
-6. Stop early with Ctrl+C: the summary still prints.
+1. Open WAVS Wall as for an event: output on the LED wall, lyrics connected, capture device plugged in if you want it included.
+2. Open **Terminal** and start the Mac staying awake: `caffeinate -dimsu &` (leave that window open; or use the sleep settings from B5).
+3. Run the 3 minute check (A shown here, use B or C if needed):
+   `ELECTRON_RUN_AS_NODE=1 "/Applications/WAVS Wall.app/Contents/MacOS/WAVS Wall" ~/Desktop/soak.mjs --minutes 3 --interval 5`
+   Look at the line `Processes sampled`: it must list **main** and at least one **renderer** and one **gpu** process. Nothing listed means it can't see the app (tell the Lead). Look at the wall: the colours change. The last line must be **RESULT: PASS**. (A 3 minute run is too short to judge memory: it only checks the commands and that it found the processes.)
+4. Start the real run and leave the Terminal window open:
+   `ELECTRON_RUN_AS_NODE=1 "/Applications/WAVS Wall.app/Contents/MacOS/WAVS Wall" ~/Desktop/soak.mjs --hours 8 --media ~/Desktop/test.mp4`
+   A progress line appears every 5 minutes. Stop early with **Ctrl+C**: the summary still prints and your show is put back.
+5. Other useful options (all optional): `--interval 20` (seconds between commands), `--osc 0` (HTTP only), `--use-open-show` (drive your own show's scenes and cues instead of making Soak test: it needs a service list with scenes), `--url http://127.0.0.1:7300`, `--proc "WAVS Wall"` (which processes to measure), `--help`.
 
-**What to report.** Copy the whole Terminal output (or at least the minute lines and the summary), plus:
-- Memory of "WAVS Wall" and the renderer in Activity Monitor at the start, after 4 hours and at the end. Growth of more than about 25% after the first 15 minutes, or steady growth every hour, is a leak: report it.
-- Anything you saw on the wall: black flashes, frozen frames, wrong content, fans spinning up, the Mac getting hot.
-- Whether the app is still responsive afterwards (open the control page, fire a background).
+**In the morning.**
+1. Look at the wall: still changing, no black frames, no frozen picture, and the control page answers (click a scene).
+2. Copy the whole Terminal output (the **SOAK SUMMARY** part is the important one) and send it to the Lead together with the CSV file `~/Documents/WAVS Wall/logs/soak-<date>.csv` (Finder: **Go > Go to Folder…**, paste `~/Documents/WAVS Wall/logs`).
+3. In the Results log add a row for stage **Soak**: the final **RESULT** line, the version, and anything you saw. If the app was not running any more in the morning, or was reopened by itself (look in the logs folder for `crashes.json`), say so: that matters more than the numbers.
 
-PASS means: result line says PASS, no black or frozen frames seen, memory flat. Add a row to the results log below (Stage "Soak").
+**What PASS means** (the script decides; the limits can be changed with `--max-…` options but the Lead should agree first):
+
+| Check | Limit | Why |
+|---|---|---|
+| Failed commands (no answer, an error, or the wall did not go to the asked state within 2.5 s) | 0 | A Stream Deck button that sometimes does nothing is not acceptable in a live service. |
+| Time per command, p95 | under 50 ms | Over loopback the engine answers in 1 to 5 ms. 50 ms leaves 10 times the room and is still under 3 video frames, so a button never feels late. |
+| Time per command, slowest one | under 1000 ms | One stall of a second is a visible hiccup. |
+| Memory (RSS) growth per process, trend after the first 30 minutes | under 50 MB per hour | The first half hour is warm-up (pages load, caches fill). A real leak keeps climbing: 50 MB/hour is 400 MB over a night and 150 MB over a 3 hour service, which the Mac Studio absorbs. Only judged when the run is at least 60 minutes long. |
+| Any one process | peak under 4 GB | Something is badly wrong above that. |
+| A process present at the start disappears | not allowed | A helper or the whole app crashed. |
+| The output page disconnects during the run | not allowed | The wall was lost for a moment. |
+
+CPU is written down (the `cpu_pct` column and a line per process) but not judged, because on a Mac `ps` shows an average over the process's whole life, not "right now". For live CPU look at Activity Monitor.
+
+**The CSV.** One row per command: `timestamp, type=cmd, command, latency_ms, http_status` (OSC commands show `udp`), `rev` (the show revision: it should stay the same all night, a change means somebody edited the show), and a `note` (`ok` or what went wrong). One row per process every 5 minutes: `type=proc, proc` (main, renderer, gpu, utility…), `pid, rss_mb, cpu_pct`. Open it in Numbers or Excel; filter `type` to see the memory curve.
 
 ## Results log
 
 Add one row each time you run a stage. "Result" is e.g. "22 pass / 2 fail (A13, A22)". Send failures (with the details listed at the top) to the Lead.
 
-| Date | Build / run id | Tester | Stage (A/B/C) | Mac (model, macOS, chip) | Result | Failed steps / notes |
+| Date | Version (final, after B2) | Tester | Stage (A/B/C/Soak) | Mac (model, macOS, chip) | Result | Failed steps / notes |
 |---|---|---|---|---|---|---|
-| | 48120504514 | | | | | |
+| | | | | | | |
 | | | | | | | |
 | | | | | | | |
