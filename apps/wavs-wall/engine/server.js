@@ -532,6 +532,11 @@ export function createWall(opts = {}) {
         list.push({ slug: f.replace(/\.json$/, ''), name: s.name || f, folder: typeof s.folder === 'string' ? s.folder : '', modified: st.mtimeMs, cues: s.cues?.length || 0 });
       } catch { /* skip broken */ }
     }
+    // The open show may have unsaved edits (saveSoon waits 300 ms): list it from memory so a rename shows at once.
+    const open = { slug, name: show.name || slug, folder: typeof show.folder === 'string' ? show.folder : '', modified: Date.now(), cues: show.cues?.length || 0 };
+    const i = list.findIndex((x) => x.slug === slug);
+    if (i >= 0) list[i] = { ...list[i], name: open.name, folder: open.folder, cues: open.cues };
+    else list.push(open);
     const folders = [...new Set([...readFolders(), ...list.map((x) => x.folder).filter(Boolean)])].sort((a, b) => a.localeCompare(b));
     res.json({ current: slug, shows: list.sort((a, b) => b.modified - a.modified), folders });
   });
@@ -554,6 +559,7 @@ export function createWall(opts = {}) {
   });
   app.delete('/api/folders/:name', async (req, res) => {
     const name = cleanFolder(req.params.name);
+    if (show.folder === name) return res.status(400).json({ ok: false, error: 'Move or delete the shows in this folder first.' });
     for (const f of await fsp.readdir(showsDir)) {
       if (!f.endsWith('.json')) continue;
       try { if (JSON.parse(await fsp.readFile(path.join(showsDir, f), 'utf8')).folder === name) return res.status(400).json({ ok: false, error: 'Move or delete the shows in this folder first.' }); } catch { /* skip */ }
