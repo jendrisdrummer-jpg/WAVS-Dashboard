@@ -6,7 +6,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { WebSocket } from 'ws';
-import { createWall } from '../engine/server.js';
+import { createWall, lanAddresses } from '../engine/server.js';
 import { normalizeShow, resolveCue, defaultShow } from '../engine/show.js';
 import { JsonStream, LyricsFeed, cleanText } from '../engine/propresenter.js';
 import { buildOsc, parseOsc } from '../engine/osc.js';
@@ -302,4 +302,15 @@ test('media upload, shows saved to disk, new show keeps screens', async () => {
     await fetch(`${base}/api/shows/open`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ slug: 'my-show' }) });
     assert.equal(wall.show.name, 'Christmas');
   } finally { await wall.stop(); }
+});
+
+test('Companion address: LAN first, Thunderbolt Bridge / link-local last', () => {
+  const ips = lanAddresses({
+    bridge0: [{ family: 'IPv4', address: '169.254.10.2', internal: false }],
+    lo0: [{ family: 'IPv4', address: '127.0.0.1', internal: true }],
+    en1: [{ family: 'IPv4', address: '192.168.1.40', internal: false }],
+    utun3: [{ family: 'IPv4', address: '100.80.1.2', internal: false }],
+    en0: [{ family: 'IPv4', address: '10.0.0.25', internal: false }, { family: 'IPv6', address: 'fe80::1', internal: false }],
+  });
+  assert.deepEqual(ips, ['10.0.0.25', '192.168.1.40', '100.80.1.2', '169.254.10.2']);
 });

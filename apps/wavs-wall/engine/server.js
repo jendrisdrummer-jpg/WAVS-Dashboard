@@ -24,6 +24,26 @@ export function defaultDataDir() {
   return process.env.WAVS_WALL_DATA || path.join(os.homedir(), 'Documents', 'WAVS Wall');
 }
 
+/**
+ * This computer's IPv4 addresses, best first: wired/Wi-Fi LAN addresses before others, and
+ * link-local (169.254.x.x, e.g. Thunderbolt Bridge) last, so Companion gets an address that works.
+ */
+export function lanAddresses(ifaces = os.networkInterfaces()) {
+  const list = [];
+  for (const [name, addrs] of Object.entries(ifaces)) {
+    for (const a of addrs || []) {
+      if (!a || (a.family !== 'IPv4' && a.family !== 4) || a.internal) continue;
+      let score = 0;
+      if (a.address.startsWith('169.254.')) score += 100;
+      if (/^(bridge|utun|awdl|llw|vmnet|vboxnet|docker|veth|tailscale|zt)/i.test(name)) score += 50;
+      if (!/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(a.address)) score += 10;
+      if (/^en0$/.test(name)) score -= 1;
+      list.push({ address: a.address, score });
+    }
+  }
+  return list.sort((x, y) => x.score - y.score).map((x) => x.address);
+}
+
 export function createWall(opts = {}) {
   const dataDir = opts.dataDir || defaultDataDir();
   const showsDir = path.join(dataDir, 'shows');
@@ -404,7 +424,7 @@ export function createWall(opts = {}) {
   });
 
   function info() {
-    const ips = Object.values(os.networkInterfaces()).flat().filter((a) => a && a.family === 'IPv4' && !a.internal).map((a) => a.address);
+    const ips = lanAddresses();
     return { port: server.address()?.port || opts.port, oscPort: opts.oscPort ?? 7000, ips, host: os.hostname(), dataDir, mediaDir, app: opts.appInfo || null, electron: Boolean(opts.electron) };
   }
 
