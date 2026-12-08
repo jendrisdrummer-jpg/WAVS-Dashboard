@@ -392,6 +392,11 @@ function popMenu(x, y, items) {
 }
 
 // ---- in-page dialogs (Electron has no window.prompt; we never use the browser's dialogs)
+/** Fire on the first click at once; a second click on the same tile within 400 ms (a double-click) is ignored. */
+function onceClick(fn) {
+  let last = -Infinity;
+  return (e) => { const now = performance.now(); if (now - last < 400) { e?.preventDefault?.(); return; } last = now; fn(e); };
+}
 function askDialog({ title, label, value, okLabel = 'OK', danger = false }) {
   return new Promise((resolve) => {
     closeMenu();
@@ -495,8 +500,18 @@ const liveEntries = (id) => { const v = S.live.layers[id]; return Array.isArray(
 const isOnLayer = (layerId, cueId) => liveEntries(layerId).some((e) => e.cueId === cueId);
 const playable = () => (S.show.scenes || []).filter((k) => k.kind !== 'header');
 
+function restoredBanner() {
+  const at = S.live?.restored;
+  if (!at || S.restoredSeen === at) return null;
+  const t = new Date(at);
+  const when = Number.isNaN(t.getTime()) ? '' : ` (${t.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })})`;
+  const b = h('div', { class: 'restored-banner', role: 'status' },
+    h('span', { class: 'grow' }, `The wall was put back the way it was before the app restarted${when}. Play-once videos were not restarted.`),
+    h('button', { class: 'btn small', onclick: () => { S.restoredSeen = at; b.remove(); } }, 'Dismiss'));
+  return b;
+}
 function pageLive() {
-  const live = h('div', { class: 'livepage' }, sidebar(),
+  const live = h('div', { class: 'livepage' }, restoredBanner(), sidebar(),
     h('section', { class: 'centre' }, h('div', { class: 'rows', id: 'rows' }), layersStrip(), bin()), rightPanel(), inspector());
   queueMicrotask(() => { renderLayers(); renderBinItems(); renderSideShows(); if (!S.shows) loadShowsList(); });
   return live;
@@ -562,7 +577,7 @@ function showItem(s) {
       { label: 'Open', disabled: cur, onclick: () => openShow(s) },
       { label: 'Move to folder', sub: [...dests, ...(s.folder ? [{ label: 'No folder', onclick: () => moveShow(s.slug, '') }] : []), 'hr',
         { label: 'New folder…', icon: 'plus', onclick: async () => { const f = (await askText({ title: 'New folder', label: `The show "${s.name}" moves into it.`, value: 'Folder', okLabel: 'Create and move' }))?.trim(); if (!f) return; try { await api('/api/folders', { method: 'POST', body: JSON.stringify({ name: f }) }); S.folderOpen[f] = true; saveFolderOpen(); } catch (err) { toast(err.message, true); return; } moveShow(s.slug, f); } }] },
-      { label: 'Duplicate…', onclick: () => (cur ? newShow(true, s.folder) : toast('Open the show first, then Duplicate (+ menu).', true)) },
+      { label: 'Duplicate…', onclick: () => newShow(true, s.folder, cur ? undefined : s) },
       'hr',
       { label: 'Delete…', danger: true, disabled: cur, title: cur ? 'The open show cannot be deleted' : '', onclick: () => deleteShow(s) },
     ]);
@@ -685,10 +700,9 @@ async function saveWallAsScene() {
   try { const k = await cmd('saveScene', name.trim() || `Scene ${n}`); toast(`Saved scene "${k?.name || name}"`); } catch { /* toasted */ }
 }
 function sectionBar(k, cnt) {
-  const bar = h('div', { class: `svchead${S.selScene === k.id ? ' sel' : ''}`, id: `row-${k.id}`, 'data-scene': k.id, draggable: true, style: { '--hc': k.color || 'var(--c-scene)' }, title: 'Drag to move this section; double-click to edit' },
+  const bar = h('div', { class: `svchead${S.selScene === k.id ? ' sel' : ''}`, id: `row-${k.id}`, 'data-scene': k.id, draggable: true, style: { '--hc': k.color || 'var(--c-scene)' }, title: 'Drag to move this section. Gear or right-click to edit.' },
     h('span', { class: 'tag' }), h('b', {}, k.name), h('span', { class: 'meta' }, `${cnt} scene${cnt === 1 ? '' : 's'}`),
     h('div', { class: 'acts' }, h('button', { class: 'gear', title: 'Edit section', onclick: (e) => { e.stopPropagation(); openSceneInspector(k.id); } }, ic('sliders', 's'))));
-  bar.addEventListener('dblclick', () => openSceneInspector(k.id));
   bar.addEventListener('contextmenu', (e) => { e.preventDefault(); openSceneInspector(k.id); });
   bar.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/scene', k.id); e.dataTransfer.setData('text/header', '1'); });
   bar.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('text/scene')) e.preventDefault(); });
@@ -725,8 +739,8 @@ function sceneTile(k, num) {
     h('span', { class: 'liveflag' }, 'LIVE'), h('span', { class: 'nextflag' }, 'NEXT'),
     h('div', { class: 'lb' }, h('span', { class: 'num' }, num), h('span', { class: 'nm' }, k.name),
       h('button', { class: 'gear', title: 'Edit scene', onclick: (e) => { e.stopPropagation(); openSceneInspector(k.id); } }, ic('sliders', 's'))));
-  card.addEventListener('click', () => send('scene', k.id));
-  card.addEventListener('dblclick', (e) => { e.preventDefault(); openSceneInspector(k.id); });
+  card.addEventListener('click', onceClick(() => send('scene', k.id)));
+  card.addEventListener('dblclick', (e) => e.preventDefault());
   card.addEventListener('contextmenu', (e) => { e.preventDefault(); openSceneInspector(k.id); });
   card.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/scene', k.id); card.classList.add('dragging'); });
   card.addEventListener('dragend', () => card.classList.remove('dragging'));
@@ -915,8 +929,8 @@ function cueTile(c, idx, { mini = false } = {}) {
     h('span', { class: 'liveflag' }, 'LIVE'), h('div', { class: 'prog' }, h('i')),
     h('div', { class: 'lb' }, h('span', { class: 'num' }, idx + 1), h('span', { class: 'nm' }, c.name),
       h('button', { class: 'gear', title: 'Settings for this cue', onclick: (e) => { e.stopPropagation(); openInspector(c.id); } }, ic('sliders', 's'))));
-  card.addEventListener('click', () => send('fire', c.id));
-  card.addEventListener('dblclick', (e) => { e.preventDefault(); openInspector(c.id); });
+  card.addEventListener('click', onceClick(() => send('fire', c.id)));
+  card.addEventListener('dblclick', (e) => e.preventDefault());
   card.addEventListener('contextmenu', (e) => { e.preventDefault(); openInspector(c.id); });
   // Drag to reorder within a layer.
   card.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/cue', c.id); card.classList.add('dragging'); });
@@ -998,6 +1012,8 @@ function updateTransport() {
 function renderLive() {
   if (!S.live || !S.show) return;
   const L = S.live;
+  const lp = document.querySelector('.livepage');
+  if (lp && !lp.querySelector('.restored-banner')) { const rb = restoredBanner(); if (rb) lp.prepend(rb); }
   for (const card of document.querySelectorAll('.cue[data-cue]')) card.classList.toggle('live', isOnLayer(card.dataset.layer, card.dataset.cue));
   const nextId = nextSceneId();
   let anyScene = false;
@@ -1295,7 +1311,7 @@ function inspector() {
       h('select', { title: 'The layer this cue lives on', onchange: (e) => set(() => { c.layer = e.target.value; Object.assign(c, { ...layerById(c.layer).defaults, target: c.target }); }, 'page') },
         layersOf().map((l) => h('option', { value: l.id, selected: l.id === c.layer }, `Layer: ${l.name}`))),
       h('button', { class: 'btn', onclick: () => { const n = { ...clone(c), id: uid('c_'), name: `${c.name} copy` }; edit((s) => { s.cues.splice(s.cues.indexOf(c) + 1, 0, n); }, { render: 'none' }); openInspector(n.id); } }, ic('copy', 's'), 'Duplicate'),
-      h('button', { class: 'btn danger', onclick: () => { if (confirm(`Delete "${c.name}"?`)) { edit((s) => { s.cues = s.cues.filter((x) => x.id !== c.id); for (const k of s.scenes || []) { if (!k.set) continue; for (const [lid, v] of Object.entries(k.set)) { if (v === c.id) delete k.set[lid]; else if (v && v.on) v.on = v.on.filter((i) => i !== c.id); } } }, { render: 'none' }); closeInspector(); } } }, ic('trash', 's'), 'Delete')),
+      h('button', { class: 'btn danger', onclick: async () => { if (await askConfirm({ title: `Delete "${c.name}"?`, label: 'The cue is removed from every scene too. Its media file stays.', okLabel: 'Delete cue', danger: true })) { edit((s) => { s.cues = s.cues.filter((x) => x.id !== c.id); for (const k of s.scenes || []) { if (!k.set) continue; for (const [lid, v] of Object.entries(k.set)) { if (v === c.id) delete k.set[lid]; else if (v && v.on) v.on = v.on.filter((i) => i !== c.id); } } }, { render: 'none' }); closeInspector(); } } }, ic('trash', 's'), 'Delete')),
     h('p', { class: 'hint', style: { marginTop: '10px' } }, 'Companion / OSC name: ', h('code', {}, c.name))));
   return d;
 }
@@ -1356,7 +1372,7 @@ function sceneInspector(d) {
     h('div', { class: 'row' },
       isHeader ? null : h('button', { class: 'btn primary', onclick: () => send('scene', id) }, ic('play', 's'), 'Fire this scene'),
       isHeader ? null : h('button', { class: 'btn', onclick: () => { const n = { ...clone(k), id: uid('s_'), name: `${k.name} copy` }; edit((s) => { const i = s.scenes.findIndex((x) => x.id === id); s.scenes.splice(i + 1, 0, n); }, { render: 'none' }); openSceneInspector(n.id); } }, ic('copy', 's'), 'Duplicate'),
-      h('button', { class: 'btn danger', onclick: () => { if (confirm(`Delete "${k.name}"? ${isHeader ? 'The scenes in it stay.' : 'The cues stay.'}`)) { edit((s) => { s.scenes = (s.scenes || []).filter((x) => x.id !== id); }, { render: 'none' }); closeInspector(); } } }, ic('trash', 's'), 'Delete')),
+      h('button', { class: 'btn danger', onclick: async () => { if (await askConfirm({ title: `Delete "${k.name}"?`, label: isHeader ? 'The scenes in it stay.' : 'The cues stay.', okLabel: isHeader ? 'Delete section' : 'Delete scene', danger: true })) { edit((s) => { s.scenes = (s.scenes || []).filter((x) => x.id !== id); }, { render: 'none' }); closeInspector(); } } }, ic('trash', 's'), 'Delete')),
     isHeader ? null : h('p', { class: 'hint', style: { marginTop: '10px' } }, 'Companion / OSC name: ', h('code', {}, k.name))));
   return d;
 }
@@ -1446,7 +1462,7 @@ function pageScreens() {
             h('label', { class: 'field' }, 'Height', h('input', { type: 'number', value: sh.canvas.h, onchange: (e) => edit((s) => { s.canvas.h = Math.max(16, Math.round(Number(e.target.value) || 16)); }) })),
             h('button', { class: 'btn', onclick: () => edit((s) => { s.canvas.w = Math.max(...s.screens.map((x) => x.x + x.w)); s.canvas.h = Math.max(...s.screens.map((x) => x.y + x.h)); }) }, 'Fit to screens'),
             h('span', { class: 'grow' }),
-            h('button', { class: 'btn', onclick: () => { if (confirm('Replace the screens with the main wall (1536×512) and two 3x1 banners (128×384)?')) edit((s) => { s.canvas = { w: 1792, h: 512 }; s.screens = defaultScreens(); }); } }, 'Wall + 2 banners preset')),
+            h('button', { class: 'btn', onclick: async () => { if (await askConfirm({ title: 'Replace the screens?', label: 'Sets the main wall (1536×512) and two 3x1 banners (128×384).', okLabel: 'Replace screens' })) edit((s) => { s.canvas = { w: 1792, h: 512 }; s.screens = defaultScreens(); }); } }, 'Wall + 2 banners preset')),
           h('p', { class: 'hint', style: { marginTop: '8px' } }, 'Tip: set the Mac display that feeds the VX400 to at least this size (e.g. 1920×1080). Anything outside the screens stays black.'))),
       h('div', { class: 'screen-list' },
         sh.screens.map((sc) => screenCard(sc)),
@@ -1467,7 +1483,7 @@ function screenCard(sc) {
     h('div', { class: 'row' },
       h('input', { type: 'color', value: sc.color, oninput: (e) => edit(() => { sc.color = e.target.value; }, { render: 'none' }) }),
       h('input', { class: 'grow', value: sc.name, onchange: (e) => edit(() => { sc.name = e.target.value || sc.id; }) }),
-      h('button', { class: 'btn small danger', onclick: (e) => { e.stopPropagation(); if (S.show.screens.length > 1 && confirm(`Remove ${sc.name}? Cues on it move to All screens.`)) edit((s) => { s.screens = s.screens.filter((x) => x.id !== sc.id); for (const c of s.cues) if (c.target === sc.id) c.target = 'all'; if (s.lyrics.target === sc.id) s.lyrics.target = s.screens[0].id; }); } }, ic('x', 's'))),
+      h('button', { class: 'btn small danger', onclick: async (e) => { e.stopPropagation(); if (S.show.screens.length > 1 && await askConfirm({ title: `Remove ${sc.name}?`, label: 'Cues on it move to All screens.', okLabel: 'Remove screen', danger: true })) edit((s) => { s.screens = s.screens.filter((x) => x.id !== sc.id); for (const c of s.cues) if (c.target === sc.id) c.target = 'all'; if (s.lyrics.target === sc.id) s.lyrics.target = s.screens[0].id; }); } }, ic('x', 's'))),
     h('div', { class: 'nums' }, num('x', 'X'), num('y', 'Y'), num('w', 'Width'), num('h', 'Height')));
   card.style.setProperty('--sc', sc.color);
   return card;
@@ -1650,7 +1666,7 @@ function pageMedia() {
         h('select', { style: { fontSize: '12px', padding: '3px' }, onchange: (e) => { if (!e.target.value) return; const layer = e.target.value; edit((s) => { s.cues.push(newCue(layer, { kind: 'media', mediaId: m.id, name: m.name })); }); toast(`Added to ${layerById(layer).name}`); } },
           h('option', { value: '' }, 'Add to…'), layersOf().map((l) => h('option', { value: l.id }, l.name))),
         h('button', { class: 'btn small danger', onclick: async () => {
-          if (!confirm(`Remove ${m.name}?${used(m) ? ` ${used(m)} cue(s) use it.` : ''}`)) return;
+          if (!(await askConfirm({ title: `Remove ${m.name}?`, label: used(m) ? `${used(m)} cue(s) use it and will stop working.` : 'The file is deleted from this show.', okLabel: 'Remove media', danger: true }))) return;
           await flushSave();
           await api(`/api/media/${m.id}`, { method: 'DELETE' }).catch((err) => toast(err.message, true));
         } }, 'Remove')));
@@ -1674,9 +1690,9 @@ function layersCard() {
     h('div', { class: 'mv' },
       h('button', { class: 'btn small', title: 'Move up (drawn over the layers below)', disabled: i === 0, onclick: () => upd((s) => { const a = s.layers; [a[i - 1], a[i]] = [a[i], a[i - 1]]; }) }, '↑'),
       h('button', { class: 'btn small', title: 'Move down', disabled: i === L.length - 1, onclick: () => upd((s) => { const a = s.layers; [a[i + 1], a[i]] = [a[i], a[i + 1]]; }) }, '↓'),
-      h('button', { class: 'btn small danger', title: 'Remove this layer', disabled: L.length <= 1, onclick: () => {
+      h('button', { class: 'btn small danger', title: 'Remove this layer', disabled: L.length <= 1, onclick: async () => {
         const n = S.show.cues.filter((c) => c.layer === l.id).length;
-        if (!confirm(`Remove "${l.name}"?${n ? ` Its ${n} cue${n > 1 ? 's' : ''} move to the bottom layer.` : ''}`)) return;
+        if (!(await askConfirm({ title: `Remove "${l.name}"?`, label: n ? `Its ${n} cue${n > 1 ? 's' : ''} move to the bottom layer.` : 'The layer is empty.', okLabel: 'Remove layer', danger: true }))) return;
         upd((s) => {
           s.layers = s.layers.filter((x) => x.id !== l.id);
           const bottom = s.layers.at(-1).id;
@@ -1796,13 +1812,18 @@ async function loadShows() {
       h('button', { class: 'btn small danger', onclick: () => deleteShow(s) }, 'Delete'),
     ] : null)))));
 }
-async function newShow(copy, folder) {
-  const name = (await askText({ title: copy ? 'Duplicate this show' : 'New show', label: copy ? 'Name for the copy:' : 'Name for the new show:', value: copy ? `${S.show.name} copy` : 'Sunday', okLabel: copy ? 'Duplicate' : 'Create show' }))?.trim();
+async function newShow(copy, folder, from) {
+  const base = from ? from.name : S.show.name;
+  const name = (await askText({ title: copy ? `Duplicate "${base}"` : 'New show', label: copy ? 'Name for the copy:' : 'Name for the new show:', value: copy ? `${base} copy` : 'Sunday', okLabel: copy ? 'Duplicate' : 'Create show' }))?.trim();
   if (!name) return;
   await flushSave();
   const body = { name, copy: Boolean(copy) };
+  if (from) body.from = from.slug;
   if (folder !== undefined) body.folder = folder;
-  await api('/api/shows', { method: 'POST', body: JSON.stringify(body) }).catch((err) => toast(err.message, true));
+  try {
+    const r = await api('/api/shows', { method: 'POST', body: JSON.stringify(body) });
+    if (r && r.opened === false) toast(`Saved a copy: ${name}`);
+  } catch (err) { toast(err.message, true); }
   loadShowsList();
 }
 

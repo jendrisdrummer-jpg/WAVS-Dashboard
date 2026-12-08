@@ -423,3 +423,8 @@ table.list tr.off td { opacity: .5; }
 .fold-add { padding: 6px 10px; color: var(--faint); }
 .fold-add:hover { color: var(--text); }
 .si.show.infolder { padding-left: 30px; }
+
+/* Restored-after-restart notice at the top of the Live page */
+.livepage:has(.restored-banner) { grid-template-rows: auto minmax(0, 1fr); }
+.restored-banner { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; padding: 10px 16px; background: #3a2f0a; border-bottom: 2px solid #e0b020; color: #ffe9a8; font-size: 15px; font-weight: 600; }
+.restored-banner .btn { flex: none; }
