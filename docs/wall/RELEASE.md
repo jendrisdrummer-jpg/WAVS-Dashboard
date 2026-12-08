@@ -12,7 +12,7 @@ A GitHub Release named "WAVS Wall X.Y.Z" on https://github.com/jendrisdrummer-jp
 | `WAVS-Wall-X.Y.Z-mac.zip` | The in-app updater (a zip of `WAVS Wall.app`, universal Intel + Apple Silicon) |
 | Release notes | The matching section of `apps/wavs-wall/CHANGELOG.md`; the updater shows them |
 
-The updater reads `GET /repos/jendrisdrummer-jpg/WAVS-Dashboard/releases?per_page=20`, takes the newest non-draft release whose tag starts with `wall-v`, and looks for the asset named exactly `WAVS-Wall-<version>-mac.zip`. Do not rename the files. Release candidates are marked "pre-release" by the workflow.
+The updater reads `GET /repos/jendrisdrummer-jpg/WAVS-Dashboard/releases?per_page=20`, takes the highest-version non-draft, non-pre-release whose tag starts with `wall-v`, and looks for the asset named exactly `WAVS-Wall-<version>-mac.zip`. Do not rename the files. Release candidates are marked "pre-release" by the workflow.
 
 The zip is made by electron-builder's own mac zip target, which keeps the app bundle's symlinks and the ad-hoc signature intact. Do not re-zip the app by hand (Finder's "Compress" or a plain `zip` can break the Electron frameworks' symlinks and the signature, and the app then will not open). Builds are universal and ad-hoc signed (`identity: "-"`); there is no Apple Developer ID.
 
@@ -22,13 +22,14 @@ The zip is made by electron-builder's own mac zip target, which keeps the app bu
 2. Set `version` in `apps/wavs-wall/package.json` to X.Y.Z (for a release candidate, `X.Y.Z-rc.N`).
 3. Add a `## X.Y.Z` section at the top of `apps/wavs-wall/CHANGELOG.md`, in plain English. The heading must be exactly the version. It becomes the release notes; the job fails if it is missing.
 4. Commit and push.
-5. Tag and push the tag:
-   `git tag wall-vX.Y.Z && git push origin wall-vX.Y.Z`
+5. Publish, either way:
+   - **One click (works from any branch, no tag push needed):** GitHub → Actions → "WAVS Wall Mac app" → Run workflow → pick the branch, tick "release" → Run. The workflow creates the tag `wall-v<package.json version>` on that commit.
+   - Or tag and push: `git tag wall-vX.Y.Z && git push origin wall-vX.Y.Z`
    (release candidates: `wall-v0.2.0-rc.1`)
 6. Watch the "WAVS Wall Mac app" run in the Actions tab. It runs the tests, builds the .dmg and .zip on a Mac runner, checks that the tag version equals the `package.json` version (fails if not), then creates the Release. If the tag and `package.json` disagree: fix `package.json`, delete the tag (`git push origin :refs/tags/wall-vX.Y.Z`), tag again.
 7. Open the Release page and check both files are attached. Then on a Mac: Check for Updates... should offer it.
 
-Without a tag, every push touching `apps/wavs-wall` still builds and uploads the dmg and zip as a run artifact (Actions run page, "Artifacts"), which is how to try a build without releasing. Running the workflow by hand with "release" ticked also publishes, but only from a `wall-v*` tag.
+Without a tag, every push touching `apps/wavs-wall` still builds and uploads the dmg and zip as a run artifact (Actions run page, "Artifacts"), which is how to try a build without releasing. Running the workflow by hand with "release" ticked publishes from whichever branch or tag you pick.
 
 ## Installing the first time (Mac Studio)
 

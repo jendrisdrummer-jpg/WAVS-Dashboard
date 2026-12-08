@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       release:
-        description: 'Create a GitHub Release (run this from a wall-vX.Y.Z tag, not a branch)'
+        description: 'Publish a GitHub Release (version from package.json; creates the wall-vX.Y.Z tag)'
         type: boolean
         default: false
   push:
@@ -45,7 +45,7 @@ jobs:
           if-no-files-found: error
   release:
     needs: mac
-    if: startsWith(github.ref, 'refs/tags/wall-v') && (github.event_name == 'push' || inputs.release == true)
+    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/wall-v')) || (github.event_name == 'workflow_dispatch' && inputs.release == true)
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -59,9 +59,10 @@ jobs:
       - name: Check the tag matches package.json and the files exist
         run: |
           set -euo pipefail
-          TAG="${GITHUB_REF_NAME}"
-          TAG_VERSION="${TAG#wall-v}"
           PKG_VERSION="$(node -p "require('./package.json').version")"
+          # Run by hand from a branch: the tag is made from package.json. Pushed tag: it must match.
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then TAG="$GITHUB_REF_NAME"; else TAG="wall-v$PKG_VERSION"; fi
+          TAG_VERSION="${TAG#wall-v}"
           if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
             echo "::error::Tag $TAG says $TAG_VERSION but package.json says $PKG_VERSION. Fix package.json, then re-tag."
             exit 1
@@ -70,6 +71,7 @@ jobs:
           test -f "release-files/WAVS-Wall-${PKG_VERSION}.dmg"
           test -f "release-files/WAVS-Wall-${PKG_VERSION}-mac.zip"
           echo "VERSION=$PKG_VERSION" >> "$GITHUB_ENV"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
       - name: Pull this version's notes out of CHANGELOG.md
         run: |
           set -euo pipefail
@@ -88,11 +90,12 @@ jobs:
         run: |
           set -euo pipefail
           FLAGS=""
-          case "$GITHUB_REF_NAME" in *-rc.*) FLAGS="--prerelease" ;; esac
-          gh release create "$GITHUB_REF_NAME" \
+          case "$TAG" in *-rc.*) FLAGS="--prerelease" ;; esac
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then FLAGS="$FLAGS --verify-tag"; else FLAGS="$FLAGS --target $GITHUB_SHA"; fi
+          gh release create "$TAG" \
             "release-files/WAVS-Wall-${VERSION}.dmg" \
             "release-files/WAVS-Wall-${VERSION}-mac.zip" \
             --repo "$GITHUB_REPOSITORY" \
             --title "WAVS Wall $VERSION" \
             --notes-file release-notes.md \
-            --verify-tag $FLAGS
+            $FLAGS
