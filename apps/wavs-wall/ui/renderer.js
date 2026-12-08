@@ -21,6 +21,9 @@ export class Renderer {
     this.live = null;
     this.items = new Map(); // key -> item {key, layer, cueId, seq, el, sig, ...}
     this.streams = new Map(); // deviceId -> Promise<MediaStream>
+    this.liveStreams = new Map(); // deviceId -> the MediaStream that promise gave (to notice it ending)
+    this.camAttach = new Set(); // every <video> that wants a camera: {video, ph, key, deviceId, label, stream}
+    this.camRetryTimer = null;
     this.root = el('div', 'wall-root');
     this.layerEls = {};
     for (const l of [...LAYER_ORDER, 'lyrics']) {
@@ -38,6 +41,17 @@ export class Renderer {
     this.loop = this.loop.bind(this);
     requestAnimationFrame(this.loop);
     if (this.role === 'output') this.timeTimer = setInterval(() => this.reportTime(), 250);
+    if (this.cameras && navigator.mediaDevices) {
+      // A capture device plugged back in: try now instead of waiting for the next retry.
+      navigator.mediaDevices.addEventListener?.('devicechange', () => {
+        if (![...this.camAttach].some((a) => !a.stream)) return;
+        clearTimeout(this.camRetryTimer);
+        this.camRetryTimer = null;
+        this.retryCameras();
+      });
+      // Belt and braces: some drivers end a track without an 'ended' event.
+      this.camHealthTimer = setInterval(() => this.checkStreams(), 1000);
+    }
   }
 
   // ---------------------------------------------------------------- geometry
@@ -161,13 +175,7 @@ export class Renderer {
         node = el('div', 'wall-text');
         node.append(el('div', 'wall-text-inner'));
       } else if (cue.kind === 'camera') {
-        node = document.createElement('video');
-        node.muted = true;
-        node.playsInline = true;
-        node.autoplay = true;
-        box.append(node);
-        this.attachCamera(node, cue.deviceId, cue.deviceLabel);
-        node = box.lastChild;
+        node = this.attachCamera(box, cue.deviceId, cue.deviceLabel);
       } else if (media?.kind === 'image') {
         node = document.createElement('img');
         node.src = this.mediaBase + encodeURIComponent(media.file);
@@ -260,6 +268,8 @@ export class Renderer {
         if (r.node?.tagName === 'VIDEO') { r.node.pause(); r.node.removeAttribute('src'); r.node.srcObject = null; r.node.load?.(); }
       }
       node.remove();
+      // A cleared camera cue frees its capture device once the fade is done.
+      this.releaseUnusedStreams();
     }, fade * 1000 + 60);
   }
 
@@ -267,34 +277,100 @@ export class Renderer {
   getStream(deviceId) {
     const key = deviceId || 'default';
     if (!this.streams.has(key)) {
-      const p = navigator.mediaDevices?.getUserMedia({
+      const p = (navigator.mediaDevices?.getUserMedia({
         audio: false,
         video: { deviceId: deviceId ? { exact: deviceId } : undefined, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 60 } },
-      }) ?? Promise.reject(new Error('No camera support here'));
-      p.catch(() => this.streams.delete(key));
+      }) ?? Promise.reject(new Error('No camera support here'))).then((s) => {
+        if (this.streams.get(key) !== p) { s.getTracks().forEach((t) => t.stop()); throw new Error('Camera released'); }
+        this.liveStreams.set(key, s);
+        // Unplugged (USB capture / ATEM): the track ends. Drop it from the cache and reopen.
+        for (const t of s.getVideoTracks()) t.addEventListener('ended', () => this.streamEnded(key, s), { once: true });
+        return s;
+      });
+      p.catch(() => { if (this.streams.get(key) === p) this.streams.delete(key); });
       this.streams.set(key, p);
     }
     return this.streams.get(key);
   }
-  attachCamera(video, deviceId, label = '') {
-    if (!this.cameras) {
-      const ph = Object.assign(el('div', 'wall-camera-ph wall-content'), { textContent: `📷 ${label || 'Camera'}` });
-      video.replaceWith(ph);
-      return;
-    }
-    this.getStream(deviceId).then((s) => { video.srcObject = s; video.play().catch(() => {}); }).catch((err) => {
-      video.replaceWith(Object.assign(el('div', 'wall-missing'), { textContent: `Camera: ${err.message}` }));
+
+  /** Makes the node for a camera in `box`: a <video> fed by the device (plus a hidden "disconnected" overlay), or a placeholder when this page can't open cameras. */
+  attachCamera(box, deviceId, label = '') {
+    if (!this.cameras) return Object.assign(el('div', 'wall-camera-ph'), { textContent: `📷 ${label || 'Camera'}` });
+    const video = document.createElement('video');
+    video.muted = true;
+    video.playsInline = true;
+    video.autoplay = true;
+    // On the real wall a lost camera just disappears (the layers below show through); the warning is for the operator.
+    const ph = el('div', `wall-missing wall-content wall-camera-lost${this.role === 'output' ? ' quiet' : ''}`);
+    Object.assign(ph.style, { display: 'none', zIndex: '1' });
+    box.append(ph);
+    const a = { video, ph, key: deviceId || 'default', deviceId, label, stream: null };
+    this.camAttach.add(a);
+    this.connectCamera(a);
+    return video;
+  }
+  connectCamera(a) {
+    this.getStream(a.deviceId).then((s) => {
+      if (!this.camAttach.has(a)) return;
+      if (a.stream !== s) { a.stream = s; a.lost = false; a.video.srcObject = s; }
+      a.video.play().catch(() => {});
+      a.ph.style.display = 'none';
+    }).catch((err) => {
+      if (!this.camAttach.has(a) || a.stream) return;
+      this.showCamProblem(a, a.lost ? 'Camera disconnected: retrying…' : `Camera: ${err?.message || err}: retrying…`);
+      this.scheduleCamRetry();
     });
   }
-  releaseUnusedStreams() {
-    const used = new Set();
-    for (const it of this.items.values()) {
-      const c = this.show.cues.find((x) => x.id === it.cueId);
-      if (c?.kind === 'camera') used.add(c.deviceId || 'default');
+  showCamProblem(a, text) {
+    const name = a.label ? `${a.label}\n` : '';
+    a.ph.textContent = name + text;
+    a.ph.style.whiteSpace = 'pre-line';
+    a.ph.style.textAlign = 'center';
+    a.ph.style.display = '';
+  }
+  streamEnded(key, s) {
+    if (this.liveStreams.get(key) !== s) return; // already handled
+    this.liveStreams.delete(key);
+    this.streams.delete(key);
+    s.getTracks().forEach((t) => t.stop());
+    for (const a of this.camAttach) {
+      if (a.stream !== s) continue;
+      a.stream = null;
+      a.lost = true;
+      a.video.srcObject = null; // no frozen last frame
+      this.showCamProblem(a, 'Camera disconnected: retrying…');
     }
-    if (this.show.lyrics.source === 'capture' && this.live?.lyrics.on) used.add(this.show.lyrics.captureDeviceId || 'default');
+    this.scheduleCamRetry();
+  }
+  checkStreams() {
+    for (const [key, s] of this.liveStreams) {
+      const v = s.getVideoTracks();
+      if (!v.length || v.every((t) => t.readyState === 'ended')) this.streamEnded(key, s);
+    }
+  }
+  scheduleCamRetry(ms = 2000) {
+    if (this.camRetryTimer) return;
+    this.camRetryTimer = setTimeout(() => { this.camRetryTimer = null; this.retryCameras(); }, ms);
+  }
+  retryCameras() {
+    this.pruneCameras();
+    for (const a of this.camAttach) if (!a.stream) this.connectCamera(a);
+  }
+  /** Forget camera videos that are no longer on the page. */
+  pruneCameras() {
+    for (const a of this.camAttach) {
+      if (!a.video.isConnected) { this.camAttach.delete(a); a.video.srcObject = null; }
+    }
+  }
+  /** Close capture devices no camera video on the page still uses (fading-out items count until their fade ends). */
+  releaseUnusedStreams() {
+    this.pruneCameras();
+    const used = new Set([...this.camAttach].map((a) => a.key));
     for (const [k, p] of this.streams) {
-      if (!used.has(k)) { p.then((s) => s.getTracks().forEach((t) => t.stop())).catch(() => {}); this.streams.delete(k); }
+      if (used.has(k)) continue;
+      this.streams.delete(k);
+      this.liveStreams.delete(k);
+      p.then((s) => s.getTracks().forEach((t) => t.stop())).catch(() => {});
     }
   }
 
@@ -316,17 +392,15 @@ export class Renderer {
         Object.assign(reg.style, { left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.w}px`, height: `${rect.h}px`, mixBlendMode: ly.captureBlend === 'normal' ? 'normal' : ly.captureBlend });
         const box = el('div', 'wall-box');
         Object.assign(box.style, { left: `${ly.box.x * 100}%`, top: `${ly.box.y * 100}%`, width: `${ly.box.w * 100}%`, height: `${ly.box.h * 100}%` });
-        const v = document.createElement('video');
-        v.muted = true; v.autoplay = true; v.playsInline = true;
-        v.className = 'wall-content';
-        v.style.objectFit = ly.captureFit === 'stretch' ? 'fill' : ly.captureFit;
-        box.append(v);
         reg.append(box);
         layer.append(reg);
+        const v = this.attachCamera(box, ly.captureDeviceId, ly.captureDeviceLabel || 'Lyrics capture');
+        v.classList.add('wall-content');
+        v.style.objectFit = ly.captureFit === 'stretch' ? 'fill' : ly.captureFit;
+        box.append(v);
         reg.style.transition = `opacity ${Math.max(0.15, ly.fade)}s ease`;
         st.captureEl = reg;
         st.captureKey = capKey;
-        this.attachCamera(v, ly.captureDeviceId, ly.captureDeviceLabel || 'Lyrics capture');
       }
       st.captureEl.style.opacity = on ? '1' : '0';
       layer.style.mixBlendMode = ly.captureBlend === 'normal' ? 'normal' : ly.captureBlend;
