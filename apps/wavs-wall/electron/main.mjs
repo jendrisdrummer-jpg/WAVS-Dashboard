@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createWall } from '../engine/server.js';
 import { createUpdater } from './updater.mjs';
+import { createKeepAlive } from './keepalive.mjs';
 
 const PORT = Number(process.env.WAVS_WALL_PORT || 7300);
 const OSC_PORT = Number(process.env.WAVS_WALL_OSC || 7000);
@@ -70,6 +71,15 @@ function recentCrashes(now = Date.now()) {
     return Array.isArray(list) ? list.filter((t) => typeof t === 'number' && now - t < CRASH_WINDOW_MS && t <= now) : [];
   } catch { return []; }
 }
+function saveCrashes(list) {
+  try { fs.mkdirSync(LOG_DIR, { recursive: true }); fs.writeFileSync(CRASH_FILE, JSON.stringify(list)); } catch { /* ignore */ }
+}
+
+/*
+ * Reopen after a full crash (electron/keepalive.mjs): a LaunchAgent restarts the app when it exits
+ * with anything but 0. Decided here, before the single-instance lock and before anything else starts.
+ */
+let keepalive = null;
 
 /*
  * Main-process crash: log it, then relaunch, unless this is crash number 4+ within 5 minutes,
@@ -83,15 +93,23 @@ function onFatal(kind, err) {
   log(`FATAL ${kind}:`, err instanceof Error ? err : String(err));
   const now = Date.now();
   const crashes = [...recentCrashes(now), now];
-  try { fs.mkdirSync(LOG_DIR, { recursive: true }); fs.writeFileSync(CRASH_FILE, JSON.stringify(crashes)); } catch { /* ignore */ }
+  saveCrashes(crashes);
+  keepalive?.markCrashRecorded();
   if (crashes.length > MAX_CRASHES) {
     log(`${crashes.length} crashes in the last 5 minutes: NOT relaunching. Start WAVS Wall again by hand.`);
+    keepalive?.markCleanExit(); // the LaunchAgent must not start it either
     try {
       dialog.showErrorBox('WAVS Wall stopped',
         `WAVS Wall crashed ${crashes.length} times in 5 minutes, so it will not restart by itself.\n\n`
         + `${err instanceof Error ? err.message : String(err)}\n\n`
         + `Open WAVS Wall again to restart it. Logs: ${LOG_DIR}`);
     } catch { /* no UI available */ }
+    app.exit(0); // exit 0: launchd treats it as a normal quit and does not restart it
+    return;
+  }
+  if (keepalive?.underLaunchd) {
+    // launchd restarts us after the non-zero exit; app.relaunch() would start a second copy.
+    log(`exiting with code 1 so launchd reopens WAVS Wall (crash ${crashes.length} of ${MAX_CRASHES} allowed in 5 minutes)`);
     app.exit(1);
     return;
   }
@@ -104,8 +122,23 @@ process.on('uncaughtException', (err) => onFatal('uncaughtException', err));
 // blank the wall for a few seconds over something the engine already recovers from.
 process.on('unhandledRejection', (reason) => log(`unhandledRejection (not fatal): ${reason?.stack || reason}`));
 
-const gotLock = app.requestSingleInstanceLock();
-if (!gotLock) { log('another WAVS Wall is already running; this one quits'); app.quit(); }
+let startup;
+try {
+  keepalive = createKeepAlive({ app, log, dataDir: DATA_DIR, stateDir: LOG_DIR, recentCrashes, saveCrashes, maxCrashes: MAX_CRASHES });
+  startup = keepalive.startup({ requestLock: () => app.requestSingleInstanceLock(), releaseLock: () => app.releaseSingleInstanceLock() });
+} catch (e) {
+  // Never let crash protection stop the app from starting: fall back to the plain single-instance lock.
+  log('keepalive: setup failed; running without it:', e);
+  const keepaliveFailed = keepalive?.underLaunchd ? 'launchd' : 'manual';
+  keepalive = { underLaunchd: keepaliveFailed === 'launchd', eligible: { ok: false }, launchedVia: `${keepaliveFailed} (keepalive setup failed)`, enabled: () => false, markCrashRecorded() {}, markCleanExit() {}, logLaunchdStatus() {}, setEnabled: () => null };
+  startup = (app.hasSingleInstanceLock() || app.requestSingleInstanceLock()) ? { action: 'run' } : { action: 'exit', reason: 'another WAVS Wall is already running; this one quits' };
+}
+const gotLock = startup.action === 'run';
+if (!gotLock && !startup.stayDown) {
+  if (startup.reason) log(startup.reason);
+  quitConfirmed = true; quitting = true; // no question, no QUIT log line
+  app.quit();
+}
 app.on('second-instance', () => { if (control) { if (control.isMinimized()) control.restore(); control.focus(); } });
 
 // Video must keep playing smoothly even when the window isn't focused.
@@ -431,6 +464,17 @@ function buildMenu() {
         { label: 'Reload Output', click: () => { log('Reload Output (menu)'); output?.reload(); } },
         { label: 'Identify Displays', click: identify },
         { label: 'Open Media Folder', click: () => shell.openPath(`${wall.dataDir}/media`) },
+        {
+          id: 'reopen-after-crash',
+          label: keepalive.eligible.ok ? 'Reopen Automatically After a Crash' : 'Reopen Automatically After a Crash (installed app only)',
+          type: 'checkbox',
+          checked: keepalive.enabled(),
+          enabled: keepalive.eligible.ok,
+          click: (item) => {
+            const msg = keepalive.setEnabled(item.checked);
+            if (msg) dialog.showMessageBox({ type: 'info', message: 'Reopen Automatically After a Crash is on', detail: msg, buttons: ['OK'] }).catch(() => {});
+          },
+        },
         { label: 'Open Logs Folder', click: () => { try { fs.mkdirSync(LOG_DIR, { recursive: true }); } catch { /* ignore */ } shell.openPath(LOG_DIR); } },
       ],
     },
@@ -441,11 +485,23 @@ function buildMenu() {
 }
 
 app.whenReady().then(async () => {
-  if (!gotLock) return; // another WAVS Wall is running; this one is quitting
+  if (startup.stayDown) {
+    try {
+      dialog.showErrorBox('WAVS Wall stopped',
+        `WAVS Wall crashed ${startup.stayDown.crashCount} times in 5 minutes, so it will not reopen by itself.\n\n`
+        + `Open WAVS Wall again to restart it. Logs: ${LOG_DIR}`);
+    } catch { /* no UI */ }
+    app.exit(0); // 0: launchd leaves it closed
+    return;
+  }
+  if (!gotLock) return; // another WAVS Wall is running, or this copy handed over to launchd; quitting
   pruneLogs();
   const crashes = recentCrashes();
   log(`START WAVS Wall ${app.getVersion()} (Electron ${process.versions.electron}, macOS ${process.getSystemVersion?.() || os.release()})`
+    + `, launched ${keepalive.launchedVia}, reopen after crash ${keepalive.enabled() ? 'ON' : 'OFF'}`
     + (crashes.length ? `, ${crashes.length} crash(es) in the last 5 minutes` : ''));
+  keepalive.logLaunchdStatus();
+  if (startup.via === 'handover') app.focus({ steal: true }); // the operator just opened it; a crash relaunch doesn't steal focus
   log('displays', displays().map((d) => `${d.label} id ${d.id}${d.primary ? ' (main)' : ''} ${d.pixels.width}x${d.pixels.height} @${d.scaleFactor}x at ${d.bounds.x},${d.bounds.y}`).join('; '));
   // Capture devices: allow camera access for our own pages only.
   session.defaultSession.setPermissionRequestHandler((wc, permission, cb) => cb(['media', 'mediaKeySystem', 'speaker-selection'].includes(permission) && wc.getURL().startsWith(`http://127.0.0.1:${PORT}/`)));
@@ -508,10 +564,11 @@ app.on('before-quit', (e) => {
 });
 
 app.on('will-quit', (e) => {
-  if (engineStopped || !wall) return;
+  if (engineStopped) return;
+  if (!wall) { keepalive.markCleanExit(); return; } // quit before the engine existed: still a clean quit
   e.preventDefault();
   if (stopping) return;
   stopping = true;
   const timeout = new Promise((r) => setTimeout(r, 3000)); // never hang the quit
-  Promise.race([wall.stop().catch((err) => log('engine stop failed:', err)), timeout]).finally(() => { engineStopped = true; log('engine stopped; exiting'); app.exit(0); });
+  Promise.race([wall.stop().catch((err) => log('engine stop failed:', err)), timeout]).finally(() => { engineStopped = true; log('engine stopped; exiting'); keepalive.markCleanExit(); app.exit(0); });
 });
