@@ -773,18 +773,24 @@ export class Renderer {
     requestAnimationFrame(this.loop);
   }
 
-  /** The clip to time: the newest one on screen that doesn't loop, else the newest video (any layer). */
+  /**
+   * The clip to time: the most recently fired play-once (not looping) video/audio on any layer.
+   * A looping clip is never timed. If that clip's length isn't known (metadata not loaded yet, or a
+   * file without a duration) it is still the timed clip but reported with d = 0 ("--:--" on the
+   * control page); there is no fallback to another clip. No play-once clip: nothing is reported.
+   */
   reportTime() {
-    let once = null, any = null;
+    let once = null;
     for (const it of this.items.values()) {
       const v = it.primary;
-      if (it.removed || it.failed || it.gone || !v || !Number.isFinite(v.duration) || !(v.duration > 0)) continue;
-      if (!any || it.seq > any.seq) any = it;
-      if (!v.loop && (!once || it.seq > once.seq)) once = it;
+      if (it.removed || it.failed || it.gone || !v || v.loop) continue;
+      if (!once || it.seq > once.seq) once = it;
     }
-    const it = once || any;
-    if (!it) return;
-    this.report({ type: 'time', layer: it.layer, cueId: it.cueId, seq: it.seq, t: it.primary.currentTime, d: it.primary.duration });
+    if (!once) return;
+    const v = once.primary;
+    const d = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 0;
+    const t = Number.isFinite(v.currentTime) && v.currentTime > 0 ? v.currentTime : 0;
+    this.report({ type: 'time', layer: once.layer, cueId: once.cueId, seq: once.seq, t, d });
   }
 
   setAudioSink(id) {

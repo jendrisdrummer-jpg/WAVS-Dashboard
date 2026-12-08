@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { WebSocket } from 'ws';
 import { createWall } from '../engine/server.js';
-import { normalizeShow, resolveCue, resolveScene } from '../engine/show.js';
+import { normalizeShow, resolveCue, resolveScene, defaultLayers } from '../engine/show.js';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(fn, ms = 3000) {
@@ -39,7 +39,7 @@ const state = (port) => req(port, 'GET', '/api/state').then((r) => r.body);
 const CUES = [{ id: 'a', name: 'Alpha', layer: 'l1' }, { id: 'b', name: 'Beta', layer: 'l2' }];
 async function withCues(port) {
   const st = await state(port);
-  const r = await req(port, 'PUT', '/api/show', { body: { slug: st.slug, show: { ...st.show, lyrics: { ...st.show.lyrics, source: 'off' }, cues: CUES } } });
+  const r = await req(port, 'PUT', '/api/show', { body: { slug: st.slug, show: { ...st.show, layers: defaultLayers(4), lyrics: { ...st.show.lyrics, source: 'off' }, cues: CUES } } });
   assert.equal(r.status, 200);
 }
 function openWs(port, query = '', headers = {}) {

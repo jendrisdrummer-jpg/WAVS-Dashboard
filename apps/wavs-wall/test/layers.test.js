@@ -10,9 +10,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { WebSocket } from 'ws';
 import { createWall } from '../engine/server.js';
-import { normalizeShow, normalizeLayers, resolveLayer, resolveCue, resolveScene, defaultShow, MAX_LAYERS } from '../engine/show.js';
+import { normalizeShow, normalizeLayers, resolveLayer, resolveCue, resolveScene, defaultShow, defaultLayers, starterLayers, MAX_LAYERS } from '../engine/show.js';
 import { buildOsc } from '../engine/osc.js';
 
+const GENERIC = { target: 'all', fit: 'cover', loop: true, audio: false, end: 'loop' };
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'wall-l-'));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(fn, ms = 3000) {
@@ -52,14 +53,29 @@ async function putShow(base, extra = {}) {
 }
 
 // ---------- normalizeLayers ----------
-test('normalizeLayers: new shows get Layer 1..4, all single, with generic defaults', () => {
+test('defaultLayers(n) and normalizeLayers(undefined) stay generic: Layer 1..n, all single, loop/cover/all screens', () => {
+  const L = defaultLayers(4);
+  assert.deepEqual(L.map((l) => l.id), ['l1', 'l2', 'l3', 'l4']);
+  assert.deepEqual(L.map((l) => l.name), ['Layer 1', 'Layer 2', 'Layer 3', 'Layer 4']);
+  assert.ok(L.every((l) => l.mode === 'single' && l.fade === 1 && l.opacity === 1));
+  assert.deepEqual(L[0].defaults, { target: 'all', fit: 'cover', loop: true, audio: false, end: 'loop' });
+  assert.equal(defaultLayers(2).length, 2);
+  assert.deepEqual(normalizeShow({}).layers.map((l) => l.id), ['l1', 'l2', 'l3', 'l4'], 'an empty file is still generic');
+  assert.deepEqual(normalizeShow({}).layers.map((l) => l.name), ['Layer 1', 'Layer 2', 'Layer 3', 'Layer 4']);
+  assert.deepEqual(normalizeLayers(undefined).map((l) => l.id), ['l1', 'l2', 'l3', 'l4']);
+});
+
+test('defaultShow() starts with the starter layers: Graphics (stack), Video, Camera, Background, lyrics off', () => {
   const s = defaultShow();
   assert.deepEqual(s.layers.map((l) => l.id), ['l1', 'l2', 'l3', 'l4']);
-  assert.deepEqual(s.layers.map((l) => l.name), ['Layer 1', 'Layer 2', 'Layer 3', 'Layer 4']);
-  assert.ok(s.layers.every((l) => l.mode === 'single' && l.fade === 1 && l.opacity === 1));
-  assert.deepEqual(s.layers[0].defaults, { target: 'all', fit: 'cover', loop: true, audio: false, end: 'loop' });
-  assert.deepEqual(normalizeShow({}).layers.map((l) => l.id), ['l1', 'l2', 'l3', 'l4'], 'an empty file is a new show');
-  assert.deepEqual(normalizeLayers(undefined).map((l) => l.id), ['l1', 'l2', 'l3', 'l4']);
+  assert.deepEqual(s.layers.map((l) => l.name), ['Graphics', 'Video', 'Camera', 'Background']);
+  assert.deepEqual(s.layers.map((l) => l.mode), ['stack', 'single', 'single', 'single']);
+  assert.equal(s.layers[0].defaults.fit, 'contain');
+  assert.deepEqual(s.layers[1].defaults, { target: 'all', fit: 'cover', loop: false, audio: true, end: 'clear' });
+  assert.deepEqual(s.layers[2].defaults, GENERIC, 'Camera keeps the generic defaults');
+  assert.deepEqual(s.layers[3].defaults, GENERIC, 'Background keeps the generic defaults');
+  assert.equal(s.lyrics.source, 'off');
+  assert.deepEqual(starterLayers().map((l) => l.name), ['Graphics', 'Video', 'Camera', 'Background']);
 });
 
 test('normalizeLayers: an 0.1 show converts to graphics (stack), video, camera, bg, top first, keeping its fades', () => {
