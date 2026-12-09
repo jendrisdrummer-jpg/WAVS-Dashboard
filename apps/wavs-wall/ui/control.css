@@ -798,7 +798,7 @@ body[data-wall="blk"] .pl-row.live { background: none; border-left-style: dashed
 
 /* Tile size follows the thumbnail HEIGHT of a 16:9 tile at the slider's size, then the width is whatever the wall's shape needs,
    kept between sane limits: wide walls are capped (but never below ~64px tall), portrait walls are not skinny slivers. */
-.cue.scene, .addcue { --tw: var(--tile-w, 220px); width: clamp(max(100px, calc(var(--tw) * .45)), calc(var(--tw) * .5625 * var(--ar-n, 1.778)), min(460px, max(calc(var(--tw) * 1.6), calc(64px * var(--ar-n, 1.778))))); }
+.cue.scene, .addcue { --tw: var(--tile-w, 220px); width: clamp(max(132px, calc(var(--tw) * .6)), calc(var(--tw) * .5625 * var(--ar-n, 1.778)), min(460px, max(calc(var(--tw) * 1.6), calc(64px * var(--ar-n, 1.778))))); }
 .cue.scene { background: transparent; border-radius: var(--r1); outline: 2px solid transparent; outline-offset: 0; overflow: visible; }
 .cue.scene:hover { outline-color: #ffffff30; }
 .cue.scene .th { display: block; height: auto; aspect-ratio: var(--th-ar, 16 / 9); background: #000; border-radius: var(--r1) var(--r1) 0 0; overflow: hidden; }

@@ -44,6 +44,7 @@ const CUES = [
   { id: 'tA', name: 'Title A', layer: 'l1', kind: 'media', mediaId: 'mv' },
   { id: 'tB', name: 'Title B', layer: 'l1', kind: 'media', mediaId: 'mv2' },
   { id: 'tC', name: 'Title C', layer: 'l1', kind: 'color' },
+  { id: 'once', name: 'Once', layer: 'l2', kind: 'media', mediaId: 'mv', loop: false },
   { id: 'fast', name: 'Fast', layer: 'l2', kind: 'media', mediaId: 'mv', fx: { speed: 2 } },
 ];
 async function putShow(base, dataDir) {
@@ -337,12 +338,18 @@ test('HTTP: GET and POST both work on every pause/play route', async () => {
   });
 });
 
-test('a clip fired again (replaced) is not paused; clear drops the paused entry', async () => {
+test('a play-once clip fired again restarts playing (not paused); a looping cue fired again is left as it is; clear drops the paused entry', async () => {
   await withWall(async (wall, base) => {
+    await fire(base, 'Once');
+    await get(`${base}/api/pause/l2`);
+    await fire(base, 'Once');
+    assert.equal(single(wall, 'l2').paused, undefined, 'a fresh fire of a play-once clip plays');
     await fire(base, 'ClipA');
     await get(`${base}/api/pause/l2`);
+    await fire(base, 'ClipB'); // different cue on another layer; l2 stays paused
+    assert.equal(typeof single(wall, 'l2').paused, 'number');
     await fire(base, 'ClipA');
-    assert.equal(single(wall, 'l2').paused, undefined, 'a fresh fire plays');
+    assert.equal(single(wall, 'l2').cueId, 'vA');
     await get(`${base}/api/pause/l2`);
     await get(`${base}/api/clear/l2`);
     assert.equal(single(wall, 'l2'), null);
