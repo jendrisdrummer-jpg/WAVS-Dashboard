@@ -107,49 +107,62 @@ shipping it.
 | thewayhouston.church | Punchy three-beat hero rhythm ("Audio. Video. Lighting." / "Events. Installs. Training."); full-bleed repeating typographic banner bands; split feature sections with authentic behind-the-scenes photos; horizontal crew/event photo strip above the footer. |
 | movethemission.com | Full-bleed hero video showcase with oversized display numbers/metrics; clean, scannable multi-card capability grid. |
 
-**Aesthetic:** high-contrast live-production dark theme. Deep obsidian/charcoal surfaces, crisp
-off-white type, subtle stage-grid and waveform motifs, one sharp electric accent. It should feel
-like a dark venue a second before the lights hit: restrained, with the accent used like a beam,
-not a wash.
+**Aesthetic:** high-contrast live-production dark theme built around WAV|S's own photography.
+Deep obsidian surfaces, crisp off-white type, square edges, one warm amber accent. The photos
+carry the mood (warm, slightly faded film grade, real venues and crew); the layout stays out
+of their way.
 
 ### Color tokens (defined in `globals.css` `@theme`; use the Tailwind names, never raw hex)
+
+Accent is **Amber** (owner's pick, Dec 2026; partners to confirm). The token keeps the name `beam`
+so a color change is a one-line edit in `globals.css`.
 
 | Token | Hex | Use |
 |---|---|---|
 | `obsidian` | `#07080A` | Page background |
 | `charcoal` | `#0E1013` | Section alternation, footer |
-| `graphite` | `#16191E` | Cards, panels |
-| `rail` | `#252A31` | Borders, dividers, stage grid lines |
+| `graphite` | `#16191E` | Panels (sparingly; prefer photos and open space over boxes) |
+| `rail` | `#252A31` | Borders, dividers |
 | `bone` | `#F2F0EA` | Primary text |
-| `fog` | `#9AA0A9` | Secondary text (passes 4.5:1 on obsidian/graphite) |
-| `ash` | `#5E646D` | Tertiary/meta text, large sizes only |
-| `beam` | `#2BE4FF` | The electric accent: CTAs, focus rings, active states, spotlight tint |
-| `beam-deep` | `#0AA9C4` | Accent hover/pressed, accent on light |
+| `fog` | `#A3A3A0` | Secondary text |
+| `ash` | `#66665F` | Tertiary/meta text, large sizes only |
+| `beam` | `#FF9A1F` | Amber accent: primary buttons, the WAV\|S pipe, one highlighted word, focus rings |
+| `beam-deep` | `#E07F05` | Accent hover/pressed |
 | `tally` | `#FF3B30` | Only for "LIVE"/"REC"-style indicators. Never decorative. |
 
-Rules: one accent per view region. Text on `beam` uses `obsidian`. Large surfaces are never
-accent-colored; the accent appears as lines, glows, type highlights and buttons.
+Rules: one accent moment per screen. Text on `beam` uses `obsidian`. Large surfaces are never
+accent-colored. No glows or gradients in the accent; photo scrims are plain obsidian gradients.
 
 ### Typography
 
-| Role | Font | Notes |
+One family, **Archivo** (variable, width axis), used at three widths. It's also the portal's
+font (portal.wavspro.com), so the two products feel like one brand.
+
+| Role | Utility | Notes |
 |---|---|---|
-| Display | **Archivo** (variable, width axis) as `font-display` | Uppercase, condensed width (`font-stretch` ~75%), weight 800–900, tight tracking (`-0.02em`), line-height 0.85–0.95. Hero words, banner bands, big metrics. |
-| Body/UI | **Inter** as `font-sans` | 16–18px body, 1.5–1.6 line-height. |
-| Mono/meta | **JetBrains Mono** as `font-mono` | Spec labels, eyebrow tags, counters, "timecode" details. Uppercase, `tracking-[0.14em]`, small sizes. |
+| Display | `font-display-condensed` + `text-display-xl/lg/md` | Uppercase, `font-stretch: 75%`, weight 850, tight leading (0.84–0.9). Hero words, section heads. |
+| Body | default (`font-sans`) | Normal width, 16–18px, relaxed leading. Pull quotes: semibold, large, tight tracking. |
+| Labels | `label-wide` | `font-stretch: 125%`, bold, small, uppercase. Nav, buttons, captions, sub-titles. Not above every heading. |
 
-Card titles must fit their longest word ("INSTALLATION") at every breakpoint: size them to the
-card, not the viewport alone. Type scale uses fluid `clamp()` utilities defined in `globals.css` (`text-display-xl`,
-`text-display-lg`, `text-display-md`, `text-metric`). The hero display line should reach roughly
-12–16vw on desktop.
+Headlines get deliberate line breaks (`<br />`), not auto-wrap. Titles must fit their longest
+word ("INSTALLATION") at every breakpoint.
 
-### Motifs
+### Shape & components
 
-- **Stage grid:** faint 1px `rail` grid (CSS background), masked to fade at edges. Class `bg-stage-grid`.
-- **Waveform:** thin SVG audio waveform lines as section dividers / accents. Static by default; may
-  subtly animate when in view.
-- **Spec labels:** mono eyebrow tags like `01 / LIVE EVENTS` or `CH 01 · AUDIO`.
-- **Pipe glyph:** the `|` from WAV|S may be used as a graphic separator in accent color.
+- Square corners (`--radius-sm: 2px` max). No pill buttons, no rounded cards.
+- Primary button: solid `beam`, `label-wide`, obsidian text, hover to `bone`.
+- Secondary: underlined `ArrowLink` (bone, arrow shifts on hover/focus).
+- The `|` from WAV|S in amber is the one recurring graphic mark (wordmark, band separators).
+
+### Photography
+
+- Real photos live in `src/assets/photos/` and are cataloged with alt text in `src/lib/photos.ts`.
+  Import them statically so `next/image` gets sizes and blur placeholders.
+- Alt text describes the action, never guesses names. Don't name people unless the owners supply names.
+- Current files are 1600px web copies; replace with full-resolution originals before launch
+  (especially the hero).
+- Still needed: permanent-install photos (finished church/auditorium/school systems), training
+  sessions, more audio (FOH console, PA), LED wall shots, hero video.
 
 ## Motion & interactivity rules
 
@@ -160,17 +173,16 @@ card, not the viewport alone. Type scale uses fluid `clamp()` utilities defined 
    batched with `requestAnimationFrame`. Never `setState` per pointermove.
 3. **Animate only `transform` and `opacity`** (plus CSS vars that feed gradients). No animating
    width/height/top/left. Use `will-change` sparingly and only while active.
-4. **Fine-pointer gating.** Spotlight glow, 3D tilt and hover-video previews only run when
+4. **Fine-pointer gating.** Hover-only effects (e.g. hover-video previews) only run when
    `(hover: hover) and (pointer: fine)` matches (`useFinePointer()` hook). On touch: no tilt, the
    glow sits at a fixed position, hover videos show their poster and play on tap only if they're
    the main content, and every hover-revealed thing is also visible or reachable without hover.
 5. **Reduced motion.** Honor `prefers-reduced-motion` (`useReducedMotion` from motion/react):
    disable tilt, parallax and autoplaying video (show poster + play button), make marquees static
    or very slow, and swap slide/scale reveals for plain opacity fades.
-6. **Tilt limits.** Max ±6° rotation, spring `{ stiffness: 300, damping: 30 }`, slight
-   `translateZ`/scale (≤1.02). Reset smoothly on pointer leave.
-7. **Spotlight.** Radial gradient `radial-gradient(600px circle at var(--mx) var(--my), beam/10–15%, transparent 60%)`
-   layered over dark surfaces; a sharper border highlight uses the same vars on a masked border layer.
+6. **No 3D tilt cards.** Dropped under Rule #1.
+7. **No cursor spotlight/glow** on cards or sections. Dropped under Rule #1. (A faint one on the
+   hero video may be revisited only if the owners ask.)
 8. **Marquee.** Seamless loop (content duplicated, translate by -50%). Driven by
    `useAnimationFrame` with a velocity value; on hover velocity eases toward ~20% (decelerate) and
    the hovered item highlights in `beam`. Pauses when off-screen (`useInView`). Decorative
@@ -198,13 +210,17 @@ src/
   components/
     layout/            Header, Footer, MobileNav
     sections/          homepage & page sections (server components by default)
-    ui/                buttons, arrow links, eyebrow tags, cards
-    motion/            client islands: Spotlight, TiltCard, Marquee, HoverVideo, Reveal, SetupExplorer
+    ui/                buttons, arrow links
+    motion/            client islands: Marquee, HoverVideo, Reveal, SetupExplorer
   hooks/               useFinePointer, usePointerVars
-  lib/                 content.ts (all copy), cn.ts
-public/media/          video reels, posters, photos (real WAV|S media; placeholders clearly named)
+  assets/photos/       real WAV|S photography (static imports)
+  lib/                 content.ts (all copy), photos.ts (photo catalog + alt text), cn.ts
+public/media/          video reels and posters (when supplied)
 ```
 
 ## Approved plan
 
-_Pending user approval._
+_Pending._ Decided so far: amber accent (owner's pick, partners to confirm); Rule #1 direction;
+the `/` page is a direction preview (hero photo, discipline band, editorial service rows,
+testimonial + photo, photo strip, crew photo + closing CTA). Sitemap and final section order
+still await approval.

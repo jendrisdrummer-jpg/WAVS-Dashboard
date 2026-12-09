@@ -7,40 +7,34 @@
   --color-graphite: #16191e;
   --color-rail: #252a31;
   --color-bone: #f2f0ea;
-  --color-fog: #9aa0a9;
-  --color-ash: #5e646d;
-  --color-beam: #2be4ff;
-  --color-beam-deep: #0aa9c4;
+  --color-fog: #a3a3a0;
+  --color-ash: #66665f;
+  --color-beam: #ff9a1f;
+  --color-beam-deep: #e07f05;
   --color-tally: #ff3b30;
 
   --font-display: var(--font-archivo), "Arial Narrow", sans-serif;
-  --font-sans: var(--font-inter), system-ui, sans-serif;
-  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+  --font-sans: var(--font-archivo), system-ui, sans-serif;
 
+  --radius-sm: 2px;
   --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* Fluid display scale */
 @utility text-display-xl {
-  font-size: clamp(3.5rem, 14vw, 15rem);
-  line-height: 0.85;
+  font-size: clamp(4.25rem, 13vw, 14rem);
+  line-height: 0.84;
   letter-spacing: -0.02em;
 }
 @utility text-display-lg {
   font-size: clamp(2.75rem, 8vw, 8rem);
-  line-height: 0.9;
+  line-height: 0.88;
   letter-spacing: -0.02em;
 }
 @utility text-display-md {
-  font-size: clamp(2rem, 4.5vw, 4.25rem);
-  line-height: 0.95;
+  font-size: clamp(2.25rem, 5vw, 4.75rem);
+  line-height: 0.9;
   letter-spacing: -0.015em;
-}
-@utility text-metric {
-  font-size: clamp(3.5rem, 10vw, 10rem);
-  line-height: 0.85;
-  letter-spacing: -0.03em;
-  font-variant-numeric: tabular-nums;
 }
 
 /* Condensed uppercase display face */
@@ -51,30 +45,14 @@
   text-transform: uppercase;
 }
 
-/* Spec-label / eyebrow */
-@utility eyebrow {
-  font-family: var(--font-mono);
+/* Small wide label (same family, stretched wide): captions, nav, buttons */
+@utility label-wide {
+  font-family: var(--font-sans);
+  font-stretch: 125%;
+  font-weight: 700;
   font-size: 0.75rem;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-}
-
-/* Faint stage grid, fading at the edges */
-@utility bg-stage-grid {
-  background-image:
-    linear-gradient(to right, var(--color-rail) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--color-rail) 1px, transparent 1px);
-  background-size: 64px 64px;
-  mask-image: radial-gradient(ellipse at center, black 30%, transparent 75%);
-}
-
-/* Cursor spotlight layer: parent sets --mx / --my (see usePointerVars) */
-@utility spotlight {
-  background: radial-gradient(
-    600px circle at var(--mx, 50%) var(--my, 30%),
-    color-mix(in oklab, var(--color-beam) 12%, transparent),
-    transparent 60%
-  );
 }
 
 @layer base {
