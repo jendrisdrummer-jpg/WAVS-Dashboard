@@ -167,11 +167,11 @@ export class Renderer {
       if (!cue) continue;
       const sig = cueSig(cue, show);
       const it = this.items.get(key);
-      if (it && it.sig === sig) continue;
+      if (it && it.sig === sig) { this.applyTransport(it, w, cue); continue; }
       const replaced = [];
       if (it) {
         // Same cue edited while live: update in place where possible.
-        if (it.mediaSig === mediaSig(cue)) { this.updateItem(it, cue); it.sig = sig; continue; }
+        if (it.mediaSig === mediaSig(cue)) { this.updateItem(it, cue); it.sig = sig; this.applyTransport(it, w, cue); continue; }
         this.items.delete(key);
         replaced.push(it);
       }
@@ -211,7 +211,10 @@ export class Renderer {
     const item = {
       key, layer: w.layer, cueId: cue.id, seq: w.seq, sig: cueSig(cue, this.show), mediaSig: mediaSig(cue), el: el('div', 'wall-item'), regions: [], primary: null, mirrors: [], ended: false,
       fadeIn: fade,
-      resumeAt: resume && Number.isFinite(w.at) ? w.at : null,
+      resumeAt: (resume || isPaused(w)) && Number.isFinite(w.at) ? w.at : null,
+      // Paused by the engine (pause/play, CONTRACT-0.2): the clip position in seconds it holds, else null.
+      pausedAt: isPaused(w) ? w.paused : null,
+      at: Number.isFinite(w.at) ? w.at : Date.now(),
       waiting: false, // a file that has to load before it is shown
       shown: false, // faded in (has a picture)
       failed: false, // couldn't load: hidden, the item(s) it replaced stay on screen
@@ -310,7 +313,11 @@ export class Renderer {
     const d = v.duration;
     const elapsed = Math.max(0, (Date.now() - item.resumeAt) / 1000) * (v.playbackRate > 0 ? v.playbackRate : 1);
     let t = null;
-    if (!Number.isFinite(d) || d <= 0) t = null; // unknown length: just play
+    if (item.pausedAt != null) {
+      // Paused: show that frame, silent, not playing. Never 'ended' or 'gone' (the engine keeps it).
+      t = this.pausedTarget(item);
+      v.pause();
+    } else if (!Number.isFinite(d) || d <= 0) t = null; // unknown length: just play
     else if (v.loop) t = elapsed % d;
     else if (elapsed < d - 0.05) t = elapsed;
     else {
@@ -334,7 +341,66 @@ export class Renderer {
       v.currentTime = t;
     } else if (v.readyState >= 2) show();
     else v.addEventListener('loadeddata', show, { once: true });
-    if (!item.ended) playSafe(v);
+    if (!item.ended && item.pausedAt == null) playSafe(v);
+  }
+
+  /** Where a paused clip should stand: `paused` seconds, modulo the length when looping, never past the end. */
+  pausedTarget(item) {
+    const v = item.primary;
+    const d = v?.duration;
+    const p = Math.max(0, item.pausedAt ?? 0);
+    if (!Number.isFinite(d) || d <= 0) return p;
+    if (v.loop) return p % d;
+    return Math.min(p, Math.max(0, d - 0.05));
+  }
+
+  /**
+   * Follow the engine's pause/play for a clip already on the page (no reload, no crossfade restart).
+   * Paused: pause the element at `paused` seconds (seek only if it drifted more than 0.1 s).
+   * Play: continue from where it is (seek only if more than 0.25 s off the engine's position).
+   */
+  applyTransport(item, w, cue) {
+    if (Number.isFinite(w.at)) item.at = w.at;
+    const was = item.pausedAt;
+    item.pausedAt = isPaused(w) ? w.paused : null;
+    const v = item.primary;
+    if (!v || item.removed || item.failed || item.gone) return;
+    if (item.pausedAt != null) {
+      if (!v.paused) v.pause();
+      if (!(v.readyState >= 1)) {
+        // No length yet: seek once the metadata is in (the resume path does this itself).
+        if (!item.transportWait && item.resumeAt == null) {
+          item.transportWait = true;
+          v.addEventListener('loadedmetadata', () => { item.transportWait = false; this.applyTransport(item, { at: item.at, paused: item.pausedAt ?? undefined }, cue); }, { once: true });
+        }
+        return;
+      }
+      const t = this.pausedTarget(item);
+      if (Math.abs(v.currentTime - t) > 0.1) { try { v.currentTime = t; } catch { /* ignore */ } }
+      return;
+    }
+    if (was == null) return; // was not paused: nothing to do
+    // Play. The watchdog starts counting from now, not from before the pause.
+    item.lastMove = performance.now();
+    item.lastT = v.currentTime;
+    if (!(v.readyState >= 1)) { if (!item.ended && !item.transportWait) playSafe(v); return; }
+    const d = v.duration;
+    const speed = v.playbackRate > 0 ? v.playbackRate : 1;
+    let t = Math.max(0, (Date.now() - item.at) / 1000) * speed;
+    let off;
+    if (Number.isFinite(d) && d > 0) {
+      if (v.loop) {
+        t %= d;
+        off = Math.abs(v.currentTime - t);
+        off = Math.min(off, d - off); // around the loop point
+      } else {
+        if (item.ended) return; // a 'hold' clip on its last frame: play() would restart it from 0
+        t = Math.min(t, Math.max(0, d - 0.05)); // past the end: play the last moment so it ends (and reports) normally
+        off = Math.abs(v.currentTime - t);
+      }
+    } else off = 0; // unknown length: just continue
+    if (off > 0.25) { try { v.currentTime = t; } catch { /* ignore */ } }
+    playSafe(v);
   }
 
   /** Put a still of the video's current frame over it (kept while it reloads; stays if it can't). */
@@ -364,6 +430,7 @@ export class Renderer {
     for (const it of this.items.values()) {
       const v = it.primary;
       if (!v || it.removed || !it.shown || it.failed || it.gone || it.ended) continue;
+      if (it.pausedAt != null) { it.lastT = v.currentTime; it.lastMove = now; continue; } // paused on purpose
       const t = v.currentTime;
       // Not supposed to be moving (hidden page, ended, speed 0, never started): nothing to check.
       const exempt = !visible || v.ended || !(v.playbackRate > 0) || (v.paused && !it.stall);
@@ -388,8 +455,8 @@ export class Renderer {
     if (!it.snap) this.snapshot(it);
     v.addEventListener('loadedmetadata', () => {
       if (it.removed) return;
-      try { v.currentTime = t; } catch { /* ignore */ }
-      playSafe(v);
+      try { v.currentTime = it.pausedAt != null ? this.pausedTarget(it) : t; } catch { /* ignore */ }
+      if (it.pausedAt == null) playSafe(v);
     }, { once: true });
     v.load();
   }
@@ -441,7 +508,7 @@ export class Renderer {
           node.volume = cue.volume;
           if (this.role === 'output' && this.audioSinkId && node.setSinkId) node.setSinkId(this.audioSinkId).catch(() => {});
           node.addEventListener('ended', () => {
-            if (item.ended) return;
+            if (item.ended || item.pausedAt != null) return; // a paused entry never ends (play reaches the end again)
             item.ended = true;
             if (this.role === 'output') this.report({ type: 'ended', layer: item.layer, seq: item.seq, cueId: item.cueId });
           });
@@ -789,7 +856,8 @@ export class Renderer {
     if (!once) return;
     const v = once.primary;
     const d = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 0;
-    const t = Number.isFinite(v.currentTime) && v.currentTime > 0 ? v.currentTime : 0;
+    let t = Number.isFinite(v.currentTime) && v.currentTime > 0 ? v.currentTime : 0;
+    if (once.pausedAt != null) t = this.pausedTarget(once); // frozen while paused, even mid-seek
     this.report({ type: 'time', layer: once.layer, cueId: once.cueId, seq: once.seq, t, d });
   }
 
@@ -844,6 +912,7 @@ function playSafe(v) {
   const p = v.play();
   if (p) p.catch((e) => { if (e?.name !== 'NotAllowedError') return; v.muted = true; v.play().catch(() => {}); });
 }
+function isPaused(w) { return typeof w?.paused === 'number' && Number.isFinite(w.paused); }
 function el(tag, cls) { const e = document.createElement(tag); if (cls) e.className = cls; return e; }
 function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 function hexA(hex, a) {

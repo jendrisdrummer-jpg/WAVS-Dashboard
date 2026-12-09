@@ -98,6 +98,8 @@ Companion on the same Mac can use `127.0.0.1`. Base URL: `http://MAC-IP:7300`.
 | Next / previous cue on a layer | `/api/next/2` · `/api/prev/2` | `/wall/next 2` · `/wall/prev 2` |
 | Turn a cue on / off | `/api/graphic/NAME/on` · `/off` | `/wall/graphic/NAME 1` · `0` |
 | Wall brightness | `/api/master/80` | `/wall/master 0.8` |
+| Play / pause a video (toggle) | `/api/playpause` · `/api/playpause/2` | `/wall/playpause` · `/wall/playpause/2` |
+| Pause only · play only | `/api/pause` · `/api/play` (add `/2` for one layer) | `/wall/pause` · `/wall/play` (layer: `/wall/pause/2` or `"2"` as text) |
 | Test pattern | `/api/test` | `/wall/test` |
 | Emergency clear | `/api/panic` | `/wall/panic` |
 
@@ -113,6 +115,7 @@ Test every button once before the service.
 - A scene only changes the layers it lists. It does not clear the others, and a clip already playing that the scene wants is left playing.
 - Next stays on the last scene (it does not wrap to the first). Previous stays on the first.
 - Firing a cue that is already on a *single* layer leaves it on; on a *stack* layer it switches it off. Use `/api/clear/N` to take it off.
+- Pause / play acts on the timed clip's layer, else on every video or audio clip showing; pictures and cameras are not affected. A paused clip holds its frame, silent, and resumes from there. Nothing to pause: 404 `No clip is playing`. Over OSC do not pass the layer as an integer (it is ignored and all clips are affected); use the path form `/wall/pause/2` or text `"2"`.
 - Old 0.1 names such as `/api/clear/bg` only work if a layer has that id. In a 0.2 show use layer numbers.
 
 ### Ready-made Stream Deck page and ProPresenter checklist
@@ -120,7 +123,7 @@ Test every button once before the service.
 - `companion/STREAM-DECK-PAGE.md`: every button with text, colour, URL and OSC address, plus 5-minute setup. Plain HTTP buttons cannot show state (a Blackout button cannot turn red by itself).
 - `companion/PROPRESENTER-SETUP.md`: turning on ProPresenter's network, what to type in the Lyrics page, how to tell it works, group rules, and what to do when the light stays red. Not yet verified against a real ProPresenter 7.
 
-Verified against a running engine (HTTP and OSC, fake data, no real Companion and no real Stream Deck). Every address above was sent and the wall state checked.
+Verified against a running engine (HTTP and OSC, fake data, no real Companion and no real Stream Deck). Every address above was sent and the wall state checked (pause / play with a dummy `.mp4` cue: engine state only, no picture seen).
 
 ## Development
 

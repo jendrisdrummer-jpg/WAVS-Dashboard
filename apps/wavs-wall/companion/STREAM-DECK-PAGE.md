@@ -38,15 +38,22 @@ A layer number is the row in WAVS Wall's Layers list. **Layer 1 is the top layer
 | 5 | `CLEAR L1` | white on dark blue | `/api/clear/1` | `/wall/clear 1` (integer) |
 | 6 | `CLEAR L2` | white on dark blue | `/api/clear/2` | `/wall/clear 2` |
 | 7 | `CLEAR L3` | white on dark blue | `/api/clear/3` | `/wall/clear 3` |
-| 8 | `CLEAR L4` | white on dark blue | `/api/clear/4` | `/wall/clear 4` |
+| 8 | `PLAY / PAUSE` | black on white | `/api/playpause` | `/wall/playpause` |
 | 9 | `OPENING` (scene) | white on teal | `/api/scene/Opening` | `/wall/scene "Opening"` (string) |
 | 10 | `SCENE 2` | white on teal | `/api/scene/2` | `/wall/scene 2` (integer) |
 | 11 | `LOGO L2` (cue on layer 2) | white on purple | `/api/fire/Logo/2` | not available over OSC (see below) |
 | 12 | `LYRICS` | black on yellow | `/api/lyrics` | `/wall/lyrics` |
+| spare | `CLEAR L4` | white on dark blue | `/api/clear/4` | `/wall/clear 4` |
+| spare | `PAUSE` | black on white | `/api/pause` | `/wall/pause` |
+| spare | `PLAY` | black on white | `/api/play` | `/wall/play` |
 | spare | `PANIC` | white on red | `/api/panic` | `/wall/panic` |
 | spare | `TEST` | white on purple | `/api/test` | `/wall/test` |
 
 Replace `Opening` and `Logo` with your own scene and cue names.
+
+Key 8 is Play / Pause because it sits at the end of the blue Clear column, away from NEXT (key 1) so it is not hit by mistake, and the
+12-key page has no free key. If you rarely clear layer 4, that is the one to give up: `CLEAR L4` moves to a spare key (or a second page).
+If you prefer to keep all four Clear keys, swap out `SCENE 2` (key 10) instead.
 
 ### How each button works
 
@@ -60,6 +67,14 @@ Replace `Opening` and `Logo` with your own scene and cue names.
 - **Clear a layer** (`/api/clear/N`) empties just that layer. `/api/clear` empties everything. `/api/panic` is the emergency version: put it on a spare key.
 - **Blackout** toggles. For a button that can only switch on (safe to press twice) use `/api/blackout/on` and a second key `/api/blackout/off` (OSC `/wall/blackout 1` and `/wall/blackout 0`). Lyrics and Test work the same way (`/on`, `/off`).
 - **Next / previous cue inside one layer:** `/api/next/2`, `/api/prev/2` (OSC `/wall/next 2`).
+
+- **Pause / play a video** is like ProPresenter's transport. `/api/playpause` flips between the two with one key. `/api/pause` only pauses and `/api/play` only plays,
+  so they are safe to press twice (use these as two keys if you want a button that can never get the state wrong). With no layer it acts on the clip that
+  is timing (the countdown or time-left display), otherwise on every video or audio clip showing. To aim at one layer add it: `/api/playpause/2`, `/api/pause/2`, `/api/play/2`
+  (also the layer's name, or `layer%202`). The reply is `{"ok":true,"result":{"paused":true,"layers":["l2"]}}`. A paused clip holds its frame (silent) and picks up where it stopped on play.
+  Pictures, colours and cameras are not paused. With nothing to pause the reply is `{"ok":false,"error":"No clip is playing"}` with status 404, and the wall is unchanged.
+  Over OSC, give the layer in the address (`/wall/pause/2`) or as text (`/wall/pause "2"`), not as an integer: an integer argument is currently ignored
+  and the command acts on every clip. The plain `/wall/playpause` with no argument is always fine.
 
 ### If the name or number does not exist
 
@@ -85,4 +100,9 @@ Against a running engine (`node bin/start.js --port 5097 --osc 5098 --data <tmpd
 - OSC (string and integer arguments sent as a Companion would): `/wall/go next|prev`, `/wall/next`, `/wall/prev`, `/wall/scene "Sunday Service"`, `/wall/scene 1`, `/wall/scene/Sunday%20Service`,
   `/wall/scene "Nope"` (logged, no change), `/wall/clear`, `/wall/clear 2`, `/wall/clear/1`, `/wavs/clear 1`, `/wall/blackout 1|0|(none)`, `/wall/fire "Red"`, `/wall/go "Blue"`,
   `/wall/next 1`, `/wall/graphic/Blue 1|0`, `/wall/master 0.5`, `/wall/lyrics 1|0`, `/wall/test`, `/wall/panic`.
+- Pause / play, same engine, one uploaded `.mp4` cue live on layer 2 (the file is dummy data, so this checks engine state, not that a picture freezes on the wall; a real wall has not been looked at):
+  HTTP `/api/pause`, `/api/play`, `/api/playpause` (twice, flips each time), `/api/pause/2`, `/api/play/2`, `/api/playpause/Video`, `/api/pause/layer%202`, `/api/pause/9` (404 "No layer"),
+  `/api/pause/1` (404 "No clip is playing", layer 1 shows no clip), POST `/api/play` and `/api/playpause/2`, and `/api/pause` with no clip live (404). OSC: `/wall/pause`, `/wall/play`, `/wall/playpause`,
+  `/wavs/pause`, `/wall/pause "2"`, `/wall/play "Video"`, `/wall/pause "layer 2"`, `/wall/playpause/2`, `/wall/playpause/Video`, `/wall/pause "9"` and `"1"` (logged, no change).
+  `/wall/pause 2` with an integer was sent too: it paused, but only because it ignored the 2 and acted on all clips.
 - Not tested: Companion's own modules and a real Stream Deck. Only the requests were sent, from curl and a small Node OSC sender.
