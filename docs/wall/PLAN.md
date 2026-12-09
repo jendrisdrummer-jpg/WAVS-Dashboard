@@ -31,7 +31,7 @@
 - [ ] **User** + output-engineer: launch the Electron app on the user's Mac (Remote Control isn't available for this session, so the user runs it and reports back); fix startup, window and permission problems; add a log file
 - [x] qa-engineer: write the hardware checklist (`docs/wall/HARDWARE-TESTS.md`); Electron smoke test on the dev Mac
 - [x] Lead: restore the wall after a restart (engine, Dec 8)
-- [ ] output-engineer: relaunch automatically after a full app crash; operator-ux: show "restored after restart" on the control page
+- [x] output-engineer: relaunch automatically after a full app crash; operator-ux: show "restored after restart" on the control page
 - [x] Fixed in code (verify on Mac): #26 quit, #27 capture replug, #28 display replug, #29 fullscreen churn, #30 Companion IP
 - [x] Lead: Scenes in the engine (show format, `scene`/`saveScene` commands, HTTP/OSC, triggers) (Dec 8)
 - [x] Lead: numbered layers + service list in the engine (Dec 8; `docs/wall/CONTRACT-0.2.md`)
@@ -42,17 +42,20 @@
 - [x] qa-engineer: regression tests for Scenes (Dec 8)
 - [x] qa-engineer: tests for numbered layers and the service list; checklist steps (Dec 8, 54 tests)
 - [x] integrations-engineer: Scenes in the README Companion section (Dec 8)
-- [ ] integrations-engineer: README Companion section for /api/next, /api/prev and layer numbers (after 0.2 lands)
+- [x] integrations-engineer: README Companion section for /api/next, /api/prev and layer numbers (after 0.2 lands)
 - [x] Lead: show folders; duplicate any show without opening it (Dec 8)
-- [ ] output-engineer: reopen automatically after a full crash (LaunchAgent, opt-out menu item)
+- [x] output-engineer: reopen automatically after a full crash (LaunchAgent; off by default until the Mac Studio test decides)
 - [x] operator-ux: no double-fire on double-click; "restored after restart" banner; duplicate any show; in-page confirms; OPERATOR-GUIDE for 0.2 (Dec 8, browser level)
-- [ ] integrations-engineer: Stream Deck page for Companion; ProPresenter setup checklist; PP API review
-- [ ] qa-engineer: soak script for 0.2 + overnight run instructions; Stage B checklist ready for Dec 9; tests for folders/duplicate
+- [x] integrations-engineer: Stream Deck page for Companion; ProPresenter setup checklist; PP API review
+- [x] qa-engineer: soak script for 0.2 + overnight run instructions; Stage B checklist ready for Dec 9; tests for folders/duplicate
 - [ ] **User**: Mac Studio + VX400 + capture + ProPresenter + Stream Deck, evening of Dec 9 (Stage B), then start the overnight soak
 - [x] Lead: shared media library in the engine; Check show route; new shows get named layers, lyrics off (Dec 8)
-- [ ] operator-ux: 0.2.4 UI from the Dec 8 UX + design reviews (user approved all): media library bin, colours fixed, LIVE never shown when the wall isn't showing it, Check show, duplicate scene, Show/Edit lock, small-screen layout, new look
-- [ ] playback-engineer: clip timer never times a loop
-- [ ] qa-engineer: tests for Check show and new defaults; UI smoke script
+- [x] operator-ux: 0.2.4 UI from the Dec 8 UX + design reviews (user approved all): media library bin, colours fixed, LIVE never shown when the wall isn't showing it, Check show, duplicate scene, Show/Edit lock, small-screen layout, new look
+- [x] playback-engineer: clip timer never times a loop
+- [x] qa-engineer: tests for Check show and new defaults; UI smoke script
+- [x] Dec 8: gatekeeper safety review; fixes released as 0.2.3 (browser/engine level)
+- [ ] **User**: answers on Panic hold time (1 s or 0.6 s), Show mode locking Settings, auto-removing cues when media is removed
+- [ ] operator-ux: finish type/spacing tokens on older rules; sidebar Layers vs layers strip duplication
 - [ ] release 0.2.4 after the Dec 9 Mac Studio test of 0.2.3
 ### Next (M2)
 - [ ] integrations-engineer: real ProPresenter test; Companion button page
