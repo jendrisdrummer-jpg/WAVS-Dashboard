@@ -1,6 +1,6 @@
 /**
- * The hero switcher, in plain DOM code (no React), so the site and the static preview run the same
- * file. Markup comes from `HeroSwitcher.tsx`; this wires it up:
+ * The live switcher section, in plain DOM code (no React), so the site and the static preview run the same
+ * file. Markup comes from `Switcher.tsx`; this wires it up:
  *
  * - Program: one full-size <video> per angle, stacked; the one on air is visible.
  * - Multiview: a small live <video> per angle (light proxies), red tally = program, green = preview.
@@ -8,7 +8,7 @@
  *   AUTO = dissolve to it. Keys while the switcher has focus: 1–4 preview, Enter cut, A auto.
  * - Auto director: until the visitor touches it, it cuts by itself every few seconds.
  * - All angles stay on the same frame (they're synced recordings), pause off-screen, and nothing
- *   autoplays under reduced motion.
+ *   autoplays under reduced motion. Nothing loads until the section is near the screen.
  */
 export function initSwitcher(root: HTMLElement): () => void {
   const pgmV = [...root.querySelectorAll<HTMLVideoElement>("[data-pgm]")];
@@ -28,7 +28,7 @@ export function initSwitcher(root: HTMLElement): () => void {
   let pvw = 1 % n;
   let director = !reduce; // auto director runs until the visitor takes over
   let playing = !reduce;
-  let visible = true;
+  let visible = false; // set by the observer below
   let busy = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -159,7 +159,7 @@ export function initSwitcher(root: HTMLElement): () => void {
   const seen = new IntersectionObserver(([e]) => {
     visible = e.isIntersecting;
     refresh();
-  }, { threshold: 0.05 });
+  }, { threshold: 0.01 }); // only while some of it is on screen (an edge touching the fold doesn't count)
   seen.observe(root);
   const syncTimer = setInterval(sync, 1000);
   for (const v of all) v.addEventListener("playing", sync);

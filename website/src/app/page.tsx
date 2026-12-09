@@ -8,7 +8,8 @@ import {
 } from "@/lib/content";
 import { photos } from "@/lib/photos";
 import { QuoteSheet } from "@/components/sections/QuoteSheet";
-import { HeroSwitcher } from "@/components/sections/HeroSwitcher";
+import { HeroReel } from "@/components/sections/HeroReel";
+import { Switcher } from "@/components/sections/Switcher";
 import { TypeBand } from "@/components/sections/TypeBand";
 
 /**
@@ -68,7 +69,7 @@ export default function Home() {
   const [jordan, lee] = testimonials;
   return (
     <main className="flex-1">
-      <HeroSwitcher
+      <HeroReel
         header={
           <header className="relative z-10 flex items-center justify-between px-6 py-6 md:px-10">
             <Wordmark />
@@ -84,6 +85,8 @@ export default function Home() {
           </header>
         }
       />
+
+      <Switcher />
 
       <TypeBand />
 

@@ -1,7 +1,7 @@
 /**
  * WAV|S show footage (public/media). The client OK'd using these on the site (Dec 2026).
- * `clips` are vertical phone clips, not on the page right now (kept for Our Work / social cuts).
- * The hero is the four-angle switcher below.
+ * `clips` are vertical phone clips: the hero shows them side by side on desktop, the middle one
+ * full-screen on phones. TODO(content): swap in a horizontal reel after the next event.
  */
 export type Clip = { src: string; poster: string; alt: string; label: string; pos: string };
 
@@ -28,6 +28,9 @@ export const clips = {
     pos: "50% 46%",
   },
 } satisfies Record<string, Clip>;
+
+/** Hero order on desktop (left to right). The middle one is the one phones see. */
+export const heroClips: Clip[] = [clips.worship, clips.camp, clips.beams];
 
 /**
  * Switcher angles: one song, four cameras, recorded in sync (same length, same start), 60s.

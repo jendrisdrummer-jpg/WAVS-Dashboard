@@ -1,19 +1,21 @@
 import { SwitcherInit } from "@/components/motion/SwitcherInit";
 import { switcherAngles } from "@/lib/media";
-import { site } from "@/lib/content";
 
 /**
- * The opening is a live switcher. Program fills the top; the multiview under it shows every angle
- * playing. Tap an angle to preview it (green), tap again or CUT to put it on air (red), AUTO to
+ * Second section, right under the hero reel: a live switcher. Program fills the screen; the
+ * multiview under it shows every angle playing. Tap an angle to preview it (green), tap again or CUT to put it on air (red), AUTO to
  * dissolve. An auto director cuts on its own until the visitor takes over. Logic: lib/switcher.ts.
+ * Videos are preload="none" with no autoplay attribute: switcher.ts starts them as the section
+ * nears the screen, so the ~20 MB of angles never slows the opening.
  */
-export function HeroSwitcher({ header }: { header: React.ReactNode }) {
+export function Switcher() {
   const angles = switcherAngles;
   return (
     <section
       data-switcher
       aria-label="Live switcher: pick a camera and send it to program"
-      className="relative flex min-h-[100svh] flex-col bg-black"
+      id="switcher"
+      className="relative flex min-h-[100svh] flex-col border-t-[3px] border-bone bg-black"
     >
       {/* Program */}
       <div className="relative min-h-[46svh] flex-1 overflow-hidden md:min-h-0">
@@ -24,11 +26,10 @@ export function HeroSwitcher({ header }: { header: React.ReactNode }) {
             data-on={i === 0 ? "" : undefined}
             className="pgm-v absolute inset-0 h-full w-full object-cover"
             poster={a.poster}
-            autoPlay
             muted
             loop
             playsInline
-            preload="auto"
+            preload="none"
             aria-hidden={i !== 0}
             aria-label={a.alt}
           >
@@ -38,9 +39,7 @@ export function HeroSwitcher({ header }: { header: React.ReactNode }) {
         ))}
         <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/10 to-black/55" />
 
-        <div className="relative z-10">{header}</div>
-
-        <div className="label-wide absolute top-20 right-6 z-10 flex flex-col items-end gap-1.5 md:top-24 md:right-10">
+        <div className="label-wide absolute top-6 right-6 z-10 flex flex-col items-end gap-1.5 md:top-8 md:right-10">
           <span className="flex items-center gap-2">
             <span className="bg-tally px-2 py-1 text-white">PGM</span>
             <span data-pgm-label className="text-bone [text-shadow:0_1px_3px_#000]">{angles[0].name}</span>
@@ -52,14 +51,13 @@ export function HeroSwitcher({ header }: { header: React.ReactNode }) {
         </div>
 
         <div className="absolute inset-x-0 bottom-0 z-10 px-6 pb-6 md:px-10 md:pb-8">
-          <h1 className="font-display-wide text-[clamp(3rem,8.5vw,9rem)] leading-[0.9]">
-            Audio. Video.
+          <h2 className="font-display-wide text-display-lg">
+            You&apos;re on
             <br />
-            <span className="text-beam">Lighting.</span>
-          </h1>
+            the switcher.
+          </h2>
           <p className="mt-4 max-w-xl text-lg leading-snug text-bone/85">
-            Live events, permanent installs and operator training, run by a crew out of {site.location}.{" "}
-            <span className="text-bone">This is one of our shows. You&apos;re on the switcher.</span>
+            One song from one of our shows, four cameras, all rolling. Pick the next shot and send it live.
           </p>
         </div>
       </div>
@@ -84,11 +82,10 @@ export function HeroSwitcher({ header }: { header: React.ReactNode }) {
                   className="h-full w-full object-cover"
                   src={a.tile}
                   poster={a.poster}
-                  autoPlay
                   muted
                   loop
                   playsInline
-                  preload="auto"
+                  preload="none"
                   aria-hidden
                   tabIndex={-1}
                 />

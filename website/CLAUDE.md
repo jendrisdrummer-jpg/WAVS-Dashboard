@@ -258,23 +258,27 @@ _Partly approved (Dec 2026)._ The owners tried three openings and chose **real f
 drawn effects**: anything simulated on top of a photo (fake beams, glowing tubes, a fake console)
 read as fake and was dropped. Homepage order now:
 
-1. **The switcher is the hero** (`HeroSwitcher`, logic in `src/lib/switcher.ts`, mounted by
-   `SwitcherInit`): the first thing a visitor sees is a real show on program with a live multiview
-   under it. Footage: one song, four synced angles from the owners (tight, wide, handheld, roaming),
-   60s, **no audio** (owners: video only, never push the sound). All eight videos play in sync
-   (`sync()` realigns on drift); the tiles are the live angles, not stills.
+1. **Hero reel** (`HeroReel`): show video plays on load, no intro delay. Owners want video
+   playing at the top. Today: three vertical phone clips side by side on desktop, the middle one
+   full-screen on phones. TODO(content): a horizontal reel after the next event (then one `<video>`).
+2. **The switcher** (`Switcher`, logic in `src/lib/switcher.ts`, mounted by `SwitcherInit`), right
+   under the hero: owners wanted it in visitors' hands early, but second, not first. A real show on
+   program, full screen, with a live multiview under it. Footage: one song, four synced angles from
+   the owners (tight, wide, handheld, roaming), 60s, **no audio** (owners: video only, never push
+   the sound). All eight videos play in sync (`sync()` realigns on drift); the tiles are the live
+   angles, not stills.
    - Like a real switcher: tap a tile = preview (green), tap it again or **Cut** = program (red);
      **Auto** = 0.7s dissolve. Keys 1–4, Enter, A.
    - An **auto director** cuts on its own every 4–6s until the visitor touches anything, then
      hands over ("You're directing"). Pause button always visible. Reduced motion: nothing autoplays.
-   - Off-screen it all pauses. Weight: program 960x540 (~18 MB) on desktop, 640x360 (~9 MB) on
-     phones via `<source media>`, tiles 384x216 (~4 MB).
+   - Videos are `preload="none"`: nothing downloads until the section is on screen, and it all pauses
+     off-screen. Weight: program 960x540 (~18 MB) on desktop, 640x360 (~9 MB) on phones via
+     `<source media>`, tiles 384x216 (~4 MB).
    - Plain DOM, no React state per frame, so the same code runs in the static preview export.
-   TODO(content): a horizontal reel from the next event could become a second "show" to pick.
-2. **Type band** (`TypeBand`): big solid readable type, CSS marquee. No photos inside letters (hard to read).
-3. What we do (editorial service rows).
-4. How a show comes together (Ask. Plan. Sign. Show.)
-5. Testimonials, photo strip, crew photo + quote form (sends to the portal).
+3. **Type band** (`TypeBand`): big solid readable type, CSS marquee. No photos inside letters (hard to read).
+4. What we do (editorial service rows).
+5. How a show comes together (Ask. Plan. Sign. Show.)
+6. Testimonials, photo strip, crew photo + quote form (sends to the portal).
 
 Videos live in `public/media/` (H.264 MP4, no audio, `+faststart`, with a JPG poster each),
 cataloged in `src/lib/media.ts`. The client OK'd using this footage. Sitemap beyond the homepage
