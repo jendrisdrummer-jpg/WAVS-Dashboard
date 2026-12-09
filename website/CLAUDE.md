@@ -67,6 +67,38 @@ plan in the "Approved plan" section at the bottom of this file.
   placeholders in the PR description.
 - Tone: confident, warm, production-crew plain speech. Short sentences. No buzzword soup.
 
+## Rule #1: it must not look AI-made or "vibe coded"
+
+The owners' top requirement. This rule wins over anything below it. If a pattern below
+(including requested interactions) reads as generic AI output, flag it to the user instead of
+shipping it.
+
+**Avoid (the common tells):**
+- Soft radial glows / cursor spotlights on everything; neon gradient blobs; glassmorphism.
+- The faint grid background that fades out at the edges.
+- Three identical cards with an eyebrow, title, paragraph and "Learn more →". Bento grids.
+- Mono "01 / SECTION" eyebrow labels above every heading.
+- Every section fading up on scroll at the same speed; 3D tilt cards; counting-up numbers.
+- Pill buttons everywhere, uniform `rounded-lg` on every box, identical section padding.
+- Inter / system-default body type; gradient text.
+- Filler copy ("elevate", "seamless", "cutting-edge", "unforgettable experiences", "we're
+  passionate about"). Invented stats. Stock photos. Icons standing in for photos.
+
+**Do instead:**
+- **Real WAV|S photography and video lead every section.** Their crew, their rigs, their venues,
+  front-of-house, load-ins, cable. This is what makes it feel human more than anything else.
+  If real media isn't available yet, use honest gray placeholders and say what shot goes there.
+- **Specifics over adjectives:** real venue and client names (with permission), real gear, real
+  numbers the owners supply, real show details.
+- **Editorial, asymmetric layout:** varied column widths, images that bleed off the edge, type
+  that overlaps photos, sections with different rhythms. Not a stack of centered blocks.
+- **Mostly square corners and hard edges**, like road cases and truss. Rounding is the exception.
+- **One or two signature interactions done well**, not an effect on every element. Most of the
+  page should simply be still, well-set type and great photos.
+- Details from the trade, used sparingly and accurately (a stage plot, an input list, a cue
+  number), never as decoration that a production person would find fake.
+- Type with character, set by hand: deliberate line breaks, tight headlines, real hierarchy.
+
 ## Visual direction (synthesized from three reference sites; borrow patterns, not layouts)
 
 | Reference | Patterns we use |
