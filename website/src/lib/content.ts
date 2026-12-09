@@ -119,21 +119,17 @@ export const portalUrl = "https://portal.wavspro.com";
  * "A show day" run of show, written like a call sheet.
  * TODO(content): a typical day drafted from standard production practice; owners to confirm wording/times.
  */
-export const showDay = {
-  placeholder: true,
-  before: [
-    { t: "−3 wk", what: "Advance call", note: "Your run of show, room, crowd and budget" },
-    { t: "−2 wk", what: "Site walk & plan", note: "Power, rigging points, sight lines, stage plot" },
-    { t: "−1 wk", what: "Quote signed", note: "Gear, crew and times locked in" },
-  ],
-  day: [
-    { t: "7:00a", what: "Crew call & load-in", note: "Truss, PA, LED, cable" },
-    { t: "11:00a", what: "Focus & line check", note: "Lights aimed, every input checked" },
-    { t: "2:00p", what: "Rehearsal", note: "Band, speakers, walk-ons, cues" },
-    { t: "5:30p", what: "Doors", note: "Walk-in music and slides" },
-    { t: "6:00p", what: "Show", note: "Mix, cameras, IMAG, stream" },
-    { t: "9:30p", what: "Strike & load-out", note: "Room back the way we found it" },
-  ],
-};
+
+/**
+ * How a show comes together. No times on purpose: a one-room meeting and a three-day conference
+ * run on very different clocks, but every show goes through these four steps.
+ * "Sign" is real: quotes are signed online through the portal (/q/<token>), no account needed.
+ */
+export const showSteps = [
+  { step: "Ask", what: "Tell us about the show", note: "Date, room, crowd and what you need. The form below goes straight to our desk." },
+  { step: "Plan", what: "We size it to the show", note: "Crew, gear and schedule built around your room, your run of show and your budget." },
+  { step: "Sign", what: "Review the quote online", note: "You get a link to the quote. Read it, sign it on your phone or laptop. No account to set up." },
+  { step: "Show", what: "Our crew runs it", note: "Load-in, the show itself, and load-out. You get to focus on your event." },
+];
 
 export const quoteNeeds = ["Audio", "Lighting", "LED wall", "Cameras & IMAG", "Live stream", "Installation", "Training"];

@@ -180,6 +180,25 @@ their longest word ("Installation") at every breakpoint.
 - Still needed: permanent-install photos (finished church/auditorium/school systems), training
   sessions, more audio (FOH console, PA), LED wall shots, hero video.
 
+## Working with the portal (quote requests)
+
+The site works hand in hand with the WAV|S portal (repo `wavs-ops`, portal.wavspro.com).
+
+- The quote form (`src/components/sections/QuoteSheet.tsx`) submits through the server action
+  `src/app/actions/quote.ts`, which posts JSON server to server to `${PORTAL_URL}/api/website-request`.
+  `PORTAL_URL` (server-only env var) defaults to `portalUrl` in `content.ts`.
+- The portal stores it as a website request (owner-only), shows it on its Dashboard and `/requests`,
+  and the owners turn it into a lead client + inquiry event in one click. Quotes are then signed
+  online at the portal's `/q/<token>` (no client account), which is why "Sign" is a real step on the site.
+- Field names the portal reads: `name`, `email` (required), `organization`, `phone`, `event`,
+  `startDate`, `endDate` (YYYY-MM-DD), `venue`, `attendance`, `needs[]`, `notes`, and the honeypot
+  `website` (must stay empty). Change both sides together.
+- The portal caps requests (3/hour per email, 30/hour overall) and returns `{ ok, error }`; the form
+  shows the error plus the email address as a fallback, and keeps what the person typed.
+
+Don't publish clock times for how a show runs ("7:00a crew call"): every show is sized differently.
+The process section ("How a show comes together": Ask. Plan. Sign. Show.) stays time-free.
+
 ## Motion & interactivity rules
 
 1. **Native cursor only.** No custom cursor element, no cursor-follow lag. Pointer effects (glow,
@@ -238,5 +257,5 @@ public/media/          video reels and posters (when supplied)
 
 _Pending._ Decided so far: amber accent (owner's pick, partners to confirm); Rule #1 direction;
 the `/` page is a direction preview (hero photo, discipline band, editorial service rows,
-testimonial + photo, photo strip, crew photo + closing CTA). Sitemap and final section order
+Ask/Plan/Sign/Show process, testimonial + photo, photo strip, crew photo + quote form wired to the portal). Sitemap and final section order
 still await approval.

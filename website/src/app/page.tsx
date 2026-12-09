@@ -2,13 +2,13 @@ import Image from "next/image";
 import {
   marqueeDisciplines,
   portalUrl,
-  quoteNeeds,
   services,
-  showDay,
+  showSteps,
   site,
   testimonials,
 } from "@/lib/content";
 import { photos } from "@/lib/photos";
+import { QuoteSheet } from "@/components/sections/QuoteSheet";
 
 /**
  * Direction preview (not the final homepage). Amber accent, real photography, and the
@@ -62,89 +62,6 @@ const strip = [
   { p: photos.propresenterOperator, h: "h-[20rem] self-start" },
   { p: photos.cameraMonitorCloseup, h: "h-[25rem] self-end" },
 ];
-
-function RunRow({ t, what, note }: { t: string; what: string; note: string }) {
-  return (
-    <li className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-baseline gap-4 border-b border-rail py-3 md:grid-cols-[7rem_minmax(0,1fr)_minmax(0,1fr)]">
-      <span className="font-display-wide text-xl tabular-nums whitespace-nowrap md:text-2xl">{t}</span>
-      <span className="font-semibold">{what}</span>
-      <span className="col-start-2 text-fog md:col-start-3">{note}</span>
-    </li>
-  );
-}
-
-/** A request form drawn as a call sheet on white paper. Not wired up in the preview. */
-function QuoteSheet() {
-  const field =
-    "w-full border-0 border-b-2 border-[#cfcfcf] bg-transparent px-0 py-2 text-lg text-[#111] placeholder:text-[#9a9a9a] focus:border-[#111] focus:outline-none";
-  return (
-    <form
-      aria-label="Request a quote"
-      className="bg-white p-6 text-[#111] shadow-[0_30px_80px_rgba(0,0,0,.45)] md:p-10"
-    >
-      <div className="flex flex-wrap items-start justify-between gap-6 border-b-4 border-[#111] pb-4">
-        <div>
-          <Wordmark className="text-2xl text-[#111]" />
-          <h3 className="font-display-wide mt-3 text-3xl md:text-4xl">Quote request</h3>
-          <p className="mt-1 text-[#666]">Tell us about the show. We&apos;ll come back with a plan and a price.</p>
-        </div>
-        <div className="grid min-w-[9rem] justify-items-center border-[3px] border-[#111] px-4 py-2 text-center">
-          <span className="text-xs font-semibold tracking-wider text-[#666] uppercase">Call time</span>
-          <b className="font-display-wide text-3xl">TBD</b>
-        </div>
-      </div>
-
-      <div className="mt-6 grid gap-6 md:grid-cols-2">
-        <label className="grid gap-1 text-sm font-semibold text-[#666]">
-          Event
-          <input className={field} name="event" placeholder="Spring youth conference" />
-        </label>
-        <label className="grid gap-1 text-sm font-semibold text-[#666]">
-          Date(s)
-          <input className={field} name="date" placeholder="March 14–16" />
-        </label>
-        <label className="grid gap-1 text-sm font-semibold text-[#666]">
-          Venue / city
-          <input className={field} name="venue" placeholder="Convention center, Green Bay" />
-        </label>
-        <label className="grid gap-1 text-sm font-semibold text-[#666]">
-          Expected crowd
-          <input className={field} name="crowd" inputMode="numeric" placeholder="800" />
-        </label>
-      </div>
-
-      <fieldset className="mt-8">
-        <legend className="text-sm font-semibold text-[#666]">What you need</legend>
-        <div className="mt-3 flex flex-wrap gap-2">
-          {quoteNeeds.map((n) => (
-            <label
-              key={n}
-              className="cursor-pointer rounded-full border-[1.5px] border-dashed border-[#9a9a9a] px-4 py-2 font-semibold text-[#6a6a6a] select-none has-[:checked]:border-solid has-[:checked]:border-[#111] has-[:checked]:bg-[#111] has-[:checked]:text-white has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[#e07f05]"
-            >
-              <input type="checkbox" name="needs" value={n} className="sr-only" />
-              {n}
-            </label>
-          ))}
-        </div>
-        <p className="mt-2 text-sm text-[#666]">Dashed is penciled in. Tap to ink it.</p>
-      </fieldset>
-
-      <label className="mt-8 grid gap-1 text-sm font-semibold text-[#666]">
-        Anything else
-        <textarea className={field + " min-h-24 resize-y"} name="notes" placeholder="Run of show, band, stream, budget…" />
-      </label>
-
-      <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t-2 border-[#111] pt-6">
-        <p className="text-[#666]">
-          Or email <span className="font-semibold text-[#111]">{site.email}</span>
-        </p>
-        <button type="button" className="label-wide bg-[#111] px-6 py-4 text-white hover:bg-beam-deep">
-          {site.cta.quote}
-        </button>
-      </div>
-    </form>
-  );
-}
 
 export default function Home() {
   const [jordan, lee] = testimonials;
@@ -264,30 +181,24 @@ export default function Home() {
         </div>
       </section>
 
-      {/* A show day, written like a call sheet */}
+      {/* How a show comes together: four steps, no clock times (every show runs on its own). */}
       <section className="bg-charcoal px-6 py-24 md:px-10 md:py-28">
-        <SectionHead title="A show day with us" note="Every show is different. This is how a typical one runs." />
-        <div className="mt-12 grid gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
-          <div>
-            <h3 className="border-b-2 border-bone pb-2 font-semibold">Before the show</h3>
-            <ol>
-              {showDay.before.map((r) => (
-                <RunRow key={r.t} {...r} />
-              ))}
-            </ol>
-          </div>
-          <div>
-            <div className="flex items-end justify-between gap-4 border-b-2 border-bone pb-2">
-              <h3 className="font-semibold">Show day</h3>
-              <span className="label-wide text-beam">Crew call 7:00a</span>
-            </div>
-            <ol>
-              {showDay.day.map((r) => (
-                <RunRow key={r.t} {...r} />
-              ))}
-            </ol>
-          </div>
-        </div>
+        <SectionHead
+          title={<>How a show<br />comes together</>}
+          note="No two shows look the same. A breakfast keynote and a three-day conference run on different clocks. The steps don't change."
+        />
+        <ol className="mt-12 grid gap-x-10 gap-y-12 md:grid-cols-2 xl:grid-cols-4">
+          {showSteps.map((s) => (
+            <li key={s.step} className="border-t-2 border-bone/80 pt-5">
+              <span className="font-display-wide block text-display-md leading-none">
+                {s.step}
+                <span className="text-beam">.</span>
+              </span>
+              <h3 className="mt-5 font-semibold">{s.what}</h3>
+              <p className="mt-2 max-w-sm leading-relaxed text-fog">{s.note}</p>
+            </li>
+          ))}
+        </ol>
       </section>
 
       {/* Testimonials beside the show they're about */}
