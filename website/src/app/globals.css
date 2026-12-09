@@ -1,0 +1,98 @@
+@import "tailwindcss";
+
+/* WAV|S design tokens. See CLAUDE.md for usage rules. */
+@theme static {
+  --color-obsidian: #07080a;
+  --color-charcoal: #0e1013;
+  --color-graphite: #16191e;
+  --color-rail: #252a31;
+  --color-bone: #f2f0ea;
+  --color-fog: #9aa0a9;
+  --color-ash: #5e646d;
+  --color-beam: #2be4ff;
+  --color-beam-deep: #0aa9c4;
+  --color-tally: #ff3b30;
+
+  --font-display: var(--font-archivo), "Arial Narrow", sans-serif;
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+
+  --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Fluid display scale */
+@utility text-display-xl {
+  font-size: clamp(3.5rem, 14vw, 15rem);
+  line-height: 0.85;
+  letter-spacing: -0.02em;
+}
+@utility text-display-lg {
+  font-size: clamp(2.75rem, 8vw, 8rem);
+  line-height: 0.9;
+  letter-spacing: -0.02em;
+}
+@utility text-display-md {
+  font-size: clamp(2rem, 4.5vw, 4.25rem);
+  line-height: 0.95;
+  letter-spacing: -0.015em;
+}
+@utility text-metric {
+  font-size: clamp(3.5rem, 10vw, 10rem);
+  line-height: 0.85;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Condensed uppercase display face */
+@utility font-display-condensed {
+  font-family: var(--font-display);
+  font-stretch: 75%;
+  font-weight: 850;
+  text-transform: uppercase;
+}
+
+/* Spec-label / eyebrow */
+@utility eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+/* Faint stage grid, fading at the edges */
+@utility bg-stage-grid {
+  background-image:
+    linear-gradient(to right, var(--color-rail) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--color-rail) 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: radial-gradient(ellipse at center, black 30%, transparent 75%);
+}
+
+/* Cursor spotlight layer: parent sets --mx / --my (see usePointerVars) */
+@utility spotlight {
+  background: radial-gradient(
+    600px circle at var(--mx, 50%) var(--my, 30%),
+    color-mix(in oklab, var(--color-beam) 12%, transparent),
+    transparent 60%
+  );
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    background: var(--color-obsidian);
+    color: var(--color-bone);
+  }
+  body {
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection {
+    background: var(--color-beam);
+    color: var(--color-obsidian);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-beam);
+    outline-offset: 3px;
+  }
+}
