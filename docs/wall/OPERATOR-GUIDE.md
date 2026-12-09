@@ -15,8 +15,7 @@ Print this page and keep it at the booth. Wall version 0.2.4.
    - Camera green: the camera is connected. Grey means this show does not use one.
 5. Press **Test** (top right). A grid pattern appears on the wall (the button and the picture turn amber and the picture says TEST PATTERN). Check that it fills the whole screen with no black gaps, then press **Test ON** to turn it off.
 6. Know where **Blackout** is: the big button in the top right corner, set apart from Test. Pressing it turns the whole wall black at once, with no questions asked. Press it again to bring the wall back. No key on the keyboard presses it, so typing can never black out the wall.
-7. Switch to **SHOW MODE** (top bar, next to Check show). Setup buttons, the gear, deleting and dragging disappear, so nothing can be changed by a stray click. Firing scenes, Space and the arrows, Clear, Blackout and Panic all still work. The top bar gets a blue line and the setup pages are locked. Press **Edit** to change things again. The choice is remembered on this computer.
-8. Press Space once to try the first scene, then press **Clear everything** (right side). The wall should go empty. Try **Panic reset** once too (see below): press and hold it until the red fill reaches the end.
+7. Press Space once to try the first scene, then press **Clear everything** (right side). The wall should go empty. Try **Panic reset** once too (see below): press and hold it until the red fill reaches the end (half a second).
 
 ### During the service
 
@@ -27,7 +26,7 @@ Print this page and keep it at the booth. Wall version 0.2.4.
    - **FAILED** (white flag, red dashed outline) means the wall could not play that scene's video or picture. Click another scene, or press **Clear** on that layer.
    - The small numbers on a tile are the layers the scene changes (a hollow number means it clears that layer). The time on a tile is how long its video plays, when known.
    - A red corner on a tile means **Check show** found a problem with it.
-3. **Click a scene tile** to put it on the wall straight away. Click once only: a second click right away is ignored on purpose. To change a scene, use the small gear on the tile or right-click it (not possible in Show mode). Editing never puts anything on the wall.
+3. **Click a scene tile** to put it on the wall straight away. Click once only: a second click right away is ignored on purpose. To change a scene, use the small gear on the tile or right-click it. Editing never puts anything on the wall.
 4. **One thing by hand:** open the **Layers** strip below the scenes. Each row is a layer (the top row is on top). Click a tile in a row to put it on the wall. On a layer marked **Stack** (logos, lower thirds), each tile is an on/off switch. Click again to turn it off.
 5. **Clear one layer:** press **Clear** at the end of that layer's row, or its button in the **Clear** box on the right.
 6. **Clear everything:** the **Clear everything** button on the right takes everything off the wall, lyrics too. If a video or a camera is on the wall, it asks "Clear everything?" first. Press **Clear everything** in the box to confirm. **Cancel** is already selected, so pressing Enter or Escape keeps the wall as it is. If only pictures are up, or the wall is empty, it clears at once with one click.
@@ -42,7 +41,7 @@ Print this page and keep it at the booth. Wall version 0.2.4.
 3. **A camera shows "Camera disconnected: retrying…".** The wall hides the camera and shows what is under it. Check the cable. It reconnects by itself. Press **Clear** on the camera layer if you want the message gone.
 4. **The app restarted or crashed.** Do nothing. The wall comes back by itself the way it was. A yellow note at the top of the Live page says so. Videos that play once are not restarted, so press them again if needed, then press **Dismiss**.
 5. **The wrong thing is on the wall.** Click the right scene tile, or press **Clear everything**.
-6. **Everything is a mess and Blackout is not enough: Panic reset.** At the bottom of the right side. Press and **hold** it for 1 second until the red fill reaches the end, then let go. It takes every layer off the wall and turns Blackout and Test off, so the wall goes back to empty and visible. Lyrics are not touched (use **Hide** for those). A quick click does nothing on purpose; if you let go early, nothing happens. Works with a finger on a touch screen too.
+6. **Everything is a mess and Blackout is not enough: Panic reset.** At the bottom of the right side. Press and **hold** it for half a second until the red fill reaches the end, then let go. It takes every layer off the wall and turns Blackout and Test off, so the wall goes back to empty and visible. Lyrics are not touched (use **Hide** for those). A quick click does nothing on purpose; if you let go early, nothing happens. Works with a finger on a touch screen too.
 7. **A red bar under the top row, or an amber box at the bottom of the page.** Read it, then:
    - **Red: "NOT REACHING THE WALL — no output window is open".** The LED wall is not receiving anything, whatever you press. The picture on the right is red, and LIVE flags turn grey with dashed outlines. Tell the tech lead now; the wall window must be opened.
    - **BLACKOUT** in the picture and red outlined LIVE flags: the wall is black on purpose. Press Blackout again to bring it back.
@@ -65,7 +64,6 @@ For the person who programs it. Do this during the week, never during a service.
 
 ### Shows and folders
 
-0. Switch to **Edit** mode (top bar) before changing anything. Everything below is hidden in Show mode.
 1. The **SHOWS** list (left side) holds every service. Click the **+** next to it for **New show…**, **New folder…** or **Duplicate this show…**.
 2. Right-click a show for **Open**, **Move to folder**, **Duplicate…** and **Delete…** (delete is a solid red button, and the box starts on Cancel). Duplicate works on any show in the list; the copy appears in the list and the open show and the wall are not touched. Drag a show onto a folder to move it.
 3. Opening another show **clears the wall**, because the new show has different cues. If anything is on the wall, the box says "The wall will be CLEARED" and **Cancel** is already selected, so pressing Enter or Escape keeps everything as it is. The same box appears for **New show** and **Duplicate this show** from the Settings page or the **+** menu, because those open the new show. Duplicating another show from the right-click menu only saves the copy and does not ask.
@@ -121,5 +119,5 @@ Build the look on the wall by clicking cues, then press **Save wall as scene** i
 
 1. Press **Check show** and fix every red item.
 2. Click through every scene once and check the wall.
-3. Check the three lights, the test pattern and Blackout. Switch to **SHOW MODE** for the service.
+3. Check the three lights, the test pattern and Blackout.
 4. Write the phone number into "who to call" above and print Part 1.
