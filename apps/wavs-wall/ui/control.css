@@ -796,7 +796,10 @@ body[data-wall="blk"] .pl-row.live { background: none; border-left-style: dashed
 .svchead .gear .ic svg { width: 20px; height: 20px; }
 .grid { gap: var(--sp4) var(--sp3); padding: var(--sp4); align-items: flex-start; }
 
-.cue.scene { width: var(--tile-w, 220px); background: transparent; border-radius: var(--r1); outline: 2px solid transparent; outline-offset: 0; overflow: visible; }
+/* Tile size follows the thumbnail HEIGHT of a 16:9 tile at the slider's size, then the width is whatever the wall's shape needs,
+   kept between sane limits: wide walls are capped (but never below ~64px tall), portrait walls are not skinny slivers. */
+.cue.scene, .addcue { --tw: var(--tile-w, 220px); width: clamp(max(100px, calc(var(--tw) * .45)), calc(var(--tw) * .5625 * var(--ar-n, 1.778)), min(460px, max(calc(var(--tw) * 1.6), calc(64px * var(--ar-n, 1.778))))); }
+.cue.scene { background: transparent; border-radius: var(--r1); outline: 2px solid transparent; outline-offset: 0; overflow: visible; }
 .cue.scene:hover { outline-color: #ffffff30; }
 .cue.scene .th { display: block; height: auto; aspect-ratio: var(--th-ar, 16 / 9); background: #000; border-radius: var(--r1) var(--r1) 0 0; overflow: hidden; }
 .comp { position: absolute; inset: 0; overflow: hidden; container-type: size; }
@@ -820,7 +823,7 @@ body[data-wall="blk"] .pl-row.live { background: none; border-left-style: dashed
 .cue.scene .lb .lyr.off::after { content: ""; position: absolute; left: -1px; right: -1px; top: 50%; height: 2px; background: currentColor; transform: rotate(-40deg); }
 .cue.scene .lb .lyr.bad { background: var(--danger); border-radius: 3px; padding: 1px 3px; opacity: 1; }
 .cue.scene .lb .gear { margin: 0; }
-.addcue { width: var(--tile-w, 220px); height: auto; aspect-ratio: var(--th-ar, 16 / 9); min-height: 64px; }
+.addcue { height: auto; aspect-ratio: var(--th-ar, 16 / 9); min-height: 64px; }
 
 /* LIVE: ProPresenter's orange outline, no tag. NEXT: thin dim outline and a small label. Red is only for FAILED and danger. */
 .cue.live, .cue.live.sel { outline-color: var(--live-color); }
@@ -840,12 +843,12 @@ body[data-wall="blk"] .cue .liveflag { background: #000; color: var(--live-color
 
 /* list view */
 .rows.list .grid { flex-direction: column; flex-wrap: nowrap; gap: 2px; padding: var(--sp2) var(--sp3); align-items: stretch; }
-.rows.list .cue.scene { width: 100%; display: flex; flex-direction: row; align-items: stretch; background: var(--s2); }
+.rows.list .cue.scene { width: 100% !important; display: flex; flex-direction: row; align-items: stretch; background: var(--s2); }
 .rows.list .cue.scene .th { width: 140px; flex: none; border-radius: var(--r1) 0 0 var(--r1); }
 .rows.list .cue.scene .lb { flex: 1; min-height: 34px; border-radius: 0 var(--r1) var(--r1) 0; padding-left: var(--sp4); }
 .rows.list .cue:not(.mini) .lb .nm { -webkit-line-clamp: 1; }
 .rows.list .failflag { top: 50%; transform: translateY(-50%); right: 40px; }
-.rows.list .addcue { width: 100%; height: 40px; aspect-ratio: auto; min-height: 0; flex-direction: row; gap: var(--sp2); }
+.rows.list .addcue { width: 100% !important; height: 40px; aspect-ratio: auto; min-height: 0; flex-direction: row; gap: var(--sp2); }
 .rows.list .addcue > span { display: none; }
 
 .gridbar { display: flex; align-items: center; gap: var(--sp2); height: 34px; padding: 0 var(--sp3); background: var(--s2); color: var(--faint); }
@@ -919,3 +922,7 @@ body[data-wall="blk"] .cue .liveflag { background: #000; color: var(--live-color
 input.sizer { width: 130px; flex: none; }
 .cue.scene .lb .lyr, .cue.scene .lb .lyr.off, .cue.scene .lb .lyr.bad { left: auto; right: auto; top: auto; bottom: auto; }
 .pill-live { background: var(--live-color); color: #1a1000; }
+
+/* Short thumbnails (very wide walls): the empty-scene hint goes on one line */
+.comp .mix-empty { flex-direction: row; gap: var(--sp1); }
+@container (min-height: 90px) { .comp .mix-empty { flex-direction: column; } }

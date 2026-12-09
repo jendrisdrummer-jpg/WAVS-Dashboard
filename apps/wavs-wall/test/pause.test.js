@@ -384,3 +384,35 @@ test('OSC /wall/pause, /wall/play, /wall/playpause with and without a layer argu
     } finally { sock.close(); }
   }, { oscPort });
 });
+
+test('OSC integer layer argument: int 9 (no such layer) changes nothing, int 2 pauses only layer 2; also play and playpause', async () => {
+  const oscPort = 25000 + Math.floor(Math.random() * 2000);
+  await withWall(async (wall, base) => {
+    const sock = dgram.createSocket('udp4');
+    const send = (addr, args) => sock.send(buildOsc(addr, args), oscPort, '127.0.0.1');
+    try {
+      await fire(base, 'ClipA'); await fire(base, 'ClipB');
+      const a = () => single(wall, 'l2'), b = () => single(wall, 'l3');
+      send('/wall/pause', [9]);
+      await wait(250);
+      assert.equal(a().paused, undefined, 'int 9 must not pause layer 2');
+      assert.equal(b().paused, undefined, 'int 9 must not pause layer 3 (it must not fall back to all clips)');
+      send('/wall/pause', [2]);
+      await until(() => a().paused !== undefined);
+      await wait(150);
+      assert.equal(b().paused, undefined, 'int 2 pauses only layer 2');
+      send('/wall/play', [9]);
+      await wait(250);
+      assert.notEqual(a().paused, undefined, 'play int 9 changes nothing');
+      send('/wall/play', [2]);
+      await until(() => a().paused === undefined);
+      send('/wall/playpause', [3]);
+      await until(() => b().paused !== undefined);
+      assert.equal(a().paused, undefined);
+      send('/wall/playpause', [9]);
+      await wait(250);
+      assert.notEqual(b().paused, undefined);
+      assert.equal(a().paused, undefined);
+    } finally { sock.close(); }
+  }, { oscPort });
+});

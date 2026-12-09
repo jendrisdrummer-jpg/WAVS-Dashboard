@@ -73,8 +73,7 @@ If you prefer to keep all four Clear keys, swap out `SCENE 2` (key 10) instead.
   is timing (the countdown or time-left display), otherwise on every video or audio clip showing. To aim at one layer add it: `/api/playpause/2`, `/api/pause/2`, `/api/play/2`
   (also the layer's name, or `layer%202`). The reply is `{"ok":true,"result":{"paused":true,"layers":["l2"]}}`. A paused clip holds its frame (silent) and picks up where it stopped on play.
   Pictures, colours and cameras are not paused. With nothing to pause the reply is `{"ok":false,"error":"No clip is playing"}` with status 404, and the wall is unchanged.
-  Over OSC, give the layer in the address (`/wall/pause/2`) or as text (`/wall/pause "2"`), not as an integer: an integer argument is currently ignored
-  and the command acts on every clip. The plain `/wall/playpause` with no argument is always fine.
+  Over OSC the layer can be an integer (`/wall/pause 2`), text (`/wall/pause "2"`) or in the address (`/wall/pause/2`). `/wall/playpause` with no argument is always fine.
 
 ### If the name or number does not exist
 
@@ -104,5 +103,5 @@ Against a running engine (`node bin/start.js --port 5097 --osc 5098 --data <tmpd
   HTTP `/api/pause`, `/api/play`, `/api/playpause` (twice, flips each time), `/api/pause/2`, `/api/play/2`, `/api/playpause/Video`, `/api/pause/layer%202`, `/api/pause/9` (404 "No layer"),
   `/api/pause/1` (404 "No clip is playing", layer 1 shows no clip), POST `/api/play` and `/api/playpause/2`, and `/api/pause` with no clip live (404). OSC: `/wall/pause`, `/wall/play`, `/wall/playpause`,
   `/wavs/pause`, `/wall/pause "2"`, `/wall/play "Video"`, `/wall/pause "layer 2"`, `/wall/playpause/2`, `/wall/playpause/Video`, `/wall/pause "9"` and `"1"` (logged, no change).
-  `/wall/pause 2` with an integer was sent too: it paused, but only because it ignored the 2 and acted on all clips.
+  Integer layers: `/wall/pause 2`, `/wall/play 2`, `/wall/playpause 2` act on layer 2 only; `/wall/pause 1` (no clip there) and `/wall/pause 9` are logged as errors with no change.
 - Not tested: Companion's own modules and a real Stream Deck. Only the requests were sent, from curl and a small Node OSC sender.

@@ -219,12 +219,22 @@ function setupPreview() {
   preview = new Renderer(previewHost, { role: 'preview', cameras: local });
   preview.setShow(withSample(S.show));
   preview.setLive(withSampleLive(S.live));
-  new ResizeObserver(() => fitPreview()).observe(previewHost);
+  window.addEventListener('resize', () => fitPreview());
 }
+let fitObserved = null;
 function fitPreview() {
   if (!previewHost?.parentElement) return;
-  const w = previewHost.parentElement.clientWidth;
-  const s = w / S.show.canvas.w;
+  const wrap = previewHost.parentElement;
+  const avail = wrap.parentElement;
+  if (avail && fitObserved !== avail) { fitObserved?.disconnect?.(); fitObserved = avail; new ResizeObserver(() => fitPreview()).observe(avail); }
+  // Fit the whole canvas inside the column: by width, but never taller than a share of the window,
+  // so a portrait wall gets a narrow preview instead of pushing the transport and Panic off screen.
+  const { w: cw, h: ch } = S.show.canvas;
+  const maxW = (avail?.clientWidth || wrap.clientWidth) - 0;
+  const maxH = Math.max(150, Math.min(340, window.innerHeight * 0.3));
+  const s = Math.max(0.0001, Math.min(maxW / cw, maxH / ch));
+  wrap.style.width = `${Math.floor(cw * s)}px`;
+  wrap.style.margin = '0 auto';
   preview.root.style.transform = `scale(${s})`;
   previewHost.style.height = `${S.show.canvas.h * s}px`;
   previewHost.dataset.scale = s;
@@ -668,7 +678,7 @@ function restoredBanner() {
 function pageLive() {
   const { w, h: ch } = S.show.canvas;
   const rows = h('div', { class: `rows${S.listView ? ' list' : ''}`, id: 'rows', style: { '--tile-w': `${S.tileW}px` } });
-  const live = h('div', { class: 'livepage', style: { '--th-ar': `${w} / ${ch}` } }, restoredBanner(), sidebar(),
+  const live = h('div', { class: 'livepage', style: { '--th-ar': `${w} / ${ch}`, '--ar-n': String(w / ch) } }, restoredBanner(), sidebar(),
     h('section', { class: 'centre' }, rows, gridBar(), layersStrip(), bin()), rightPanel(), inspector());
   queueMicrotask(() => { renderLayers(); renderBinItems(); renderSideShows(); if (!S.shows) loadShowsList(); });
   return live;

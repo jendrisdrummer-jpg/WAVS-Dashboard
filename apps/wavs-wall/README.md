@@ -99,7 +99,7 @@ Companion on the same Mac can use `127.0.0.1`. Base URL: `http://MAC-IP:7300`.
 | Turn a cue on / off | `/api/graphic/NAME/on` · `/off` | `/wall/graphic/NAME 1` · `0` |
 | Wall brightness | `/api/master/80` | `/wall/master 0.8` |
 | Play / pause a video (toggle) | `/api/playpause` · `/api/playpause/2` | `/wall/playpause` · `/wall/playpause/2` |
-| Pause only · play only | `/api/pause` · `/api/play` (add `/2` for one layer) | `/wall/pause` · `/wall/play` (layer: `/wall/pause/2` or `"2"` as text) |
+| Pause only · play only | `/api/pause` · `/api/play` (add `/2` for one layer) | `/wall/pause` · `/wall/play` (layer: `/wall/pause 2` integer, `"2"` text, or `/wall/pause/2`) |
 | Test pattern | `/api/test` | `/wall/test` |
 | Emergency clear | `/api/panic` | `/wall/panic` |
 
@@ -115,7 +115,7 @@ Test every button once before the service.
 - A scene only changes the layers it lists. It does not clear the others, and a clip already playing that the scene wants is left playing.
 - Next stays on the last scene (it does not wrap to the first). Previous stays on the first.
 - Firing a cue that is already on a *single* layer leaves it on; on a *stack* layer it switches it off. Use `/api/clear/N` to take it off.
-- Pause / play acts on the timed clip's layer, else on every video or audio clip showing; pictures and cameras are not affected. A paused clip holds its frame, silent, and resumes from there. Nothing to pause: 404 `No clip is playing`. Over OSC do not pass the layer as an integer (it is ignored and all clips are affected); use the path form `/wall/pause/2` or text `"2"`.
+- Pause / play acts on the timed clip's layer, else on every video or audio clip showing; pictures and cameras are not affected. A paused clip holds its frame, silent, and resumes from there. Nothing to pause: 404 `No clip is playing`. Over OSC the layer may be an integer (`/wall/pause 2`), text or the path form `/wall/pause/2`.
 - Old 0.1 names such as `/api/clear/bg` only work if a layer has that id. In a 0.2 show use layer numbers.
 
 ### Ready-made Stream Deck page and ProPresenter checklist

@@ -167,11 +167,11 @@ export class Renderer {
       if (!cue) continue;
       const sig = cueSig(cue, show);
       const it = this.items.get(key);
-      if (it && it.sig === sig) { this.applyTransport(it, w, cue); continue; }
+      if (it && it.sig === sig) { this.applyTransport(it, w); continue; }
       const replaced = [];
       if (it) {
         // Same cue edited while live: update in place where possible.
-        if (it.mediaSig === mediaSig(cue)) { this.updateItem(it, cue); it.sig = sig; this.applyTransport(it, w, cue); continue; }
+        if (it.mediaSig === mediaSig(cue)) { this.updateItem(it, cue); it.sig = sig; this.applyTransport(it, w); continue; }
         this.items.delete(key);
         replaced.push(it);
       }
@@ -211,10 +211,11 @@ export class Renderer {
     const item = {
       key, layer: w.layer, cueId: cue.id, seq: w.seq, sig: cueSig(cue, this.show), mediaSig: mediaSig(cue), el: el('div', 'wall-item'), regions: [], primary: null, mirrors: [], ended: false,
       fadeIn: fade,
-      resumeAt: (resume || isPaused(w)) && Number.isFinite(w.at) ? w.at : null,
       // Paused by the engine (pause/play, CONTRACT-0.2): the clip position in seconds it holds, else null.
       pausedAt: isPaused(w) ? w.paused : null,
-      at: Number.isFinite(w.at) ? w.at : Date.now(),
+      at: Number.isFinite(w.at) ? w.at : Date.now(), // engine time the clip's position counts from (moved on play)
+      // A paused entry is built like a resumed one: it shows the paused frame instead of starting at 0.
+      resumeAt: (resume && Number.isFinite(w.at)) || isPaused(w) ? (Number.isFinite(w.at) ? w.at : Date.now()) : null,
       waiting: false, // a file that has to load before it is shown
       shown: false, // faded in (has a picture)
       failed: false, // couldn't load: hidden, the item(s) it replaced stay on screen
@@ -311,7 +312,7 @@ export class Renderer {
     const v = item.primary;
     if (item.removed || item.failed || !v) return;
     const d = v.duration;
-    const elapsed = Math.max(0, (Date.now() - item.resumeAt) / 1000) * (v.playbackRate > 0 ? v.playbackRate : 1);
+    const elapsed = Math.max(0, (Date.now() - item.at) / 1000) * (v.playbackRate > 0 ? v.playbackRate : 1);
     let t = null;
     if (item.pausedAt != null) {
       // Paused: show that frame, silent, not playing. Never 'ended' or 'gone' (the engine keeps it).
@@ -359,46 +360,51 @@ export class Renderer {
    * Paused: pause the element at `paused` seconds (seek only if it drifted more than 0.1 s).
    * Play: continue from where it is (seek only if more than 0.25 s off the engine's position).
    */
-  applyTransport(item, w, cue) {
+  applyTransport(item, w) {
     if (Number.isFinite(w.at)) item.at = w.at;
     const was = item.pausedAt;
     item.pausedAt = isPaused(w) ? w.paused : null;
     const v = item.primary;
     if (!v || item.removed || item.failed || item.gone) return;
+    if (item.pausedAt == null && was == null) return; // playing and still playing: nothing to do
+    if (item.pausedAt == null) {
+      // The watchdog starts counting from now, not from before the pause.
+      item.lastMove = performance.now();
+      item.lastT = v.currentTime;
+    }
+    if (item.pausedAt != null && !v.paused) v.pause();
+    if (v.readyState >= 1) { this.followEngine(item); return; }
+    // No length yet. A resuming item does this itself in resumeFrom; otherwise wait for the metadata.
+    if (item.resumeAt != null || item.transportWait) return;
+    item.transportWait = true;
+    v.addEventListener('loadedmetadata', () => { item.transportWait = false; this.followEngine(item); }, { once: true });
+  }
+
+  /** Put a loaded clip where the engine says: paused at its frame, or playing from (now - at) * speed. */
+  followEngine(item) {
+    const v = item.primary;
+    if (!v || item.removed || item.failed || item.gone) return;
     if (item.pausedAt != null) {
       if (!v.paused) v.pause();
-      if (!(v.readyState >= 1)) {
-        // No length yet: seek once the metadata is in (the resume path does this itself).
-        if (!item.transportWait && item.resumeAt == null) {
-          item.transportWait = true;
-          v.addEventListener('loadedmetadata', () => { item.transportWait = false; this.applyTransport(item, { at: item.at, paused: item.pausedAt ?? undefined }, cue); }, { once: true });
-        }
-        return;
-      }
       const t = this.pausedTarget(item);
       if (Math.abs(v.currentTime - t) > 0.1) { try { v.currentTime = t; } catch { /* ignore */ } }
       return;
     }
-    if (was == null) return; // was not paused: nothing to do
-    // Play. The watchdog starts counting from now, not from before the pause.
-    item.lastMove = performance.now();
-    item.lastT = v.currentTime;
-    if (!(v.readyState >= 1)) { if (!item.ended && !item.transportWait) playSafe(v); return; }
+    if (item.ended && !v.loop) return; // a 'hold' clip on its last frame: play() would restart it from 0
     const d = v.duration;
     const speed = v.playbackRate > 0 ? v.playbackRate : 1;
     let t = Math.max(0, (Date.now() - item.at) / 1000) * speed;
-    let off;
+    let off = 0; // unknown length: just continue
     if (Number.isFinite(d) && d > 0) {
       if (v.loop) {
         t %= d;
         off = Math.abs(v.currentTime - t);
         off = Math.min(off, d - off); // around the loop point
       } else {
-        if (item.ended) return; // a 'hold' clip on its last frame: play() would restart it from 0
         t = Math.min(t, Math.max(0, d - 0.05)); // past the end: play the last moment so it ends (and reports) normally
         off = Math.abs(v.currentTime - t);
       }
-    } else off = 0; // unknown length: just continue
+    }
     if (off > 0.25) { try { v.currentTime = t; } catch { /* ignore */ } }
     playSafe(v);
   }
