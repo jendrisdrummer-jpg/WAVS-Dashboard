@@ -12,7 +12,6 @@
   --color-beam: #ff9a1f;
   --color-beam-deep: #e07f05;
   --color-tally: #ff3b30;
-  --color-pvw: #2fd36b; /* switcher preview green: only on the switcher */
 
   --font-display: var(--font-archivo), "Arial Narrow", sans-serif;
   --font-sans: var(--font-archivo), system-ui, sans-serif;
@@ -111,4 +110,3 @@
 .pgm-v { opacity: 0; }
 .pgm-v[data-on] { opacity: 1; }
 .tile[data-state="pgm"] { border-color: var(--color-tally); }
-.tile[data-state="pvw"] { border-color: var(--color-pvw); }

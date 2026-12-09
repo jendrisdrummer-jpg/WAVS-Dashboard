@@ -128,7 +128,6 @@ so a color change is a one-line edit in `globals.css`.
 | `beam` | `#FF9A1F` | Amber accent: primary buttons, the WAV\|S pipe, one highlighted word, focus rings |
 | `beam-deep` | `#E07F05` | Accent hover/pressed |
 | `tally` | `#FF3B30` | Only for "LIVE"/"REC"/program (PGM) indicators. Never decorative. |
-| `pvw` | `#2FD36B` | Switcher preview (PVW) tally only. Nowhere else. |
 
 Rules: one accent moment per screen. Text on `beam` uses `obsidian`. Large surfaces are never
 accent-colored. No glows or gradients in the accent; photo scrims are plain obsidian gradients.
@@ -266,11 +265,11 @@ read as fake and was dropped. Homepage order now:
    program, full screen, with a live multiview under it. Footage: one song, four synced angles from
    the owners (tight, wide, handheld, roaming), 60s, **no audio** (owners: video only, never push
    the sound). All eight videos play in sync (`sync()` realigns on drift); the tiles are the live
-   angles, not stills.
-   - Like a real switcher: tap a tile = preview (green), tap it again or **Cut** = program (red);
-     **Auto** = 0.7s dissolve. Keys 1–4, Enter, A.
-   - An **auto director** cuts on its own every 4–6s until the visitor touches anything, then
-     hands over ("You're directing"). Pause button always visible. Reduced motion: nothing autoplays.
+   angles, not stills. Red tally (`tally`) on the tile that's on air.
+   - **Simple on purpose** (owners, Dec 2026): no Cut/Auto buttons, no preview step, no
+     instructions. It switches itself fast (a cut every ~1.5–2.5s, some quick dissolves) so visitors
+     see several cuts before scrolling past. Clicking a tile (or keys 1–4) puts that angle on air
+     at once; auto switching resumes ~5s later. Only a small Pause button (needed for a11y).
    - Videos are `preload="none"`: nothing downloads until the section is on screen, and it all pauses
      off-screen. Weight: program 960x540 (~18 MB) on desktop, 640x360 (~9 MB) on phones via
      `<source media>`, tiles 384x216 (~4 MB).
