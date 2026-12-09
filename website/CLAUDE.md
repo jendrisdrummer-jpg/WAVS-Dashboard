@@ -133,23 +133,39 @@ so a color change is a one-line edit in `globals.css`.
 Rules: one accent moment per screen. Text on `beam` uses `obsidian`. Large surfaces are never
 accent-colored. No glows or gradients in the accent; photo scrims are plain obsidian gradients.
 
+### Design lineage: the WAV|S portal
+
+The owners rate the portal (portal.wavspro.com, repo `wavs-ops`, styles in `app/globals.css`) as the
+best UI they've had. The website borrows its thinking. The portal's idea is **production
+paperwork**: a call sheet and a hold board, pencil vs ink. On the website that means:
+
+- **Paperwork as layout:** sections open with a thick 3px rule and a wide heavy title (portal `.sec`);
+  lists read like a call sheet or run of show with big hanging times (portal `.item .t`).
+- **Pencil vs ink:** dashed outline = penciled in / not chosen, solid ink fill = confirmed / chosen
+  (portal `.chip.pen` / `.chip.ink`, `.slot`). Use it for toggles and choices.
+- **White paper on the dark stage:** forms and documents sit on a white `.paper`-style sheet with a
+  4px ink rule under the header (portal `.paperhd`), e.g. the quote request.
+- **One signal color, only where action is.** The portal uses red; the site uses amber the same way.
+- **Calm, dense, exact:** tabular numbers, short labels, no decoration a crew member would find fake.
+
 ### Typography
 
-One family, **Archivo** (variable, width axis), used at three widths. It's also the portal's
-font (portal.wavspro.com), so the two products feel like one brand.
+One family, **Archivo** (variable, width axis), the portal's font, at three widths.
 
 | Role | Utility | Notes |
 |---|---|---|
-| Display | `font-display-condensed` + `text-display-xl/lg/md` | Uppercase, `font-stretch: 75%`, weight 850, tight leading (0.84–0.9). Hero words, section heads. |
+| Display | `font-display-wide` + `text-display-xl/lg/md` | `font-stretch: 112%`, weight 800, tight tracking, sentence case (like portal titles). Hero, section titles, big times. |
+| Wordmark | `font-wordmark` | `font-stretch: 125%`, weight 800, the portal's brand mark. Pipe in `beam`. |
 | Body | default (`font-sans`) | Normal width, 16–18px, relaxed leading. Pull quotes: semibold, large, tight tracking. |
-| Labels | `label-wide` | `font-stretch: 125%`, bold, small, uppercase. Nav, buttons, captions, sub-titles. Not above every heading. |
+| Labels | `label-wide` | `font-stretch: 125%`, bold, small, uppercase. Nav, buttons, sub-titles. Sparingly. |
 
-Headlines get deliberate line breaks (`<br />`), not auto-wrap. Titles must fit their longest
-word ("INSTALLATION") at every breakpoint.
+`font-display-condensed` (75%, uppercase) remains available for a rare poster moment but is no
+longer the main display style. Headlines get deliberate line breaks (`<br />`). Titles must fit
+their longest word ("Installation") at every breakpoint.
 
 ### Shape & components
 
-- Square corners (`--radius-sm: 2px` max). No pill buttons, no rounded cards.
+- Square corners on buttons, photos and sheets. Rounded pills only for pencil/ink chips (as in the portal).
 - Primary button: solid `beam`, `label-wide`, obsidian text, hover to `bone`.
 - Secondary: underlined `ArrowLink` (bone, arrow shifts on hover/focus).
 - The `|` from WAV|S in amber is the one recurring graphic mark (wordmark, band separators).

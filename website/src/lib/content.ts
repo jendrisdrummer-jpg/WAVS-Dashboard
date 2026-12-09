@@ -112,3 +112,28 @@ export const metrics = [
   { value: "000+", label: "Operators trained", placeholder: true },
   { value: "00", label: "Years in production", placeholder: true },
 ];
+
+export const portalUrl = "https://portal.wavspro.com";
+
+/**
+ * "A show day" run of show, written like a call sheet.
+ * TODO(content): a typical day drafted from standard production practice; owners to confirm wording/times.
+ */
+export const showDay = {
+  placeholder: true,
+  before: [
+    { t: "−3 wk", what: "Advance call", note: "Your run of show, room, crowd and budget" },
+    { t: "−2 wk", what: "Site walk & plan", note: "Power, rigging points, sight lines, stage plot" },
+    { t: "−1 wk", what: "Quote signed", note: "Gear, crew and times locked in" },
+  ],
+  day: [
+    { t: "7:00a", what: "Crew call & load-in", note: "Truss, PA, LED, cable" },
+    { t: "11:00a", what: "Focus & line check", note: "Lights aimed, every input checked" },
+    { t: "2:00p", what: "Rehearsal", note: "Band, speakers, walk-ons, cues" },
+    { t: "5:30p", what: "Doors", note: "Walk-in music and slides" },
+    { t: "6:00p", what: "Show", note: "Mix, cameras, IMAG, stream" },
+    { t: "9:30p", what: "Strike & load-out", note: "Room back the way we found it" },
+  ],
+};
+
+export const quoteNeeds = ["Audio", "Lighting", "LED wall", "Cameras & IMAG", "Live stream", "Installation", "Training"];
