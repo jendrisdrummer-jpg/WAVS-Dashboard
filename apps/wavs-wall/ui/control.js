@@ -1506,11 +1506,9 @@ function renderLive() {
   }
   const nextId = nextSceneId();
   const lyrBad = lyricsBad(), lyrOk = lyricsAvailable();
-  let anyScene = false;
   for (const card of document.querySelectorAll('.cue[data-scene]')) {
     const k = (S.show.scenes || []).find((x) => x.id === card.dataset.scene);
     const v = Boolean(k && sceneIsLive(k));
-    if (v) anyScene = true;
     card.classList.toggle('live', v);
     card.classList.toggle('fired', Boolean(k && !v && L.scene?.id === k.id));
     card.classList.toggle('next', Boolean(k && k.id === nextId));

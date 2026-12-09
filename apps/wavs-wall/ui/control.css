@@ -916,3 +916,6 @@ body[data-wall="blk"] .cue .liveflag { background: #000; color: var(--live-color
 .binfoot { flex: none; display: flex; align-items: center; gap: var(--sp2); height: 36px; padding: 0 var(--sp3); background: var(--s3); color: var(--faint); }
 .binfoot .sizer { width: 110px; }
 .binfoot .search { margin: 0; width: 180px; flex: none; background: var(--field); }
+input.sizer { width: 130px; flex: none; }
+.cue.scene .lb .lyr, .cue.scene .lb .lyr.off, .cue.scene .lb .lyr.bad { left: auto; right: auto; top: auto; bottom: auto; }
+.pill-live { background: var(--live-color); color: #1a1000; }
