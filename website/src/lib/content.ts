@@ -98,13 +98,25 @@ export const testimonials = [
 
 /**
  * Selected work: named projects, each with the client's own words. Only facts we have: the event
- * name, the client, and their quote. TODO(content): confirm WYC24 is Wisconsin Youth Ministries'
- * event and that both clients are happy to be named as projects; add what we ran at each
- * (owners to supply) and a Meadowbrook photo.
+ * name, the client, the years, and their quote. Owners confirmed (Dec 2026): WYC is Wisconsin Youth
+ * Ministries' conference, we ran it in 2024 and 2025 and are booked for 2026, and both clients are
+ * happy to be named. TODO(content): what we ran at each, and a Meadowbrook photo.
  */
 export const work = [
-  { project: "WYC24", client: "Wisconsin Youth Ministries", kind: "Youth conference", testimonial: testimonials[0] },
-  { project: "Meadowbrook Church", client: "Meadowbrook Church", kind: "In-person & online", testimonial: testimonials[1] },
+  {
+    project: "WYC",
+    client: "Wisconsin Youth Ministries",
+    kind: "Youth conference",
+    years: "2024 · 2025 · back for 2026",
+    testimonial: testimonials[0],
+  },
+  {
+    project: "Meadowbrook Church",
+    client: "Meadowbrook Church",
+    kind: "In-person & online",
+    years: null as string | null,
+    testimonial: testimonials[1],
+  },
 ];
 
 export const marqueeDisciplines = [

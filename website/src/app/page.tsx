@@ -191,6 +191,7 @@ export default function Home() {
                   {w.client !== w.project && <> · {w.client}</>}
                 </p>
                 <h3 className="mt-3 font-display-wide text-display-md">{w.project}</h3>
+                {w.years && <p className="mt-3 text-lg text-bone/85 tabular-nums">{w.years}</p>}
                 <figure className="mt-6 border-t-[3px] border-bone pt-6">
                   <blockquote
                     className={

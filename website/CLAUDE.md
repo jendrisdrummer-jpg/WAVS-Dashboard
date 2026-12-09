@@ -287,8 +287,8 @@ read as fake and was dropped. Homepage order now:
    (`src/assets/portal/`): the request inbox and the client's quote page with a drawn signature.
    Rendered from the portal's own pages with clearly sample data (Sample Church, client@example.com)
    and the prices blurred, since we don't publish prices. Re-shoot them if the portal's look changes.
-6. **Selected work** (`work` in `content.ts`): named projects in the clients' own words (WYC24 /
-   Wisconsin Youth Ministries, Meadowbrook Church); these replace the separate testimonials. No
+6. **Selected work** (`work` in `content.ts`): named projects in the clients' own words (WYC /
+   Wisconsin Youth Ministries: 2024, 2025, booked for 2026; Meadowbrook Church; both OK'd by the owners); these replace the separate testimonials. No
    invented scope: add what we ran at each when the owners supply it. Meadowbrook is type only until
    there's a photo. Then the behind-the-scenes strip.
 7. **The ending**: crew photo, a big "Got a show coming up?", then the quote form with email and
