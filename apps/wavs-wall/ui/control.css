@@ -501,16 +501,6 @@ table.list tr.off td { opacity: .5; }
 .tb-check.has-err .badge { background: var(--danger); color: #fff; }
 .tb-check.has-warn .badge { background: var(--warn); color: #000; }
 .tb-check.is-ok .ic { color: var(--ok); }
-.modeseg { margin: 0 var(--sp2); border: 0; background: var(--s1); border-radius: var(--r2); padding: 2px; }
-.modeseg button { background: none; border: 0; border-radius: var(--r1); padding: var(--sp2) var(--sp3); gap: var(--sp2); font-weight: 600; font-size: var(--t2); white-space: nowrap; }
-.modeseg button.on { background: var(--s4); color: var(--text); }
-.modeseg button[data-m="show"].on { background: var(--sel); color: #fff; letter-spacing: .04em; }
-body.mode-show .toolbar { box-shadow: inset 0 -3px 0 var(--sel); }
-body.mode-show .edit-only, body.mode-show .bin { display: none !important; }
-body.mode-show .livepage .rows { padding-right: 0; }
-.locked { max-width: 520px; margin: 80px auto; text-align: center; display: flex; flex-direction: column; align-items: center; gap: var(--sp2); color: var(--dim); }
-.locked .btn { min-width: 220px; height: 40px; }
-.locked .ic svg { width: 40px; height: 40px; }
 
 /* Blackout and Test: test is a warning state (amber), never "selected" blue */
 .bigbtn.on:not(.black) { background: var(--warn); border-color: var(--warn); color: #000; }
@@ -639,7 +629,6 @@ body.dragging-media .addcue { border-color: var(--sel); color: var(--text); back
 }
 .tb { min-width: 52px; padding: var(--sp2) var(--sp2) var(--sp1); }
 @media (max-width: 1400px) { .showname { max-width: 150px; margin-right: var(--sp1); } .tb { min-width: 46px; font-size: 11px; } .tb-check span, .spill { font-size: 11px; } .spill { padding: 4px 7px; } .bigbtn.huge { min-width: 128px; } }
-.modeseg { flex-wrap: nowrap; }
 
 /* =====================================================================
    Group 3: the look. Panels are told apart by background steps, colour is a stripe plus a light tint.
@@ -717,11 +706,7 @@ details.adv .adv-body { grid-template-columns: 1fr; }
 .binhead .search { flex: 1 1 100px; max-width: 200px; }
 .binhead .binfilter { margin-left: auto; }
 #alertsFloat { top: auto; bottom: 72px; }
-.modeseg .sm { display: none; }
-.modeseg { flex: none; }
 @media (max-width: 1400px) {
-  .modeseg .lg { display: none; } .modeseg .sm { display: inline; }
-  .modeseg button { padding: var(--sp2) var(--sp2); }
   .tb { min-width: 42px; padding-left: var(--sp1); padding-right: var(--sp1); }
   .spills { margin: 0 var(--sp1); } .tb-check { padding: 0 var(--sp2); } .modeseg { margin: 0 var(--sp1); }
   .bigbtn { padding: 0 var(--sp3); }

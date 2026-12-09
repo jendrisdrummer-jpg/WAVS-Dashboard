@@ -327,17 +327,8 @@ const PAGES = [['live', 'Live', 'play'], ['screens', 'Screens', 'screens'], ['ly
 /** Fire-and-forget command from a button: errors are already toasted by cmd(). */
 const send = (name, ...args) => cmd(name, ...args).catch(() => {});
 
-/** Show mode locks editing (gear, drag, delete, add) so a stray click cannot change the service. Remembered on this computer. */
-const modeKey = 'wall.mode';
-S.mode = (() => { try { return localStorage.getItem(modeKey) === 'show' ? 'show' : 'edit'; } catch { return 'edit'; } })();
-const editing = () => S.mode !== 'show';
-function setMode(m) {
-  S.mode = m;
-  try { localStorage.setItem(modeKey, m); } catch { /* private mode */ }
-  if (m === 'show') { S.sel = null; S.selScene = null; closeMenu(); }
-  renderPage();
-}
-document.addEventListener('dragstart', (e) => { if (!editing()) e.preventDefault(); }, true);
+/** Old builds had a Show/Edit lock; forget its saved value so nothing can stay hidden. */
+try { localStorage.removeItem('wall.mode'); } catch { /* private mode */ }
 
 /** Wall state the operator must never misread: 'none' (no output window), 'blk' (blackout), 'test' (test pattern), 'live'. */
 const wallState = () => (!S.live ? 'live' : !S.live.outputs ? 'none' : S.live.blackout ? 'blk' : S.live.test ? 'test' : 'live');
@@ -352,11 +343,8 @@ function buildToolbar() {
   TB.test = h('button', { class: 'bigbtn', id: 'btnTest', title: 'Test pattern: show the screen layout on the wall. Press again to take it off.', onclick: () => send('test', 'toggle') }, ic('grid'), h('span', {}, 'Test'));
   TB.black = h('button', { class: 'bigbtn black huge', id: 'btnBlackout', title: 'Blackout: turn the whole wall black at once. Press again to bring it back.', onclick: () => send('blackout', 'toggle') }, ic('ban'), h('span', {}, 'Blackout'));
   TB.checkBtn = h('button', { class: 'tb-check', id: 'btnCheck', title: 'Check the show for problems before the service', onclick: () => openCheck() }, ic('check', 's'), h('span', {}, 'Check show'), TB.checkBadge = h('i', { class: 'badge' }));
-  TB.mode = h('div', { class: 'seg modeseg', id: 'modeSeg', title: 'Edit mode lets you change the show. Show mode locks editing so nothing changes by accident during the service.' },
-    h('button', { 'data-m': 'edit', onclick: () => setMode('edit') }, ic('sliders', 's'), 'Edit'),
-    h('button', { 'data-m': 'show', onclick: () => setMode('show') }, ic('lock', 's'), h('span', { class: 'lg' }, 'SHOW MODE'), h('span', { class: 'sm' }, 'SHOW')));
   bar.replaceChildren(showBtn, ...pageBtns, h('div', { class: 'grow' }), h('div', { class: 'offline-chip' }, 'Not connected to WAVS Wall'),
-    TB.checkBtn, TB.mode, h('div', { class: 'spills' }, light('output', 'Output'), light('pp', 'ProPresenter'), light('camera', 'Camera')),
+    TB.checkBtn, h('div', { class: 'spills' }, light('output', 'Output'), light('pp', 'ProPresenter'), light('camera', 'Camera')),
     TB.test, h('div', { class: 'sep wide' }), TB.black);
 }
 
@@ -365,8 +353,6 @@ function renderStatus(offline) {
   if (!TB.name) return;
   TB.bar.classList.toggle('offline', Boolean(S.offline));
   for (const [id, b] of Object.entries(TB.pages)) b.classList.toggle('on', id === S.page);
-  for (const b of TB.mode.children) b.classList.toggle('on', b.dataset.m === S.mode);
-  document.body.classList.toggle('mode-show', S.mode === 'show');
   if (!S.live || !S.show) return;
   TB.name.textContent = S.show.name;
   const L = S.live, pp = L.pp, src = S.show.lyrics.source;
@@ -520,12 +506,8 @@ function renderPage() {
   const scroller = () => document.getElementById('rows') || $main.firstElementChild;
   const scroll = scroller()?.scrollTop || 0;
   const pages = { live: pageLive, screens: pageScreens, lyrics: pageLyrics, triggers: pageTriggers, media: pageMedia, settings: pageSettings };
-  const lockedPage = () => h('div', { class: 'page' }, h('div', { class: 'locked' }, ic('lock', 'l'), h('h2', {}, 'Show mode is on'),
-    h('p', { class: 'hint' }, 'Setup pages are locked so nothing changes during the service. Switch to Edit mode to change screens, lyrics, triggers, media or settings.'),
-    h('button', { class: 'btn primary', onclick: () => setMode('edit') }, ic('sliders', 's'), 'Switch to Edit mode'),
-    h('button', { class: 'btn', onclick: () => go('live') }, 'Back to Live')));
-  $main.replaceChildren(S.mode === 'show' && S.page !== 'live' ? lockedPage() : (pages[S.page] || pageLive)());
-  document.body.classList.toggle('with-drawer', S.page === 'live' && editing() && Boolean(S.sel || S.selScene));
+  $main.replaceChildren((pages[S.page] || pageLive)());
+  document.body.classList.toggle('with-drawer', S.page === 'live' && Boolean(S.sel || S.selScene));
   queueMicrotask(() => { const sc = scroller(); if (sc) sc.scrollTop = scroll; });
   renderLive();
   renderStatus();
@@ -656,7 +638,7 @@ function gotoProblem(p) {
     el.classList.add('flash-me');
     setTimeout(() => el.classList.remove('flash-me'), 2200);
   };
-  if (editing()) { if (p.cueId && p.kind === 'cue') openInspector(p.cueId); else if (p.sceneId) openSceneInspector(p.sceneId); }
+  { if (p.cueId && p.kind === 'cue') openInspector(p.cueId); else if (p.sceneId) openSceneInspector(p.sceneId); }
   requestAnimationFrame(() => requestAnimationFrame(flash));
 }
 
@@ -707,7 +689,7 @@ function sidebar() {
   return h('aside', { class: 'side' },
     h('div', { class: 'sh' }, h('span', {}, 'Show')),
     h('div', { id: 'sideItems' }),
-    h('div', { class: 'sh', style: { marginTop: '8px' } }, h('span', {}, 'Shows'), h('button', { class: 'edit-only', title: 'New show, new folder, duplicate', 'aria-label': 'New show or folder', onclick: (e) => { const r = e.currentTarget.getBoundingClientRect(); const m = h('div', { class: 'menu', style: { left: `${r.left}px`, top: `${r.bottom + 4}px` } }, newMenuButtons()); closeMenu(); document.body.append(m); } }, ic('plus', 's'))),
+    h('div', { class: 'sh', style: { marginTop: '8px' } }, h('span', {}, 'Shows'), h('button', { title: 'New show, new folder, duplicate', 'aria-label': 'New show or folder', onclick: (e) => { const r = e.currentTarget.getBoundingClientRect(); const m = h('div', { class: 'menu', style: { left: `${r.left}px`, top: `${r.bottom + 4}px` } }, newMenuButtons()); closeMenu(); document.body.append(m); } }, ic('plus', 's'))),
     h('div', { id: 'sideShows' }));
 }
 function renderSideItems() {
@@ -731,7 +713,6 @@ function showItem(s) {
   b.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/show', s.slug); e.dataTransfer.effectAllowed = 'move'; });
   b.addEventListener('contextmenu', (e) => {
     e.preventDefault();
-    if (!editing()) return;
     const dests = [...(S.folders || [])].filter((f) => f !== s.folder).map((f) => ({ label: f, icon: 'folder', onclick: () => moveShow(s.slug, f) }));
     popMenu(e.clientX, e.clientY, [
       { label: 'Open', disabled: cur, onclick: () => openShow(s) },
@@ -749,7 +730,7 @@ function folderHead(name, count) {
   const hd = h('div', { class: `fold${open ? ' open' : ''}`, 'data-folder': name, title: 'Click to open or close. Right-click to delete an empty folder. Drop a show here to move it.' },
     h('button', { class: 'fold-main', onclick: () => { S.folderOpen[name] = !open; saveFolderOpen(); renderSideShows(); } }, ic('chevron', 's'), ic('folder', 's'), h('span', { class: 'nm' }, name), h('span', { class: 'n' }, count || '')),
     h('button', { class: 'fold-add', title: `New show in "${name}"`, 'aria-label': `New show in ${name}`, onclick: () => newShow(false, name) }, ic('plus', 's')));
-  hd.addEventListener('contextmenu', (e) => { e.preventDefault(); if (editing()) popMenu(e.clientX, e.clientY, [{ label: 'New show in this folder…', icon: 'plus', onclick: () => newShow(false, name) }, 'hr', { label: 'Delete folder', danger: true, onclick: () => deleteFolder(name) }]); });
+  hd.addEventListener('contextmenu', (e) => { e.preventDefault(); popMenu(e.clientX, e.clientY, [{ label: 'New show in this folder…', icon: 'plus', onclick: () => newShow(false, name) }, 'hr', { label: 'Delete folder', danger: true, onclick: () => deleteFolder(name) }]); });
   hd.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('text/show')) { e.preventDefault(); hd.classList.add('drop'); } });
   hd.addEventListener('dragleave', () => hd.classList.remove('drop'));
   hd.addEventListener('drop', (e) => { hd.classList.remove('drop'); const slug = e.dataTransfer.getData('text/show'); if (!slug) return; e.preventDefault(); e.stopPropagation(); moveShow(slug, name); });
@@ -806,9 +787,9 @@ function serviceBlock() {
   const list = S.show.scenes || [];
   const n = playable().length;
   const head = rowHead('Service', `${n} scene${n === 1 ? '' : 's'} · Space or → next, ← back`,
-    h('button', { class: 'xbtn edit-only', title: 'Add an empty scene', onclick: addScene }, ic('plus', 's'), 'Scene'),
-    h('button', { class: 'xbtn edit-only', title: 'Save what is on the wall right now as a scene', onclick: saveWallAsScene }, ic('plus', 's'), 'Save wall as scene'),
-    h('button', { class: 'xbtn edit-only', title: 'Add a section heading', onclick: addSection }, ic('plus', 's'), 'Section'));
+    h('button', { class: 'xbtn', title: 'Add an empty scene', onclick: addScene }, ic('plus', 's'), 'Scene'),
+    h('button', { class: 'xbtn', title: 'Save what is on the wall right now as a scene', onclick: saveWallAsScene }, ic('plus', 's'), 'Save wall as scene'),
+    h('button', { class: 'xbtn', title: 'Add a section heading', onclick: addSection }, ic('plus', 's'), 'Section'));
   const block = h('section', { class: 'rowblock r-scene', id: 'row-service' }, head);
   let grid = null, num = 0;
   list.forEach((k, i) => {
@@ -823,7 +804,7 @@ function serviceBlock() {
     }
   });
   if (!grid) { grid = h('div', { class: 'grid' }); block.append(grid); }
-  const end = h('button', { class: 'addcue edit-only', onclick: addScene, title: 'Add a scene, or drop one here to move it to the end' }, ic('plus'), n ? 'Add a scene' : 'Add your first scene', h('span', { class: 'dz-end' }, 'New scene at the end'), h('span', { style: { color: 'var(--faint)', fontSize: '11px' } }, 'or save the wall as one'));
+  const end = h('button', { class: 'addcue', onclick: addScene, title: 'Add a scene, or drop one here to move it to the end' }, ic('plus'), n ? 'Add a scene' : 'Add your first scene', h('span', { class: 'dz-end' }, 'New scene at the end'), h('span', { style: { color: 'var(--faint)', fontSize: '11px' } }, 'or save the wall as one'));
   end.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('text/scene')) e.preventDefault(); });
   end.addEventListener('drop', (e) => { const id = e.dataTransfer.getData('text/scene'); if (id) { e.preventDefault(); moveScene(id, null, 'before'); } });
   wireMediaDrop(end, () => ({ at: null, where: 'before' }), () => 'end');
@@ -882,10 +863,9 @@ async function deleteScene(id) {
   edit((s) => { s.scenes = (s.scenes || []).filter((x) => x.id !== id); }, { render: 'none' });
   if (S.selScene === id) closeInspector(); else renderPage();
 }
-/** Right-click menu on a scene or section tile (Edit mode only). */
+/** Right-click menu on a scene or section tile . */
 function sceneMenu(e, k) {
   e.preventDefault();
-  if (!editing()) return;
   const header = k.kind === 'header';
   popMenu(e.clientX, e.clientY, [
     ...(header ? [] : [{ label: 'Fire this scene', icon: 'play', onclick: () => send('scene', k.id) }]),
@@ -909,7 +889,7 @@ async function saveWallAsScene() {
 function sectionBar(k, cnt) {
   const bar = h('div', { class: `svchead${S.selScene === k.id ? ' sel' : ''}`, id: `row-${k.id}`, 'data-scene': k.id, draggable: true, style: { '--hc': k.color || 'var(--c-scene)' }, title: 'Drag to move this section. Gear or right-click to edit.' },
     h('span', { class: 'tag' }), h('b', {}, k.name), h('span', { class: 'meta' }, `${cnt} scene${cnt === 1 ? '' : 's'}`),
-    h('span', { class: 'dz-sec' }, 'New scene here'), h('div', { class: 'acts' }, h('button', { class: 'gear edit-only', title: 'Edit section', onclick: (e) => { e.stopPropagation(); openSceneInspector(k.id); } }, ic('sliders', 's'))));
+    h('span', { class: 'dz-sec' }, 'New scene here'), h('div', { class: 'acts' }, h('button', { class: 'gear', title: 'Edit section', onclick: (e) => { e.stopPropagation(); openSceneInspector(k.id); } }, ic('sliders', 's'))));
   bar.addEventListener('contextmenu', (e) => sceneMenu(e, k));
   bar.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/scene', k.id); e.dataTransfer.setData('text/header', '1'); });
   bar.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('text/scene')) e.preventDefault(); });
@@ -973,7 +953,7 @@ function sceneTile(k, num) {
     th,
     h('span', { class: 'liveflag' }, 'LIVE'), h('span', { class: 'nextflag' }, 'NEXT'), h('span', { class: 'failflag' }, 'FAILED'), h('span', { class: 'errmark' }),
     h('div', { class: 'lb' }, h('span', { class: 'num' }, num), h('span', { class: 'nm' }, k.name),
-      h('button', { class: 'gear edit-only', title: 'Edit scene', onclick: (e) => { e.stopPropagation(); openSceneInspector(k.id); } }, ic('sliders', 's'))));
+      h('button', { class: 'gear', title: 'Edit scene', onclick: (e) => { e.stopPropagation(); openSceneInspector(k.id); } }, ic('sliders', 's'))));
   card.addEventListener('click', onceClick(() => send('scene', k.id)));
   card.addEventListener('dblclick', (e) => e.preventDefault());
   card.addEventListener('contextmenu', (e) => sceneMenu(e, k));
@@ -1004,7 +984,7 @@ function lyricsBlock() {
   const meta = ly.source === 'off' ? 'turned off in Lyrics' : ly.source === 'capture' ? 'from capture card' : `from ProPresenter · ${targetName(ly.target)}`;
   const head = rowHead('Lyrics', meta,
     h('label', { class: 'sl' }, 'Opacity', h('input', { class: 'opac', type: 'range', min: 0, max: 100, value: Math.round(ly.opacity * 100), title: 'Lyrics opacity', oninput: (e) => edit((s) => { s.lyrics.opacity = Number(e.target.value) / 100; }, { render: 'none' }) })),
-    h('button', { class: 'chip edit-only', onclick: () => go('lyrics') }, 'Style…'),
+    h('button', { class: 'chip', onclick: () => go('lyrics') }, 'Style…'),
     ly.source === 'off' ? null : h('button', { class: 'xbtn', id: 'btnLyrics', title: 'Show or hide the lyrics on the wall', onclick: () => send('lyrics', 'toggle') }, on ? 'Hide lyrics' : 'Show lyrics'));
   const line = h('div', { class: 'lyrline', id: 'lyrLine' }, h('span', { class: 'grp', id: 'lyrGroup' }), h('span', { class: 'txt', id: 'lyricNow' }));
   return h('section', { class: 'rowblock r-lyrics', id: 'row-lyrics' }, head, line);
@@ -1050,7 +1030,7 @@ function laneBlock(l, idx) {
       h('div', { class: 'lane-acts' },
         h('label', { class: 'sl' }, 'Opacity', h('input', { class: 'opac', type: 'range', min: 0, max: 100, value: Math.round(l.opacity * 100), title: `${l.name} opacity`, oninput: (e) => edit((s) => { const x = s.layers.find((y) => y.id === l.id); if (x) x.opacity = Number(e.target.value) / 100; }, { render: 'none' }) })))),
     h('div', { class: 'lane-cues' }, cues.map((c, i) => cueTile(c, i, { mini: true })),
-      h('button', { class: 'addcue mini edit-only', title: 'Add a cue to this layer, or drop media here', onclick: () => addCueDialog(l.id) }, ic('plus', 's'), 'Add')));
+      h('button', { class: 'addcue mini', title: 'Add a cue to this layer, or drop media here', onclick: () => addCueDialog(l.id) }, ic('plus', 's'), 'Add')));
   lane.addEventListener('dragover', (e) => { if (canDrop(e.dataTransfer)) { e.preventDefault(); lane.classList.add('drop'); } });
   lane.addEventListener('dragleave', (e) => { if (!lane.contains(e.relatedTarget)) lane.classList.remove('drop'); });
   lane.addEventListener('drop', (e) => { lane.classList.remove('drop'); dropOnLayer(l.id, e); });
@@ -1062,7 +1042,7 @@ function dropPayload(dt) {
   const p = { files: [...dt.files], lib: dt.getData('text/lib'), mediaId: dt.getData('text/media'), fresh: dt.getData('text/new'), cam: dt.getData('text/cam') };
   return p.files.length || p.lib || p.mediaId || p.fresh || p.cam ? p : null;
 }
-const canDrop = (dt) => editing() && ['Files', 'text/lib', 'text/media', 'text/new', 'text/cam'].some((t) => dt.types.includes(t));
+const canDrop = (dt) => ['Files', 'text/lib', 'text/media', 'text/new', 'text/cam'].some((t) => dt.types.includes(t));
 /** Turn a drop into cue settings (uploading, or adding the library file to this show first). Resolves to a list. */
 async function resolveDrop(p) {
   if (p.files.length) return (await uploadFiles(p.files)).map((m) => ({ kind: 'media', mediaId: m.id, name: m.name }));
@@ -1291,10 +1271,10 @@ function cueTile(c, idx, { mini = false } = {}) {
     cueThumb(c), mini ? null : ico, tgt && !mini ? h('span', { class: 'tgt' }, tgt) : null, dur,
     h('span', { class: 'liveflag' }, 'LIVE'), h('span', { class: 'failflag' }, 'FAILED'), h('span', { class: 'errmark' }), h('div', { class: 'prog' }, h('i')),
     h('div', { class: 'lb' }, h('span', { class: 'num' }, idx + 1), h('span', { class: 'nm' }, c.name),
-      h('button', { class: 'gear edit-only', title: 'Settings for this cue', onclick: (e) => { e.stopPropagation(); openInspector(c.id); } }, ic('sliders', 's'))));
+      h('button', { class: 'gear', title: 'Settings for this cue', onclick: (e) => { e.stopPropagation(); openInspector(c.id); } }, ic('sliders', 's'))));
   card.addEventListener('click', onceClick(() => send('fire', c.id)));
   card.addEventListener('dblclick', (e) => e.preventDefault());
-  card.addEventListener('contextmenu', (e) => { e.preventDefault(); if (editing()) openInspector(c.id); });
+  card.addEventListener('contextmenu', (e) => { e.preventDefault(); openInspector(c.id); });
   // Drag to reorder within a layer.
   card.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/cue', c.id); card.classList.add('dragging'); });
   card.addEventListener('dragend', () => card.classList.remove('dragging'));
@@ -1352,11 +1332,11 @@ async function clearEverything() {
   if (wallIsMoving() && !(await askConfirm({ title: 'Clear everything?', label: 'A video or camera is on the wall right now. It will be cut.', okLabel: 'Clear everything', danger: true, safe: true }))) return;
   send('clear', 'all');
 }
-/** Panic: press and hold 1 s (mouse, touch or Space/Enter). The fill shows progress; letting go early does nothing. */
-const PANIC_HOLD_MS = 1000;
+/** Panic: press and hold ½ s (mouse, touch or Space/Enter). The fill shows progress; letting go early does nothing. */
+const PANIC_HOLD_MS = 500;
 function panicButton() {
   const fill = h('i', { class: 'pfill' });
-  const hint = h('span', { class: 'phint' }, 'Hold 1 s');
+  const hint = h('span', { class: 'phint' }, 'Hold');
   const b = h('button', { class: 'panic', id: 'btnPanic', title: 'Panic: hold for a moment to take everything off the wall, turn Blackout and Test off. Lyrics are not touched.' }, fill, ic('rotate'), h('span', { class: 'plabel' }, 'Panic reset'), hint);
   let timer = null;
   const stop = () => { clearTimeout(timer); timer = null; b.classList.remove('holding'); };
@@ -1489,9 +1469,9 @@ function bin() {
     h('button', { class: S.libFilter === id ? 'on' : '', 'data-f': id, onclick: () => { S.libFilter = id; for (const b of filter.children) b.classList.toggle('on', b.dataset.f === id); renderBinItems(); } }, label)));
   const search = h('label', { class: 'search', id: 'binSearch' }, ic('search', 's'), h('input', { placeholder: 'Search media', value: S.binQ, oninput: (e) => { S.binQ = e.target.value; renderBinItems(); } }));
   const items = h('div', { class: 'binitems', id: 'binItems' });
-  items.addEventListener('dragover', (e) => { if (editing() && e.dataTransfer.types.includes('Files')) { e.preventDefault(); items.classList.add('drop'); } });
+  items.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); items.classList.add('drop'); } });
   items.addEventListener('dragleave', () => items.classList.remove('drop'));
-  items.addEventListener('drop', async (e) => { items.classList.remove('drop'); if (!editing() || !e.dataTransfer.files.length) return; e.preventDefault(); await uploadFiles([...e.dataTransfer.files]); renderBinItems(); });
+  items.addEventListener('drop', async (e) => { items.classList.remove('drop'); if (!e.dataTransfer.files.length) return; e.preventDefault(); await uploadFiles([...e.dataTransfer.files]); renderBinItems(); });
   const fold = h('button', { class: 'binfold', title: 'Show or hide the media bin', onclick: () => { S.binOpen = !S.binOpen; localStorage.setItem('wall.bin', S.binOpen ? '1' : '0'); document.getElementById('bin').classList.toggle('closed', !S.binOpen); } }, ic('chevron', 's'));
   return h('div', { class: `bin${S.binOpen ? '' : ' closed'}`, id: 'bin' }, h('div', { class: 'binhead' }, fold, tabs, h('span', { class: 'drophint', id: 'binHint' }), filter, search), items);
 }
@@ -1574,7 +1554,7 @@ function libTile(it) {
   if (it.inShow) th.append(h('span', { class: 'inshow', title: 'In this show' }));
   const t = h('div', { class: `mi lib${it.inShow ? ' in' : ''}`, 'data-file': it.file, title: `${it.name}${it.inShow ? ' (in this show)' : ''}\nDrag onto a layer or a scene. Right-click for more.`, draggable: true }, th, h('div', { class: 'nm' }, it.name));
   t.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/lib', it.file); if (it.inShow) e.dataTransfer.setData('text/media', it.inShow); e.dataTransfer.effectAllowed = 'copy'; });
-  t.addEventListener('contextmenu', (e) => { e.preventDefault(); if (editing()) libMenu(e.clientX, e.clientY, it); });
+  t.addEventListener('contextmenu', (e) => { e.preventDefault(); libMenu(e.clientX, e.clientY, it); });
   return t;
 }
 function libMenu(x, y, it) {
@@ -1685,13 +1665,11 @@ async function uploadFiles(files) {
 
 // ------------------------------------------------------------------ inspector
 function openInspector(id) {
-  if (!editing()) return;
   S.sel = id;
   S.selScene = null;
   renderPage();
 }
 function openSceneInspector(id, { focus = false } = {}) {
-  if (!editing()) return;
   if (S.draftScene && S.draftScene.id !== id) dropEmptyDraft();
   S.selScene = id;
   S.sel = null;
