@@ -5,7 +5,8 @@ import { switcherAngles } from "@/lib/media";
  * "Take the switcher": every angle plays at once, in sync; picking a camera puts it on program
  * (red tally), like the video switcher at a show. Radio buttons + CSS do the cutting, so it works
  * before JavaScript loads and with the keyboard (arrow keys move between cameras).
- * TODO(content): placeholder angles are three different shows; swap for real synced multicam.
+ * The angles are ~18 MB together, so they don't autoplay: VideoGroup starts them (all at once, in
+ * sync) when the section comes into view, and nothing downloads before that.
  */
 export function MultiCam() {
   const n = switcherAngles.length;
@@ -21,7 +22,7 @@ export function MultiCam() {
       </div>
 
       {/* Program monitor */}
-      <div className="relative mt-10 aspect-[4/5] overflow-hidden bg-black sm:aspect-video">
+      <div className="relative mt-10 aspect-video overflow-hidden bg-black">
         {switcherAngles.map((c, i) => (
           <video
             key={c.src}
@@ -30,11 +31,10 @@ export function MultiCam() {
             style={{ objectPosition: c.pos }}
             src={c.src}
             poster={c.poster}
-            autoPlay
             muted
             loop
             playsInline
-            preload="metadata"
+            preload="none"
             aria-label={c.alt}
           />
         ))}
@@ -51,7 +51,7 @@ export function MultiCam() {
       {/* Multiview: the camera buttons */}
       <fieldset className="mt-3">
         <legend className="sr-only">Camera on program</legend>
-        <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
+        <div className={"grid grid-cols-2 gap-3 " + (n === 4 ? "sm:grid-cols-4" : "sm:grid-cols-3")}>
           {switcherAngles.map((c, i) => (
             <label
               key={c.src}
@@ -60,7 +60,7 @@ export function MultiCam() {
               <input type="radio" name="cam" id={`cam-${i}`} defaultChecked={i === 0} className="sr-only" />
               {/* eslint-disable-next-line @next/next/no-img-element -- video poster frames from /public */}
               <img src={c.poster} alt="" className="h-full w-full object-cover opacity-80" style={{ objectPosition: c.pos }} />
-              <span className="label-wide absolute bottom-2 left-2 text-bone [text-shadow:0_1px_3px_#000]">{c.label}</span>
+              <span className="label-wide absolute bottom-2 left-2 text-[0.65rem] text-bone [text-shadow:0_1px_3px_#000] sm:text-xs">{c.label}</span>
             </label>
           ))}
         </div>

@@ -177,7 +177,7 @@ their longest word ("Installation") at every breakpoint.
 - Current files are 1600px web copies; replace with full-resolution originals before launch
   (especially the hero).
 - Still needed: permanent-install photos (finished church/auditorium/school systems), training
-  sessions, more audio (FOH console, PA), LED wall shots, a horizontal hero reel, synced multicam angles.
+  sessions, more audio (FOH console, PA), LED wall shots, a horizontal hero reel.
 
 ## Working with the portal (quote requests)
 
@@ -264,9 +264,9 @@ read as fake and was dropped. Homepage order now:
 3. What we do (editorial service rows).
 4. **Take the switcher** (`MultiCam`): every angle plays in sync; picking a camera puts it on program
    with a red tally. Radios + CSS do the cutting (works without JS, keyboard via arrow keys);
-   `VideoGroup` keeps angles in sync and pauses off-screen. TODO(content): real synced multicam
-   angles from one moment (2–4 cameras, horizontal 1080p, ideally ATEM ISO recordings). Today it
-   uses three different shows as placeholder "cameras".
+   `VideoGroup` starts them only when the section scrolls into view (they're ~18 MB), keeps them in
+   sync and pauses off-screen. Footage: one song, four synced angles from the owners (tight, wide,
+   handheld, roaming), 60s, 960x540, **no audio** (owners: video only, never push the sound).
 5. How a show comes together (Ask. Plan. Sign. Show.)
 6. Testimonials, photo strip, crew photo + quote form (sends to the portal).
 

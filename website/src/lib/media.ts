@@ -1,8 +1,7 @@
 /**
  * WAV|S show footage (public/media). The client OK'd using these on the site (Dec 2026).
  * All three are vertical phone clips, so the hero shows them side by side on desktop and one
- * full-screen on phones. TODO(content): swap in a horizontal reel after the next event, and real
- * synced multicam angles for the switcher (same moment, 2–4 cameras, horizontal 1080p).
+ * full-screen on phones. TODO(content): swap in a horizontal reel after the next event.
  */
 export type Clip = { src: string; poster: string; alt: string; label: string; pos: string };
 
@@ -33,5 +32,21 @@ export const clips = {
 /** Hero order on desktop (left to right). The middle one is the one phones see. */
 export const heroClips: Clip[] = [clips.worship, clips.camp, clips.beams];
 
-/** Switcher angles. Placeholder: three different shows until real multicam angles arrive. */
-export const switcherAngles: Clip[] = [clips.worship, clips.camp, clips.beams];
+/**
+ * Switcher angles: one song, four cameras, recorded in sync (same length, same start).
+ * Sound stripped on purpose: video only. Encoded 960x540, H.264, no audio, +faststart.
+ */
+const angle = (n: number, role: string, alt: string): Clip => ({
+  src: `/media/multicam/angle-${n}.mp4`,
+  poster: `/media/multicam/angle-${n}.jpg`,
+  alt,
+  label: `CAM ${n} · ${role}`,
+  pos: "50% 50%",
+});
+
+export const switcherAngles: Clip[] = [
+  angle(1, "Tight", "Tight shot of two singers at the front of the stage, LED tubes and truss behind them"),
+  angle(2, "Wide", "Wide shot of the whole stage: the band and singers in a line under LED tubes, crowd in silhouette"),
+  angle(3, "Handheld", "Handheld camera moving between the singers on stage"),
+  angle(4, "Roaming", "Roaming camera on the keys and drums, then from behind the singers looking out at the crowd"),
+];

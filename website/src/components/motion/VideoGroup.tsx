@@ -29,7 +29,10 @@ export function VideoGroup({ control = false, sync = false, label = "Video" }: {
       queueMicrotask(() => setPlaying(false));
     }
 
-    const seen = new IntersectionObserver(([e]) => (e.isIntersecting && wanted.current ? play() : pause()), { threshold: 0.1 });
+    const seen = new IntersectionObserver(([e]) => (e.isIntersecting && wanted.current ? play() : pause()), {
+      threshold: 0.1,
+      rootMargin: "200px 0px", // start loading just before it scrolls into view
+    });
     seen.observe(section);
 
     // Keep multicam angles on the same frame: line everything up to the angle on program.
@@ -41,7 +44,7 @@ export function VideoGroup({ control = false, sync = false, label = "Video" }: {
       });
     };
     section.addEventListener("change", align);
-    const timer = sync ? setInterval(align, 4000) : undefined;
+    const timer = sync ? setInterval(align, 2000) : undefined;
 
     const onToggle = (e: Event) => {
       wanted.current = (e as CustomEvent<boolean>).detail;
