@@ -942,3 +942,9 @@ input.sizer { width: 130px; flex: none; }
   background: #000c linear-gradient(90deg, transparent 5px, var(--live-color) 5px 8px, transparent 8px 12px, var(--live-color) 12px 15px, transparent 15px); }
 .cue.scene.paused::after { right: 6px; top: 6px; }
 .cue.scene .lb { flex-wrap: wrap; }
+/* Narrow tiles (portrait walls): the name gets the whole label row; NEXT moves onto the thumbnail's top-right corner */
+.cue.scene { container-type: inline-size; }
+@container (max-width: 190px) {
+  .cue.scene.next:not(.live) .nextflag { position: absolute; top: 6px; right: 6px; background: #000b; z-index: 5; }
+  .cue.scene.paused::after { top: 30px; }
+}
