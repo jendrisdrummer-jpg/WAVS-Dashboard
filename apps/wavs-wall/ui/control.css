@@ -891,7 +891,7 @@ body[data-wall="blk"] .cue .liveflag { background: #000; color: var(--live-color
 .rtpane { padding: var(--sp3); }
 .rtpane[hidden] { display: none; }
 .rtpane .master { margin: 0; }
-.ld { display: grid; grid-template-columns: 22px 78px minmax(0, 1fr) auto; gap: var(--sp2); align-items: center; padding: 5px 0; border-bottom: 1px solid var(--s3); }
+.ld { display: grid; grid-template-columns: 22px 78px minmax(0, 1fr) auto auto; gap: var(--sp2); align-items: center; padding: 5px 0; border-bottom: 1px solid var(--s3); }
 .ld b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ld .ldwhat { color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t2); }
 .ld.on .ldwhat { color: var(--text); }
@@ -926,3 +926,18 @@ input.sizer { width: 130px; flex: none; }
 /* Short thumbnails (very wide walls): the empty-scene hint goes on one line */
 .comp .mix-empty { flex-direction: row; gap: var(--sp1); }
 @container (min-height: 90px) { .comp .mix-empty { flex-direction: column; } }
+
+/* ---------- pause / play ---------- */
+.transport .ppbtn { color: var(--text); }
+.transport .ppbtn .ic svg { width: 24px; height: 24px; fill: currentColor; }
+.transport .ppbtn.on { background: var(--live-color); color: #1a1000; }
+.transport .ppbtn.on:hover:not(:disabled) { background: var(--live-color); color: #1a1000; }
+.paused-label { display: inline-flex; align-items: center; gap: 4px; font-size: var(--t2); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--live-color); }
+.paused-label[hidden] { display: none; }
+.transport.paused .tr1 .trl, .transport.paused .tr1 .rem { color: var(--live-color); }
+.ppl { display: inline-flex; align-items: center; padding: 2px 8px; }
+.ppl.on { background: var(--live-color); color: #1a1000; }
+.ppl-gap { display: block; }
+.cue.paused::after { content: ""; position: absolute; right: 8px; top: 8px; z-index: 6; width: 20px; height: 20px; border-radius: 4px; pointer-events: none;
+  background: #000c linear-gradient(90deg, transparent 5px, var(--live-color) 5px 8px, transparent 8px 12px, var(--live-color) 12px 15px, transparent 15px); }
+.cue.scene.paused::after { right: 6px; top: 6px; }

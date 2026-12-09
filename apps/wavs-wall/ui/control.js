@@ -543,6 +543,11 @@ const layersOf = () => S.show.layers || [];
 const layerById = (id) => layersOf().find((l) => l.id === id);
 const lcol = (id) => LCOLS[Math.max(0, layersOf().findIndex((l) => l.id === id)) % LCOLS.length];
 const liveEntries = (id) => { const v = S.live.layers[id]; return Array.isArray(v) ? v : v ? [v] : []; };
+/** A video/audio entry the operator paused (engine sets entry.paused = seconds into the clip). */
+const isPausedEntry = (e) => typeof e?.paused === 'number';
+const layerPaused = (id) => { const es = liveEntries(id); return es.length > 0 && es.some(isPausedEntry); };
+/** Layers that have a video or audio clip on them (the only ones play/pause means anything for). */
+const layerHasClip = (id) => liveEntries(id).some((e) => { const c = cueById(e.cueId); const m = c?.kind === 'media' ? mediaById(c.mediaId) : null; return Boolean(m && (m.kind === 'video' || m.kind === 'audio')); });
 const isOnLayer = (layerId, cueId) => liveEntries(layerId).some((e) => e.cueId === cueId);
 const playable = () => (S.show.scenes || []).filter((k) => k.kind !== 'header');
 
@@ -1385,9 +1390,10 @@ function rightPanel() {
   TR.root = h('div', { class: 'transport idle' },
     TR.name = h('div', { class: 'trname' }, 'No video playing'),
     h('div', { class: 'bar' }, TR.bar = h('i')),
-    h('div', { class: 'tr1' }, TR.el = h('span', { class: 'trl' }, '--:--'), TR.rem = h('span', { class: 'rem trr' }, '--:--')),
+    h('div', { class: 'tr1' }, TR.el = h('span', { class: 'trl' }, '--:--'), TR.pl = h('span', { class: 'paused-label', hidden: true }, ic('pause', 's'), 'Paused'), TR.rem = h('span', { class: 'rem trr' }, '--:--')),
     h('div', { class: 'trbtns' },
       TR.restart = h('button', { title: 'Play this clip again from the start', 'aria-label': 'Restart', onclick: () => { const t = timedClip(); if (t) send('fire', t.cue.id, { layer: t.layer }); } }, ic('rotate', 'l')),
+      TR.pp = h('button', { class: 'ppbtn', title: 'Pause or play this clip', 'aria-label': 'Pause', onclick: () => { const t = timedClip(); if (t) send('playpause', t.layer); } }, ic('pause', 'l')),
       TR.next = h('button', { title: 'Skip to the next cue on this layer', 'aria-label': 'Skip', onclick: () => { const t = timedClip(); if (t) send('next', t.layer, 1); } }, ic('skip', 'l'))));
   const clears = [{ id: 'lyrics', name: 'Lyrics', icon: 'type', n: '' }, ...layersOf().map((l, i) => ({ id: l.id, name: l.name, icon: layerIcon(l), n: i + 1 }))];
   const strip = h('div', { class: 'clearstrip' },
@@ -1421,6 +1427,7 @@ function renderLayerDetails() {
     return h('div', { class: `ld${names.length ? ' on' : ''}`, style: { '--lc': lcol(l.id) } },
       h('span', { class: 'lnum' }, i + 1), h('b', {}, l.name),
       h('span', { class: 'ldwhat' }, names.length ? names.join(', ') : 'empty'),
+      layerHasClip(l.id) ? h('button', { class: `xbtn ppl${layerPaused(l.id) ? ' on' : ''}`, title: layerPaused(l.id) ? `Play ${l.name}` : `Pause ${l.name}`, 'aria-label': layerPaused(l.id) ? `Play ${l.name}` : `Pause ${l.name}`, onclick: () => send('playpause', l.id) }, ic(layerPaused(l.id) ? 'play' : 'pause', 's')) : h('span', { class: 'ppl-gap' }),
       h('button', { class: 'xbtn', disabled: !names.length || null, onclick: () => send('clear', l.id) }, 'Clear'));
   }));
 }
@@ -1500,6 +1507,14 @@ function updateTransport() {
   TR.bar.style.width = tc?.known ? `${Math.min(100, (tc.t.t / tc.t.d) * 100)}%` : '0';
   TR.bar.parentElement.classList.toggle('unknown', Boolean(tc) && !tc.known);
   TR.restart.disabled = !tc || Boolean(tc.cue.loop);
+  const paused = Boolean(tc) && layerPaused(tc.layer);
+  TR.root.classList.toggle('paused', paused);
+  TR.pp.disabled = !tc;
+  TR.pp.replaceChildren(ic(paused ? 'play' : 'pause', 'l'));
+  TR.pp.title = paused ? 'Play: carry on from where it stopped' : 'Pause: freeze this clip on the wall';
+  TR.pp.setAttribute('aria-label', paused ? 'Play' : 'Pause');
+  TR.pp.classList.toggle('on', paused);
+  TR.pl.hidden = !paused;
   TR.next.disabled = !tc;
 }
 
@@ -1512,6 +1527,7 @@ function renderLive() {
   const failId = L.mediaError?.cueId || null;
   for (const card of document.querySelectorAll('.cue[data-cue]')) {
     card.classList.toggle('live', isOnLayer(card.dataset.layer, card.dataset.cue));
+    card.classList.toggle('paused', liveEntries(card.dataset.layer).some((e) => e.cueId === card.dataset.cue && isPausedEntry(e)));
     card.classList.toggle('failed', Boolean(failId && card.dataset.cue === failId));
   }
   const nextId = nextSceneId();
@@ -1520,6 +1536,7 @@ function renderLive() {
     const k = (S.show.scenes || []).find((x) => x.id === card.dataset.scene);
     const v = Boolean(k && sceneIsLive(k));
     card.classList.toggle('live', v);
+    card.classList.toggle('paused', Boolean(v && k && sceneCues(k).some((c) => liveEntries(c.layer).some((e) => e.cueId === c.id && isPausedEntry(e)))));
     card.classList.toggle('fired', Boolean(k && !v && L.scene?.id === k.id));
     card.classList.toggle('next', Boolean(k && k.id === nextId));
     card.classList.toggle('failed', Boolean(k && failId && L.scene?.id === k.id && sceneCues(k).some((c) => c.id === failId)));
