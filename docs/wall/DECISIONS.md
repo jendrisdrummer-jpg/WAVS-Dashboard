@@ -16,3 +16,6 @@
 
 ## Dec 9: no Show/Edit lock; Panic hold 0.5 s
 The crew are experienced ProPresenter 7 operators, not first-time volunteers. Like ProPresenter 7, there is no operator lock: everything stays available. Design for "easy to figure out for someone who knows ProPresenter 7". Panic stays hold-to-fire at 0.5 s. Removing media from a show keeps its cues and marks them missing (as ProPresenter does with missing media); Check show lists them.
+
+## Dec 9: ProPresenter 7 layout and live outline
+The control page follows ProPresenter 7's main window (user's screenshots): icon-over-label toolbar with status dots, Library/Playlist-style left column, continuous playlist with section header bars and slide-style scene tiles, preview with a vertical clear strip and round Clear All, transport under the preview, media bin with a source list. The scene on the wall gets ProPresenter's orange outline; the next scene a subtle marker. Red is for errors, danger, FAILED, Blackout and no output only.
