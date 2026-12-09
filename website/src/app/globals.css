@@ -110,3 +110,47 @@
 .pgm-v { opacity: 0; }
 .pgm-v[data-on] { opacity: 1; }
 .tile[data-state="pgm"] { border-color: var(--color-tally); }
+
+/* How a show comes together: the active step (data-active, set by lib/steps.ts) is lit, the rest
+   dim, and its picture shows in the sticky panel. Wide screens only; phones show every step plainly. */
+@media (min-width: 64rem) {
+  [data-steps] .step { opacity: 0.32; transition: opacity 0.4s var(--ease-out-expo); }
+  [data-steps][data-active="0"] [data-step="0"],
+  [data-steps][data-active="1"] [data-step="1"],
+  [data-steps][data-active="2"] [data-step="2"],
+  [data-steps][data-active="3"] [data-step="3"] { opacity: 1; }
+}
+[data-steps] .step-shot { opacity: 0; transition: opacity 0.5s linear; }
+[data-steps][data-active="0"] [data-shot="0"],
+[data-steps][data-active="1"] [data-shot="1"],
+[data-steps][data-active="2"] [data-shot="2"],
+[data-steps][data-active="3"] [data-shot="3"] { opacity: 1; }
+
+/* Live call sheet beside the quote form (lib/callsheet.ts). Pencil (dashed) until sent, then ink. */
+[data-cs][data-empty] { color: var(--color-ash); }
+.cs-need { color: var(--color-ash); }
+.cs-need[data-on] { color: var(--color-bone); }
+.cs-need .cs-on { display: none; color: var(--color-bone); }
+.cs-need[data-on] .cs-on { display: inline; }
+.cs-need[data-on] .cs-off { display: none; }
+.cs-ink { display: none; }
+[data-sent] .cs-pencil { display: none; }
+[data-sent] .cs-ink { display: block; }
+[data-sent] .cs-box { border-style: solid; border-color: var(--color-bone); background: var(--color-bone); color: var(--color-obsidian); }
+[data-sent] .cs-box span { color: var(--color-obsidian); }
+.cs-stamp { opacity: 0; transform: rotate(-7deg) scale(1.6); }
+[data-sent] .cs-stamp { animation: cs-stamp 0.32s cubic-bezier(0.22, 1, 0.36, 1) 0.15s forwards; }
+@keyframes cs-stamp { to { opacity: 1; transform: rotate(-7deg) scale(1); } }
+
+/* On-air bar: drops in after the hero; a red tally light marks the section you're reading. */
+.onair { transform: translateY(-100%); transition: transform 0.3s var(--ease-out-expo); }
+.onair[data-show] { transform: none; }
+.tally-dot { display: inline-block; width: 0.5rem; height: 0.5rem; background: var(--color-tally); opacity: 0; transition: opacity 0.15s linear; }
+.onair-link[data-on] { color: var(--color-bone); }
+.onair-link[data-on] .tally-dot,
+.onair[data-live] .tally-mobile { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  [data-steps] .step, [data-steps] .step-shot, .onair, .tally-dot { transition: none; }
+  [data-sent] .cs-stamp { animation: none; opacity: 1; transform: rotate(-7deg); }
+}

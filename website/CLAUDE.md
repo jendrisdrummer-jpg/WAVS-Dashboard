@@ -260,7 +260,7 @@ read as fake and was dropped. Homepage order now:
 1. **Hero reel** (`HeroReel`): show video plays on load, no intro delay. Owners want video
    playing at the top. Today: three vertical phone clips side by side on desktop, the middle one
    full-screen on phones. TODO(content): a horizontal reel after the next event (then one `<video>`).
-2. **The switcher** (`Switcher`, logic in `src/lib/switcher.ts`, mounted by `SwitcherInit`), right
+2. **The switcher** (`Switcher`, logic in `src/lib/switcher.ts`), right
    under the hero: owners wanted it in visitors' hands early, but second, not first. A real show on
    program, full screen, with a live multiview under it. Footage: one song, four synced angles from
    the owners (tight, wide, handheld, roaming), 60s, **no audio** (owners: video only, never push
@@ -276,8 +276,24 @@ read as fake and was dropped. Homepage order now:
    - Plain DOM, no React state per frame, so the same code runs in the static preview export.
 3. **Type band** (`TypeBand`): big solid readable type, CSS marquee. No photos inside letters (hard to read).
 4. What we do (editorial service rows).
-5. How a show comes together (Ask. Plan. Sign. Show.)
-6. Testimonials, photo strip, crew photo + quote form (sends to the portal).
+5. **How a show comes together** (Ask. Plan. Sign. Show., `src/lib/steps.ts`): on wide screens the
+   steps scroll past a sticky picture that follows the step in the middle of the screen (others dim);
+   phones show each picture under its step. No scroll-jacking. Ask and Sign show the **real portal**
+   (`src/assets/portal/`): the request inbox and the client's quote page with a drawn signature.
+   Rendered from the portal's own pages with clearly sample data (Sample Church, client@example.com)
+   and the prices blurred, since we don't publish prices. Re-shoot them if the portal's look changes.
+6. Testimonials, photo strip, crew photo + quote form (sends to the portal). Beside the form (wide
+   screens) a **live call sheet** (`src/lib/callsheet.ts`) fills in from what's typed and ticked:
+   event, client, dates (with day count), venue, crowd, departments "on the call". Status Blank →
+   Draft (dashed, pencil) → Received (solid, ink) with an "On our desk" stamp, only once the portal
+   has the request. Nothing invented: no prices, no gear lists.
+
+**On-air bar** (`OnAirBar`, `src/lib/onair.ts`): drops in once the hero is scrolled past; a red
+`tally` square marks the section you're reading (Services, Our Work, Our Team, Contact), like the
+tally on a live camera. Phones show the section name beside it.
+
+All interactive pieces are plain DOM code started by `initIslands()` (`src/lib/islands.ts`, mounted
+once by `<Islands />` at the end of the page), so the static preview export runs exactly the same code.
 
 Videos live in `public/media/` (H.264 MP4, no audio, `+faststart`, with a JPG poster each),
 cataloged in `src/lib/media.ts`. The client OK'd using this footage. Sitemap beyond the homepage

@@ -1,4 +1,3 @@
-import { SwitcherInit } from "@/components/motion/SwitcherInit";
 import { switcherAngles } from "@/lib/media";
 
 /**
@@ -96,7 +95,6 @@ export function Switcher() {
           </button>
         ))}
       </div>
-      <SwitcherInit />
     </section>
   );
 }

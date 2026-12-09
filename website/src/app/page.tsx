@@ -11,20 +11,17 @@ import { QuoteSheet } from "@/components/sections/QuoteSheet";
 import { HeroReel } from "@/components/sections/HeroReel";
 import { Switcher } from "@/components/sections/Switcher";
 import { TypeBand } from "@/components/sections/TypeBand";
+import { OnAirBar } from "@/components/layout/OnAirBar";
+import { Islands } from "@/components/motion/Islands";
+import { Wordmark } from "@/components/ui/Wordmark";
+import portalInbox from "@/assets/portal/portal-request-inbox.jpg";
+import portalSigning from "@/assets/portal/portal-quote-signing.jpg";
 
 /**
  * Direction preview (not the final homepage). Amber accent, real photography, and the
  * WAV|S portal's design language: production paperwork (call sheet, run of show),
  * wide heavy Archivo titles, thick ink rules, pencil-vs-ink states.
  */
-
-function Wordmark({ className = "text-[1.65rem]" }: { className?: string }) {
-  return (
-    <span className={`font-wordmark leading-none ${className}`}>
-      WAV<span className="text-beam">|</span>S
-    </span>
-  );
-}
 
 function ArrowLink({ href, children }: { href: string; children: React.ReactNode }) {
   return (
@@ -59,16 +56,36 @@ const serviceRows = [
 const strip = [
   { p: photos.crewCoilingCable, h: "h-[26rem]" },
   { p: photos.gimbalCameraOperator, h: "h-[20rem] self-end" },
-  { p: photos.switcherMultiview, h: "h-[24rem]" },
+  { p: photos.crewDuoOnStage, h: "h-[24rem]" },
   { p: photos.crewRoadcaseSmiling, h: "h-[28rem]" },
   { p: photos.propresenterOperator, h: "h-[20rem] self-start" },
   { p: photos.cameraMonitorCloseup, h: "h-[25rem] self-end" },
 ];
 
+type Shot = { src: import("next/image").StaticImageData; alt: string; caption: string; paper?: boolean; pos?: string };
+const stepShots: Shot[] = [
+  { src: portalInbox, alt: "A quote request from the website as it appears in the WAV|S portal", caption: "Your request, as it lands in our portal. (Sample request.)", paper: true, pos: "50% 0%" },
+  { src: photos.stageTrussLedEmpty.src, alt: photos.stageTrussLedEmpty.alt, caption: "Built for the room: truss, LED and lights, up before doors." },
+  { src: portalSigning, alt: "The online quote page with a drawn signature, ready to sign and accept", caption: "The quote page you sign, on a phone or laptop. (Sample quote, prices blurred.)", paper: true, pos: "50% 0%" },
+  { src: photos.switcherMultiview.src, alt: photos.switcherMultiview.alt, caption: "Countdown on the multiview. Show time." },
+];
+
+function StepShot({ shot, className = "", ...rest }: { shot: Shot; className?: string; "data-shot"?: number }) {
+  return (
+    <figure className={className} {...rest}>
+      <div className={"relative aspect-[4/3] overflow-hidden " + (shot.paper ? "bg-white ring-1 ring-rail" : "")}>
+        <Image src={shot.src} alt={shot.alt} fill sizes="(min-width: 1024px) 50vw, 100vw" placeholder="blur" className="object-cover" style={{ objectPosition: shot.pos }} />
+      </div>
+      <figcaption className="mt-3 text-sm text-fog">{shot.caption}</figcaption>
+    </figure>
+  );
+}
+
 export default function Home() {
   const [jordan, lee] = testimonials;
   return (
     <main className="flex-1">
+      <OnAirBar />
       <HeroReel
         header={
           <header className="relative z-10 flex items-center justify-between px-6 py-6 md:px-10">
@@ -91,8 +108,8 @@ export default function Home() {
       <TypeBand />
 
       {/* Services: editorial rows */}
-      <section className="px-6 py-24 md:px-10 md:py-32">
-        <SectionHead id="services" title="What we do" note="Event production, permanent systems, and teaching your team to run them." />
+      <section id="services" className="scroll-mt-14 px-6 py-24 md:px-10 md:py-32">
+        <SectionHead title="What we do" note="Event production, permanent systems, and teaching your team to run them." />
 
         <div className="mt-16 space-y-28 md:space-y-36">
           {serviceRows.map(({ service, photo, side, pos }, i) => (
@@ -142,24 +159,36 @@ export default function Home() {
         </div>
       </section>
 
-      {/* How a show comes together: four steps, no clock times (every show runs on its own). */}
-      <section className="bg-charcoal px-6 py-24 md:px-10 md:py-28">
+      {/* How a show comes together: four steps, no clock times (every show runs on its own).
+          Wide screens: the steps scroll past a sticky picture that follows along (lib/steps.ts).
+          Two of the pictures are the real portal (sample data): the request inbox and the quote page. */}
+      <section id="process" data-steps data-active="0" className="bg-charcoal px-6 py-24 md:px-10 md:py-28">
         <SectionHead
           title={<>How a show<br />comes together</>}
           note="No two shows look the same. A breakfast keynote and a three-day conference run on different clocks. The steps don't change."
         />
-        <ol className="mt-12 grid gap-x-10 gap-y-12 md:grid-cols-2 xl:grid-cols-4">
-          {showSteps.map((s) => (
-            <li key={s.step} className="border-t-2 border-bone/80 pt-5">
-              <span className="font-display-wide block text-display-md leading-none">
-                {s.step}
-                <span className="text-beam">.</span>
-              </span>
-              <h3 className="mt-5 font-semibold">{s.what}</h3>
-              <p className="mt-2 max-w-sm leading-relaxed text-fog">{s.note}</p>
-            </li>
-          ))}
-        </ol>
+        <div className="mt-12 lg:grid lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-16">
+          <ol>
+            {showSteps.map((s, i) => (
+              <li key={s.step} data-step={i} className="step border-t-2 border-bone/80 pt-5 pb-14 lg:min-h-[58svh] lg:pb-0">
+                <span className="font-display-wide block text-display-md leading-none">
+                  {s.step}
+                  <span className="text-beam">.</span>
+                </span>
+                <h3 className="mt-5 font-semibold">{s.what}</h3>
+                <p className="mt-2 max-w-sm leading-relaxed text-fog">{s.note}</p>
+                <StepShot shot={stepShots[i]} className="mt-8 lg:hidden" />
+              </li>
+            ))}
+          </ol>
+          <div aria-hidden className="hidden lg:block">
+            <div className="sticky top-28 aspect-[4/3]">
+              {stepShots.map((shot, i) => (
+                <StepShot key={i} shot={shot} data-shot={i} className="step-shot absolute inset-0" />
+              ))}
+            </div>
+          </div>
+        </div>
       </section>
 
       {/* Testimonials beside the show they're about */}
@@ -195,7 +224,7 @@ export default function Home() {
       </section>
 
       {/* Behind-the-scenes strip */}
-      <section id="work" aria-label="Behind the scenes" className="overflow-x-auto py-20 [scrollbar-width:none]">
+      <section id="work" aria-label="Behind the scenes" className="scroll-mt-14 overflow-x-auto py-20 [scrollbar-width:none]">
         <div className="flex w-max items-start gap-4 px-6 md:px-10">
           {strip.map(({ p, h }) => (
             <div key={p.alt} className={`relative aspect-[4/5] shrink-0 overflow-hidden ${h}`}>
@@ -206,7 +235,7 @@ export default function Home() {
       </section>
 
       {/* Crew photo, then the quote sheet */}
-      <section id="team" className="relative">
+      <section id="team" className="relative scroll-mt-14">
         <div className="relative aspect-[3/2] max-h-[85svh] w-full">
           <Image
             src={photos.crewGroupOnStage.src}
@@ -219,18 +248,21 @@ export default function Home() {
           />
           <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-obsidian via-transparent to-transparent" />
         </div>
-        <div id="quote" className="relative -mt-20 grid gap-12 px-6 pb-24 md:-mt-36 md:px-10 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:items-start">
-          <div className="lg:pt-40">
-            <h2 className="font-display-wide text-display-lg">
-              Got a show
-              <br />
-              coming up?
-            </h2>
-            <p className="mt-6 max-w-sm text-lg text-fog">
-              Send us the basics and we&apos;ll put together a plan and a price.
-            </p>
-          </div>
-          <QuoteSheet />
+        <div id="quote" className="relative -mt-20 scroll-mt-14 px-6 pb-24 md:-mt-36 md:px-10">
+          <QuoteSheet
+            intro={
+              <>
+                <h2 className="font-display-wide text-display-lg">
+                  Got a show
+                  <br />
+                  coming up?
+                </h2>
+                <p className="mt-6 max-w-sm text-lg text-fog">
+                  Send us the basics and we&apos;ll put together a plan and a price.
+                </p>
+              </>
+            }
+          />
         </div>
       </section>
 
@@ -250,6 +282,7 @@ export default function Home() {
           </a>
         </p>
       </footer>
+      <Islands />
     </main>
   );
 }

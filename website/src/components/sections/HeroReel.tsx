@@ -9,7 +9,7 @@ import { site } from "@/lib/content";
  */
 export function HeroReel({ header }: { header: React.ReactNode }) {
   return (
-    <section className="relative min-h-[560px] overflow-hidden" style={{ height: "100svh" }}>
+    <section id="top" data-hero className="relative min-h-[560px] overflow-hidden" style={{ height: "100svh" }}>
       <div className="absolute inset-0 grid gap-[3px] bg-obsidian md:grid-cols-3">
         {heroClips.map((c, i) => (
           <video

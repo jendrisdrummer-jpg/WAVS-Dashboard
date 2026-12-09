@@ -7,6 +7,8 @@ import { quoteNeeds, site } from "@/lib/content";
 /**
  * The quote request, drawn as a call sheet on white paper (the portal's `.paper`).
  * Submits through a server action that posts to the portal; it lands on the owners' /requests page.
+ * Beside it (wide screens), a live call sheet fills in as people type (lib/callsheet.ts) and gets an
+ * "On our desk" stamp once the portal has the request.
  */
 
 const field =
@@ -32,9 +34,66 @@ function SheetHead({ title, sub, box }: { title: string; sub: string; box: React
 
 const sheet = "bg-white p-6 text-[#111] shadow-[0_30px_80px_rgba(0,0,0,.45)] md:p-10";
 
-export function QuoteSheet() {
-  const [state, action, pending] = useActionState<QuoteState, FormData>(sendQuoteRequest, { status: "idle" });
+const row = "grid grid-cols-[5.5rem_minmax(0,1fr)] gap-3 border-b border-rail py-2";
 
+/** Filled in by lib/callsheet.ts from what's typed in the form. React only renders it once. */
+function LiveCallSheet() {
+  return (
+    <aside aria-label="Your call sheet, filled in from the form" className="relative mt-12 hidden border-t-[3px] border-bone pt-5 lg:block">
+      <div className="flex items-start justify-between gap-6">
+        <div className="min-w-0">
+          <p className="label-wide text-xs text-fog">Call sheet</p>
+          <p className="font-display-wide mt-2 text-2xl leading-tight [overflow-wrap:anywhere]" data-cs="event" data-empty="">—</p>
+        </div>
+        <div className="cs-box grid min-w-[7.5rem] justify-items-center border-2 border-dashed border-fog px-3 py-2 text-center">
+          <span className="text-[0.65rem] font-semibold tracking-wider text-fog uppercase">Status</span>
+          <b className="cs-pencil font-display-wide text-lg" data-cs-status>Blank</b>
+          <b className="cs-ink font-display-wide text-lg">Received</b>
+        </div>
+      </div>
+      <dl className="mt-5 text-sm">
+        <div className={row}><dt className="text-fog">Client</dt><dd data-cs="client" data-empty="">—</dd></div>
+        <div className={row}><dt className="text-fog">Dates</dt><dd data-cs="dates" data-empty="" className="tabular-nums">—</dd></div>
+        <div className={row}><dt className="text-fog">Venue</dt><dd data-cs="venue" data-empty="">—</dd></div>
+        <div className={row}><dt className="text-fog">Crowd</dt><dd data-cs="crowd" data-empty="" className="tabular-nums">—</dd></div>
+      </dl>
+      <p className="label-wide mt-6 text-xs text-fog">Departments</p>
+      <ul className="mt-2 grid grid-cols-2 gap-x-6 text-sm">
+        {quoteNeeds.map((n) => (
+          <li key={n} data-cs-need={n} className="cs-need flex items-center justify-between gap-3 border-b border-rail py-2">
+            <span>{n}</span>
+            <span className="cs-off text-ash">—</span>
+            <span className="cs-on label-wide text-[0.6rem]">On the call</span>
+          </li>
+        ))}
+      </ul>
+      <div aria-hidden className="cs-stamp label-wide pointer-events-none absolute top-[58%] right-0 border-[3px] border-beam bg-obsidian/80 px-4 py-2 text-lg whitespace-nowrap text-beam">
+        On our desk
+      </div>
+    </aside>
+  );
+}
+
+export function QuoteSheet({ intro }: { intro: React.ReactNode }) {
+  const [state, action, pending] = useActionState<QuoteState, FormData>(sendQuoteRequest, { status: "idle" });
+  return (
+    <div
+      data-callsheet
+      data-sent={state.status === "sent" ? "" : undefined}
+      className="grid gap-12 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:items-start"
+    >
+      <div className="lg:self-stretch lg:pt-40">
+        {intro}
+        <div className="lg:sticky lg:top-20">
+          <LiveCallSheet />
+        </div>
+      </div>
+      <QuoteForm state={state} action={action} pending={pending} />
+    </div>
+  );
+}
+
+function QuoteForm({ state, action, pending }: { state: QuoteState; action: (f: FormData) => void; pending: boolean }) {
   if (state.status === "sent") {
     return (
       <div className={sheet} role="status">
@@ -44,7 +103,7 @@ export function QuoteSheet() {
           box={
             <>
               <span className="text-xs font-semibold tracking-wider text-[#666] uppercase">Status</span>
-              <b className="font-display-wide text-3xl">Penciled</b>
+              <b className="font-display-wide text-3xl">Received</b>
             </>
           }
         />
