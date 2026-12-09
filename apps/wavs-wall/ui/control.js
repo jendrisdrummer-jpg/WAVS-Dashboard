@@ -43,6 +43,10 @@ const ICONS = {
   check: '<path d="M20 6 9 17l-5-5"/>',
   lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
   more: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
+  rows: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  tilesm: '<rect x="8" y="8" width="8" height="8" rx="1"/>',
+  tilelg: '<rect x="3" y="3" width="18" height="18" rx="2"/>',
+  pause: '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>',
   alert: '<path d="m21.7 18-8-14a2 2 0 0 0-3.5 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3z"/><path d="M12 9v4M12 17h.01"/>',
 };
 const ic = (name, size = '') => h('span', { class: `ic ${size}`.trim(), html: `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>` });
@@ -64,6 +68,11 @@ const S = {
   sample: false,
   clientId: Math.random().toString(36).slice(2),
   pendingSave: false,
+  rtab: 'wall', sbSel: null, sideQ: '', outlines: false,
+  tileW: Number(localStorage.getItem('wall.tileW')) || 200,
+  listView: localStorage.getItem('wall.view') === 'list',
+  binW: Number(localStorage.getItem('wall.binTile')) || 112,
+  binH: Number(localStorage.getItem('wall.binH')) || 210,
 };
 let ws;
 const $main = document.getElementById('main');
@@ -271,7 +280,7 @@ function drawOverlay() {
   const s = Number(previewHost.dataset.scale) || 1;
   ov.textContent = '';
   // On the Live page the preview stays clean until something is being positioned.
-  if (S.page === 'live' && !editing) { ov.textContent = ''; return; }
+  if (S.page === 'live' && !editing && !S.outlines) { ov.textContent = ''; return; }
   for (const sc of S.show.screens) {
     ov.append(h('div', { class: 'scr', style: { left: `${sc.x * s}px`, top: `${sc.y * s}px`, width: `${sc.w * s}px`, height: `${sc.h * s}px` } }, h('span', {}, sc.name)));
   }
@@ -333,19 +342,23 @@ try { localStorage.removeItem('wall.mode'); } catch { /* private mode */ }
 /** Wall state the operator must never misread: 'none' (no output window), 'blk' (blackout), 'test' (test pattern), 'live'. */
 const wallState = () => (!S.live ? 'live' : !S.live.outputs ? 'none' : S.live.blackout ? 'blk' : S.live.test ? 'test' : 'live');
 
+/** Layer icon by what the layer is called (the clear strip and the layer list use it). */
+const layerIcon = (l) => (/cam/i.test(l.name) ? 'camera' : /video|movie|clip/i.test(l.name) ? 'video' : /back|bg/i.test(l.name) ? 'image' : 'layers');
+
+/** Toolbar like ProPresenter's: small icon with its label underneath; status lights are a dot with a label underneath. */
 function buildToolbar() {
   const bar = document.getElementById('toolbar');
   TB.bar = bar;
   TB.name = h('span', {}, '');
   const showBtn = h('button', { class: 'showname', title: 'Switch or create a show', onclick: (e) => openShowMenu(e.currentTarget) }, TB.name, ic('chevron', 's'));
-  const pageBtns = PAGES.map(([id, label, i]) => (TB.pages[id] = h('button', { class: 'tb', title: id === 'triggers' ? 'Triggers: fire wall cues when ProPresenter reaches a slide' : label, onclick: () => go(id) }, ic(i, 'l'), label)));
-  const light = (id, label) => { TB.dots[id] = h('i', { class: 'dot' }); return h('div', { class: 'spill', 'data-light': id }, TB.dots[id], label); };
-  TB.test = h('button', { class: 'bigbtn', id: 'btnTest', title: 'Test pattern: show the screen layout on the wall. Press again to take it off.', onclick: () => send('test', 'toggle') }, ic('grid'), h('span', {}, 'Test'));
-  TB.black = h('button', { class: 'bigbtn black huge', id: 'btnBlackout', title: 'Blackout: turn the whole wall black at once. Press again to bring it back.', onclick: () => send('blackout', 'toggle') }, ic('ban'), h('span', {}, 'Blackout'));
-  TB.checkBtn = h('button', { class: 'tb-check', id: 'btnCheck', title: 'Check the show for problems before the service', onclick: () => openCheck() }, ic('check', 's'), h('span', {}, 'Check show'), TB.checkBadge = h('i', { class: 'badge' }));
+  const pageBtns = PAGES.map(([id, label, i]) => (TB.pages[id] = h('button', { class: 'tb', title: id === 'triggers' ? 'Triggers: fire wall cues when ProPresenter reaches a slide' : label, onclick: () => go(id) }, ic(i, 'l'), h('span', {}, label))));
+  const light = (id, label) => { TB.dots[id] = h('i', { class: 'dot' }); return h('div', { class: 'tb light', 'data-light': id }, TB.dots[id], h('span', {}, label)); };
+  TB.test = h('button', { class: 'tb', id: 'btnTest', title: 'Test pattern: show the screen layout on the wall. Press again to take it off.', onclick: () => send('test', 'toggle') }, ic('grid', 'l'), h('span', {}, 'Test'));
+  TB.black = h('button', { class: 'tb black', id: 'btnBlackout', title: 'Blackout: turn the whole wall black at once. Press again to bring it back.', onclick: () => send('blackout', 'toggle') }, ic('ban', 'l'), h('span', {}, 'Blackout'));
+  TB.checkBtn = h('button', { class: 'tb tb-check', id: 'btnCheck', title: 'Check the show for problems before the service', onclick: () => openCheck() }, h('span', { class: 'ckic' }, ic('check', 'l'), TB.checkBadge = h('i', { class: 'badge' })), h('span', {}, 'Check show'));
   bar.replaceChildren(showBtn, ...pageBtns, h('div', { class: 'grow' }), h('div', { class: 'offline-chip' }, 'Not connected to WAVS Wall'),
-    TB.checkBtn, h('div', { class: 'spills' }, light('output', 'Output'), light('pp', 'ProPresenter'), light('camera', 'Camera')),
-    TB.test, h('div', { class: 'sep wide' }), TB.black);
+    TB.checkBtn, h('div', { class: 'sep' }), light('output', 'Output'), light('pp', 'ProPresenter'), light('camera', 'Camera'),
+    h('div', { class: 'sep' }), TB.test, TB.black);
 }
 
 function renderStatus(offline) {
@@ -653,10 +666,28 @@ function restoredBanner() {
   return b;
 }
 function pageLive() {
-  const live = h('div', { class: 'livepage' }, restoredBanner(), sidebar(),
-    h('section', { class: 'centre' }, h('div', { class: 'rows', id: 'rows' }), layersStrip(), bin()), rightPanel(), inspector());
+  const { w, h: ch } = S.show.canvas;
+  const rows = h('div', { class: `rows${S.listView ? ' list' : ''}`, id: 'rows', style: { '--tile-w': `${S.tileW}px` } });
+  const live = h('div', { class: 'livepage', style: { '--th-ar': `${w} / ${ch}` } }, restoredBanner(), sidebar(),
+    h('section', { class: 'centre' }, rows, gridBar(), layersStrip(), bin()), rightPanel(), inspector());
   queueMicrotask(() => { renderLayers(); renderBinItems(); renderSideShows(); if (!S.shows) loadShowsList(); });
   return live;
+}
+/** Bottom-right of the grid, like ProPresenter: grid / list toggle and the thumbnail size slider. Both are remembered. */
+function gridBar() {
+  const setView = (list) => {
+    S.listView = list; localStorage.setItem('wall.view', list ? 'list' : 'grid');
+    document.getElementById('rows')?.classList.toggle('list', list);
+    for (const b of document.querySelectorAll('.viewseg button')) b.classList.toggle('on', (b.dataset.v === 'list') === list);
+  };
+  return h('div', { class: 'gridbar' },
+    h('span', { class: 'gb-hint' }, 'Click a scene to put it on the wall · Space or → next · ← back'), h('span', { class: 'grow' }),
+    h('div', { class: 'viewseg' },
+      h('button', { class: S.listView ? '' : 'on', 'data-v': 'grid', title: 'Big thumbnails', 'aria-label': 'Grid view', onclick: () => setView(false) }, ic('scenes', 's')),
+      h('button', { class: S.listView ? 'on' : '', 'data-v': 'list', title: 'One scene per line', 'aria-label': 'List view', onclick: () => setView(true) }, ic('rows', 's'))),
+    ic('tilesm', 's'),
+    h('input', { type: 'range', class: 'sizer', min: 140, max: 420, value: S.tileW, title: 'Thumbnail size', 'aria-label': 'Thumbnail size', oninput: (e) => { S.tileW = Number(e.target.value); localStorage.setItem('wall.tileW', String(S.tileW)); document.getElementById('rows')?.style.setProperty('--tile-w', `${S.tileW}px`); } }),
+    ic('tilelg', 's'));
 }
 
 /** Does the wall still look the way this scene sets it? */
@@ -680,30 +711,53 @@ function nextSceneId() {
   return list[i + 1]?.id || (i < 0 ? list[0].id : null);
 }
 
-// ---- sidebar
-function sbItem(key, name, color, target) {
-  return h('button', { class: 'si', 'data-sb': key, title: `Jump to ${name}`, onclick: () => jumpTo(target || key) },
-    h('span', { class: 'sw', style: { background: color } }), h('span', { class: 'nm' }, name), h('span', { class: 'n' }), h('span', { class: 'livebadge' }, 'LIVE'));
-}
+// ---- sidebar: ProPresenter's Library (the shows) on top, the Playlist (this service, in order) below, a filter at the bottom
 function sidebar() {
   return h('aside', { class: 'side' },
-    h('div', { class: 'sh' }, h('span', {}, 'Show')),
-    h('div', { id: 'sideItems' }),
-    h('div', { class: 'sh', style: { marginTop: '8px' } }, h('span', {}, 'Shows'), h('button', { title: 'New show, new folder, duplicate', 'aria-label': 'New show or folder', onclick: (e) => { const r = e.currentTarget.getBoundingClientRect(); const m = h('div', { class: 'menu', style: { left: `${r.left}px`, top: `${r.bottom + 4}px` } }, newMenuButtons()); closeMenu(); document.body.append(m); } }, ic('plus', 's'))),
-    h('div', { id: 'sideShows' }));
+    h('div', { class: 'sidepane shows' },
+      h('div', { class: 'sh' }, h('span', {}, 'Shows'), h('button', { title: 'New show, new folder, duplicate', 'aria-label': 'New show or folder', onclick: (e) => { const r = e.currentTarget.getBoundingClientRect(); const m = h('div', { class: 'menu', style: { left: `${r.left}px`, top: `${r.bottom + 4}px` } }, newMenuButtons()); closeMenu(); document.body.append(m); } }, ic('plus', 's'))),
+      h('div', { id: 'sideShows' })),
+    h('div', { class: 'sidepane plist' },
+      h('div', { class: 'sh' }, h('span', { id: 'plCount' }, '')),
+      h('div', { id: 'sideItems' })),
+    h('label', { class: 'sidefilter' }, ic('search', 's'),
+      h('input', { placeholder: 'Filter', value: S.sideQ, 'aria-label': 'Filter shows and scenes', oninput: (e) => { S.sideQ = e.target.value; renderSideItems(); renderSideShows(); } })));
 }
+/** Section rows are full-width colour bars, scenes are indented rows with their number. A click only selects and scrolls the grid to it; firing stays in the grid. */
 function renderSideItems() {
   const box = document.getElementById('sideItems');
   if (!box) return;
-  const items = [sbItem('lyrics', 'Lyrics', 'var(--c-lyr)', 'row-lyrics'), sbItem('svc', 'Service', 'var(--c-scene)', 'row-service')];
-  let secs = 0;
-  for (const k of S.show.scenes || []) if (k.kind === 'header') { secs++; const b = sbItem(`sec:${k.id}`, k.name, k.color || 'var(--c-scene)', `row-${k.id}`); b.classList.add('sub'); items.push(b); }
-  items.push(h('div', { class: 'sh', style: { paddingTop: '10px' } }, h('span', {}, 'Layers')));
-  for (const l of layersOf()) items.push(sbItem(`layer:${l.id}`, l.name, lcol(l.id), `lane-${l.id}`));
-  box.replaceChildren(...items);
-  const n = playable().length;
-  const svc = box.querySelector('[data-sb="svc"] .n'); if (svc) svc.textContent = n || '';
-  for (const l of layersOf()) { const e = box.querySelector(`[data-sb="layer:${l.id}"] .n`); if (e) e.textContent = S.show.cues.filter((c) => c.layer === l.id).length || ''; }
+  const q = S.sideQ.trim().toLowerCase();
+  const hit = (name) => !q || name.toLowerCase().includes(q);
+  const groups = []; // { sec: header scene or null, rows: [{ k, num }] }
+  let cur = null, num = 0, n = 0;
+  for (const k of S.show.scenes || []) {
+    n++;
+    if (k.kind === 'header') { cur = { sec: k, rows: [] }; groups.push(cur); continue; }
+    if (!cur) { cur = { sec: null, rows: [] }; groups.push(cur); }
+    cur.rows.push({ k, num: ++num });
+  }
+  const items = [];
+  for (const g of groups) {
+    const secHit = g.sec ? hit(g.sec.name) : false;
+    const rows = g.rows.filter((r) => secHit || hit(r.k.name));
+    if (g.sec && (secHit || rows.length)) items.push(h('button', { class: `pl-sec${S.sbSel === g.sec.id ? ' sel' : ''}`, 'data-sbsec': g.sec.id, style: { '--hc': g.sec.color || 'var(--c-scene)' }, title: `Go to ${g.sec.name}`, onclick: () => selectInList(g.sec.id, true) }, h('span', { class: 'nm' }, g.sec.name)));
+    for (const { k, num: nn } of rows) items.push(h('button', { class: `pl-row${S.sbSel === k.id ? ' sel' : ''}`, 'data-sbscene': k.id, title: `${k.name}: click to find it in the grid`, onclick: () => selectInList(k.id, false) }, h('span', { class: 'pn' }, nn), h('span', { class: 'nm' }, k.name)));
+  }
+  box.replaceChildren(...(items.length ? items : [h('div', { class: 'empty-note' }, q ? 'Nothing matches' : 'No scenes yet')]));
+  const c = document.getElementById('plCount');
+  if (c) c.textContent = `${n} item${n === 1 ? '' : 's'}`;
+  renderLive();
+}
+function selectInList(id, isSection) {
+  S.sbSel = id;
+  for (const b of document.querySelectorAll('.pl-row, .pl-sec')) b.classList.toggle('sel', b.dataset.sbscene === id || b.dataset.sbsec === id);
+  if (isSection) { jumpTo(`row-${id}`); return; }
+  const el = document.querySelector(`#rows .cue[data-scene="${CSS.escape(id)}"]`);
+  if (!el) return;
+  el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  el.classList.add('flash-me');
+  setTimeout(() => el.classList.remove('flash-me'), 2200);
 }
 const saveFolderOpen = () => { try { localStorage.setItem('wavs.folderOpen', JSON.stringify(S.folderOpen)); } catch { /* private mode */ } };
 function showItem(s) {
@@ -745,8 +799,9 @@ function renderSideShows() {
     box.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('text/show')) e.preventDefault(); });
     box.addEventListener('drop', (e) => { const slug = e.dataTransfer.getData('text/show'); if (slug) { e.preventDefault(); moveShow(slug, ''); } });
   }
-  const shows = S.shows || [];
-  const names = [...new Set([...(S.folders || []), ...shows.map((s) => s.folder).filter(Boolean)])].sort((a, b) => a.localeCompare(b));
+  const sq = S.sideQ.trim().toLowerCase();
+  const shows = (S.shows || []).filter((x) => !sq || x.name.toLowerCase().includes(sq));
+  const names = [...new Set([...(sq ? [] : S.folders || []), ...shows.map((s) => s.folder).filter(Boolean)])].sort((a, b) => a.localeCompare(b));
   const out = [];
   for (const f of names) {
     const inside = shows.filter((s) => s.folder === f);
@@ -786,21 +841,22 @@ function rowHead(name, meta, ...acts) {
 function serviceBlock() {
   const list = S.show.scenes || [];
   const n = playable().length;
-  const head = rowHead('Service', `${n} scene${n === 1 ? '' : 's'} · Space or → next, ← back`,
+  const head = rowHead('Service', `${n} scene${n === 1 ? '' : 's'}`,
     h('button', { class: 'xbtn', title: 'Add an empty scene', onclick: addScene }, ic('plus', 's'), 'Scene'),
     h('button', { class: 'xbtn', title: 'Save what is on the wall right now as a scene', onclick: saveWallAsScene }, ic('plus', 's'), 'Save wall as scene'),
     h('button', { class: 'xbtn', title: 'Add a section heading', onclick: addSection }, ic('plus', 's'), 'Section'));
   const block = h('section', { class: 'rowblock r-scene', id: 'row-service' }, head);
-  let grid = null, num = 0;
+  let grid = null, num = 0, secColor = '';
   list.forEach((k, i) => {
     if (k.kind === 'header') {
+      secColor = k.color || '';
       let cnt = 0;
       for (let j = i + 1; j < list.length && list[j].kind !== 'header'; j++) cnt++;
       block.append(sectionBar(k, cnt));
       grid = null;
     } else {
       if (!grid) { grid = h('div', { class: 'grid' }); block.append(grid); }
-      grid.append(sceneTile(k, ++num));
+      grid.append(sceneTile(k, ++num, secColor));
     }
   });
   if (!grid) { grid = h('div', { class: 'grid' }); block.append(grid); }
@@ -888,8 +944,8 @@ async function saveWallAsScene() {
 }
 function sectionBar(k, cnt) {
   const bar = h('div', { class: `svchead${S.selScene === k.id ? ' sel' : ''}`, id: `row-${k.id}`, 'data-scene': k.id, draggable: true, style: { '--hc': k.color || 'var(--c-scene)' }, title: 'Drag to move this section. Gear or right-click to edit.' },
-    h('span', { class: 'tag' }), h('b', {}, k.name), h('span', { class: 'meta' }, `${cnt} scene${cnt === 1 ? '' : 's'}`),
-    h('span', { class: 'dz-sec' }, 'New scene here'), h('div', { class: 'acts' }, h('button', { class: 'gear', title: 'Edit section', onclick: (e) => { e.stopPropagation(); openSceneInspector(k.id); } }, ic('sliders', 's'))));
+    h('b', {}, k.name), h('span', { class: 'meta' }, `${cnt} scene${cnt === 1 ? '' : 's'}`),
+    h('span', { class: 'dz-sec' }, 'New scene here'), h('div', { class: 'acts' }, h('button', { class: 'gear', title: 'Edit section', 'aria-label': `Edit section ${k.name}`, onclick: (e) => { e.stopPropagation(); openSceneInspector(k.id); } }, ic('settings'))));
   bar.addEventListener('contextmenu', (e) => sceneMenu(e, k));
   bar.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/scene', k.id); e.dataTransfer.setData('text/header', '1'); });
   bar.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('text/scene')) e.preventDefault(); });
@@ -911,13 +967,29 @@ function sceneCues(k) {
   }
   return out;
 }
+/** One cue drawn where it really lands on the wall (its screen and box), so what the scene leaves empty stays a checkerboard. */
+function compLayer(c) {
+  const { canvas, screens } = S.show;
+  const b = c.box || { x: 0, y: 0, w: 1, h: 1 };
+  const rects = c.target === 'all' ? (screens.length ? screens : [rectOf('span')]) : [rectOf(c.target)];
+  const m = c.kind === 'media' ? mediaById(c.mediaId) : null;
+  return rects.map((r) => {
+    const pos = { left: `${((r.x + b.x * r.w) / canvas.w) * 100}%`, top: `${((r.y + b.y * r.h) / canvas.h) * 100}%`, width: `${((b.w * r.w) / canvas.w) * 100}%`, height: `${((b.h * r.h) / canvas.h) * 100}%` };
+    const el = h('div', { class: `cl fit-${c.fit || 'cover'}`, style: pos, title: c.name });
+    if (c.kind === 'color') el.style.background = c.color2 ? `linear-gradient(135deg, ${c.color}, ${c.color2})` : c.color;
+    else if (c.kind === 'camera') { el.classList.add('cam'); el.append(ic('camera', 'l')); }
+    else if (c.kind === 'text') el.append(h('div', { class: 'txt', style: { color: c.textStyle?.color || '#fff' } }, c.text || 'Text'));
+    else if (m?.kind === 'image') el.append(h('img', { src: mediaSrc(m), loading: 'lazy', draggable: false }));
+    else if (m?.kind === 'video') { el.dataset.vthumb = m.file; fillVThumb(el, m); }
+    else if (m?.kind === 'audio') { el.classList.add('aud'); el.append(ic('music', 'l')); }
+    return el;
+  });
+}
 function sceneMix(k) {
   const cues = sceneCues(k);
-  if (!cues.length) return h('div', { class: 'mix-empty' }, ic('x', 'l'), Object.keys(k.set).length ? 'Clears layers' : 'Empty scene');
-  const shown = cues.slice(0, cues.length > 4 ? 3 : 4);
-  const mix = h('div', { class: `mix n${Math.min(cues.length, 4)}` }, shown.map((c) => h('div', { class: 'm', style: { '--k': lcol(c.layer) }, title: c.name }, cueThumb(c))));
-  if (cues.length > 4) mix.append(h('div', { class: 'm more' }, `+${cues.length - 3}`));
-  return mix;
+  const comp = h('div', { class: 'comp' }, cues.map(compLayer));
+  if (!cues.length) comp.append(h('div', { class: 'mix-empty' }, ic('x', 'l'), Object.keys(k.set).length ? 'Clears layers' : 'Empty scene'));
+  return comp;
 }
 /** Longest clip (seconds) a scene starts, when the media's length is known: play-once videos only, a loop has no length. */
 function sceneClipLen(k) {
@@ -944,16 +1016,17 @@ function layerChips(k) {
   });
   return chips.length ? h('span', { class: 'lchips', title: 'Layers this scene changes (hollow = cleared)' }, chips) : null;
 }
-function sceneTile(k, num) {
+function sceneTile(k, num, secColor = '') {
   const th = h('div', { class: 'th' }, sceneMix(k),
     h('span', { class: 'dz' }, h('i', { class: 'dz-b' }, '+ New scene'), h('i', { class: 'dz-i' }, 'Add to this scene'), h('i', { class: 'dz-a' }, '+ New scene')),
-    h('span', { class: 'tbl' }, layerChips(k), k.lyrics !== 'keep' ? h('span', { class: `lyr ${k.lyrics}`, 'data-lyr': k.lyrics }, k.lyrics === 'on' ? 'Lyrics on' : 'Lyrics off') : null),
+    layerChips(k),
     h('span', { class: 'dur', 'data-sdur': k.id }, sceneLenText(k)));
-  const card = h('div', { class: `cue scene${S.selScene === k.id ? ' sel' : ''}`, 'data-scene': k.id, draggable: true, title: `${k.name}${k.notes ? `\n${k.notes}` : ''}\nClick to fire this scene`, style: { '--lb': k.color || 'var(--lb-scene)' } },
+  const lyr = k.lyrics !== 'keep' ? h('span', { class: `lyr ${k.lyrics}`, 'data-lyr': k.lyrics, title: k.lyrics === 'on' ? 'This scene turns the lyrics on' : 'This scene turns the lyrics off' }, ic('type', 's')) : null;
+  const card = h('div', { class: `cue scene${S.selScene === k.id ? ' sel' : ''}`, 'data-scene': k.id, draggable: true, title: `${k.name}${k.notes ? `\n${k.notes}` : ''}\nClick to put this scene on the wall`, style: { '--lb': k.color || secColor || 'var(--lb-scene)' } },
     th,
-    h('span', { class: 'liveflag' }, 'LIVE'), h('span', { class: 'nextflag' }, 'NEXT'), h('span', { class: 'failflag' }, 'FAILED'), h('span', { class: 'errmark' }),
-    h('div', { class: 'lb' }, h('span', { class: 'num' }, num), h('span', { class: 'nm' }, k.name),
-      h('button', { class: 'gear', title: 'Edit scene', onclick: (e) => { e.stopPropagation(); openSceneInspector(k.id); } }, ic('sliders', 's'))));
+    h('span', { class: 'liveflag' }, 'LIVE'), h('span', { class: 'failflag' }, 'FAILED'), h('span', { class: 'errmark' }),
+    h('div', { class: 'lb' }, h('span', { class: 'num' }, num), h('span', { class: 'nm' }, k.name), lyr, h('span', { class: 'nextflag' }, 'NEXT'),
+      h('button', { class: 'gear', title: 'Edit scene', 'aria-label': `Edit scene ${k.name}`, onclick: (e) => { e.stopPropagation(); openSceneInspector(k.id); } }, ic('sliders', 's'))));
   card.addEventListener('click', onceClick(() => send('scene', k.id)));
   card.addEventListener('dblclick', (e) => e.preventDefault());
   card.addEventListener('contextmenu', (e) => sceneMenu(e, k));
@@ -1006,7 +1079,7 @@ function lyricLabel() {
 // ---- layers strip: fire anything by hand onto a layer, set its opacity. Status lives in the sidebar (LIVE badges), Clear in the right panel.
 const targetShort = (t) => (t === 'all' ? 'All' : t === 'span' ? 'Span' : (S.show.screens.find((s) => s.id === t)?.name || '').split(' ')[0]);
 S.stripOpen = localStorage.getItem('wall.strip') ? localStorage.getItem('wall.strip') === '1' : innerHeight >= 1200;
-S.binOpen = localStorage.getItem('wall.bin') ? localStorage.getItem('wall.bin') === '1' : innerHeight >= 1200;
+S.binOpen = localStorage.getItem('wall.bin') ? localStorage.getItem('wall.bin') === '1' : innerHeight >= 900;
 function setStrip(open) {
   S.stripOpen = open;
   localStorage.setItem('wall.strip', open ? '1' : '0');
@@ -1294,28 +1367,52 @@ function cueTile(c, idx, { mini = false } = {}) {
   return card;
 }
 
-// ---- right panel
+// ---- right panel: preview with its clear strip on the right edge, screens line, transport, tabs, Panic
 const TR = {};
 function rightPanel() {
+  const L = S.live;
+  // PP-style transport: file name, thin progress bar, elapsed left / remaining right, then the buttons
   TR.root = h('div', { class: 'transport idle' },
     TR.name = h('div', { class: 'trname' }, 'No video playing'),
-    h('div', { class: 'tr1' }, h('span', { class: 'trl' }, h('small', {}, 'Played'), TR.el = h('b', {}, '0:00')), h('span', { class: 'trr' }, h('small', {}, 'Left'), TR.rem = h('b', { class: 'rem' }, ''))),
     h('div', { class: 'bar' }, TR.bar = h('i')),
+    h('div', { class: 'tr1' }, TR.el = h('span', { class: 'trl' }, '--:--'), TR.rem = h('span', { class: 'rem trr' }, '--:--')),
     h('div', { class: 'trbtns' },
-      TR.restart = h('button', { title: 'Play this clip again from the start', onclick: () => { const t = timedClip(); if (t) send('fire', t.cue.id, { layer: t.layer }); } }, ic('rotate', 'l'), 'Restart'),
-      TR.next = h('button', { title: 'Skip to the next cue on this layer', onclick: () => { const t = timedClip(); if (t) send('next', t.layer, 1); } }, ic('skip', 'l'), 'Skip')));
-  const L = S.live;
-  const master = h('div', { class: 'master' }, h('span', {}, 'Wall brightness'),
-    h('input', { type: 'range', id: 'masterRange', min: 0, max: 100, value: Math.round(L.master * 100), oninput: (e) => { send('master', Number(e.target.value) / 100); document.getElementById('masterVal').textContent = `${e.target.value}%`; } }),
-    h('span', { class: 'v', id: 'masterVal' }, `${Math.round(L.master * 100)}%`));
-  const clears = [{ id: 'lyrics', name: 'Lyrics', color: 'var(--c-lyr)', icon: 'type' }, ...layersOf().map((l) => ({ id: l.id, name: l.name, color: lcol(l.id), icon: 'layers' }))];
+      TR.restart = h('button', { title: 'Play this clip again from the start', 'aria-label': 'Restart', onclick: () => { const t = timedClip(); if (t) send('fire', t.cue.id, { layer: t.layer }); } }, ic('rotate', 'l')),
+      TR.next = h('button', { title: 'Skip to the next cue on this layer', 'aria-label': 'Skip', onclick: () => { const t = timedClip(); if (t) send('next', t.layer, 1); } }, ic('skip', 'l'))));
+  const clears = [{ id: 'lyrics', name: 'Lyrics', icon: 'type', n: '' }, ...layersOf().map((l, i) => ({ id: l.id, name: l.name, icon: layerIcon(l), n: i + 1 }))];
+  const strip = h('div', { class: 'clearstrip' },
+    clears.map((c) => h('button', { class: 'cs', 'data-clear': c.id, title: `Clear ${c.name}`, 'aria-label': `Clear ${c.name}`, onclick: () => send('clear', c.id) }, ic(c.icon), c.n ? h('i', { class: 'csn' }, c.n) : null)),
+    h('span', { class: 'grow' }),
+    h('button', { class: 'xall', id: 'btnClearAll', title: 'Clear everything: takes every layer and the lyrics off the wall', 'aria-label': 'Clear all', onclick: clearEverything }, ic('x')));
+  const scr = S.show.screens;
+  const screens = h('div', { class: 'scrline' }, ic('screens', 's'),
+    h('span', { class: 'scrname', title: scr.map((x) => `${x.name} ${x.w}×${x.h}`).join('\n') }, scr.length ? scr.map((x) => x.name).join(' · ') : 'Whole canvas'),
+    h('span', { class: 'grow' }),
+    h('button', { class: `chip${S.outlines ? ' on' : ''}`, id: 'btnOutlines', title: 'Draw the screen outlines on the preview', onclick: (e) => { S.outlines = !S.outlines; e.currentTarget.classList.toggle('on', S.outlines); drawOverlay(); } }, 'Outlines'),
+    h('button', { class: 'chip', title: 'Edit screens', onclick: () => go('screens') }, 'Screens…'));
+  const tab = (id, label) => h('button', { class: S.rtab === id ? 'on' : '', 'data-rtab': id, onclick: () => { S.rtab = id; for (const b of document.querySelectorAll('.rtabs button')) b.classList.toggle('on', b.dataset.rtab === id); document.getElementById('rtWall').hidden = id !== 'wall'; document.getElementById('rtLayers').hidden = id !== 'layers'; updateRight(); } }, label);
+  const wall = h('div', { class: 'rtpane', id: 'rtWall', hidden: S.rtab !== 'wall' },
+    h('div', { class: 'master' }, h('span', {}, 'Wall brightness'),
+      h('input', { type: 'range', id: 'masterRange', min: 0, max: 100, value: Math.round(L.master * 100), oninput: (e) => { send('master', Number(e.target.value) / 100); document.getElementById('masterVal').textContent = `${e.target.value}%`; } }),
+      h('span', { class: 'v', id: 'masterVal' }, `${Math.round(L.master * 100)}%`)));
+  const layers = h('div', { class: 'rtpane', id: 'rtLayers', hidden: S.rtab !== 'layers' });
   return h('aside', { class: 'right' },
-    h('div', { class: 'pv' }, previewBlock('On the wall'), TR.root),
-    h('div', { class: 'clears' }, h('div', { class: 'pvlabel' }, h('span', {}, 'Clear')),
-      h('div', { class: 'cgrid' }, clears.map((c) => h('button', { class: 'cb', 'data-clear': c.id, title: `Clear ${c.name}`, style: { '--k': c.color }, onclick: () => send('clear', c.id) }, ic(c.icon), h('span', { class: 'cbn' }, c.name)))),
-      h('button', { class: 'clearall', title: 'Take everything off the wall (lyrics too)', onclick: clearEverything }, ic('x'), 'Clear everything')),
-    master,
+    h('div', { class: 'pv' }, h('div', { class: 'pvrow' }, previewBlock('On the wall'), strip), screens, TR.root),
+    h('div', { class: 'rtabs' }, tab('wall', 'Wall'), tab('layers', 'Layers')), wall, layers,
+    h('span', { class: 'grow' }),
     panicButton());
+}
+/** Layers tab: what is on each layer right now, and a Clear for it. */
+function renderLayerDetails() {
+  const box = document.getElementById('rtLayers');
+  if (!box || box.hidden) return;
+  box.replaceChildren(...layersOf().map((l, i) => {
+    const names = liveEntries(l.id).map((e) => cueById(e.cueId)?.name).filter(Boolean);
+    return h('div', { class: `ld${names.length ? ' on' : ''}`, style: { '--lc': lcol(l.id) } },
+      h('span', { class: 'lnum' }, i + 1), h('b', {}, l.name),
+      h('span', { class: 'ldwhat' }, names.length ? names.join(', ') : 'empty'),
+      h('button', { class: 'xbtn', disabled: !names.length || null, onclick: () => send('clear', l.id) }, 'Clear'));
+  }));
 }
 /** True when something is moving on the wall: a video or audio clip on any layer, or a live camera. */
 function wallIsMoving() {
@@ -1364,7 +1461,7 @@ function timedClip() {
 }
 function updateRight() {
   const L = S.live;
-  for (const b of document.querySelectorAll('.cb[data-clear]')) {
+  for (const b of document.querySelectorAll('.cs[data-clear]')) {
     const id = b.dataset.clear;
     b.classList.toggle('active', id === 'lyrics' ? lyricsShowing() : liveEntries(id).length > 0);
   }
@@ -1377,6 +1474,7 @@ function updateRight() {
     p.textContent = { none: 'NO OUTPUT', blk: 'BLACKOUT', test: 'TEST PATTERN', live: 'LIVE' }[ws_];
   }
   for (const m of document.querySelectorAll('[data-pvmsg]')) m.textContent = ws_ === 'none' ? 'NOT REACHING THE WALL\nNo output window is open' : ws_ === 'blk' ? 'BLACKOUT\nThe wall is black' : '';
+  renderLayerDetails();
   updateTransport();
 }
 const fmtClock = (s) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`;
@@ -1418,7 +1516,7 @@ function renderLive() {
     card.classList.toggle('next', Boolean(k && k.id === nextId));
     card.classList.toggle('failed', Boolean(k && failId && L.scene?.id === k.id && sceneCues(k).some((c) => c.id === failId)));
     const lp = card.querySelector('.lyr[data-lyr="on"]');
-    if (lp) { lp.classList.toggle('bad', !lyrOk); lp.textContent = lyrOk ? 'Lyrics on' : 'No lyrics'; lp.title = lyrOk ? '' : 'This scene turns lyrics on, but no lyrics source is working'; }
+    if (lp) { lp.classList.toggle('bad', !lyrOk); lp.title = lyrOk ? 'This scene turns the lyrics on' : 'This scene turns lyrics on, but no lyrics source is working'; }
   }
   if (L.scene?.at !== S.scrolledAt) { S.scrolledAt = L.scene?.at; if (S.page === 'live') requestAnimationFrame(showLiveAndNext); }
   const text = L.lyrics.text && S.show.lyrics.source === 'network' && L.pp.state === 'online';
@@ -1430,9 +1528,10 @@ function renderLive() {
   document.getElementById('lyrLine')?.classList.toggle('bad', lyrBad);
   const bl = document.getElementById('btnLyrics');
   if (bl) bl.textContent = L.lyrics.on ? 'Hide lyrics' : 'Show lyrics';
-  for (const b of document.querySelectorAll('.si[data-sb]')) {
-    const key = b.dataset.sb;
-    b.classList.toggle('live', key === 'svc' ? anyScene : key === 'lyrics' ? lyricsShowing() : key.startsWith('layer:') ? liveEntries(key.slice(6)).length > 0 : false);
+  for (const row of document.querySelectorAll('.pl-row[data-sbscene]')) {
+    const k = scene_(row.dataset.sbscene);
+    row.classList.toggle('live', Boolean(k && sceneIsLive(k)));
+    row.classList.toggle('next', Boolean(k && k.id === nextId));
   }
   updateRight();
   renderTime();
@@ -1461,19 +1560,36 @@ function renderTime() {
   updateTransport();
 }
 
-// ---- media bin
+// ---- media bin, like ProPresenter's: a short list on the left (All media, This show, Cameras, Colors & text), the thumbnails on the right, size slider and filter along the bottom
+const BIN_LIST = [['all', 'All media', 'folder'], ['show', 'This show', 'play'], ['cams', 'Cameras', 'camera'], ['colors', 'Colors & text', 'palette']];
+const binSel = () => (S.binTab === 'media' ? S.libFilter : S.binTab);
 function bin() {
-  const tabs = h('div', { class: 'tabs' }, [['media', 'Media'], ['cams', 'Cameras'], ['colors', 'Colors & text']].map(([id, label]) =>
-    h('button', { class: S.binTab === id ? 'on' : '', 'data-tab': id, onclick: () => { S.binTab = id; for (const b of tabs.children) b.classList.toggle('on', b.dataset.tab === id); renderBinItems(); if (id === 'media') loadLibrary(); } }, label)));
-  const filter = h('div', { class: 'seg binfilter', id: 'binFilter', title: 'All media in the library, or only what this show uses' }, [['all', 'All media'], ['show', 'This show']].map(([id, label]) =>
-    h('button', { class: S.libFilter === id ? 'on' : '', 'data-f': id, onclick: () => { S.libFilter = id; for (const b of filter.children) b.classList.toggle('on', b.dataset.f === id); renderBinItems(); } }, label)));
-  const search = h('label', { class: 'search', id: 'binSearch' }, ic('search', 's'), h('input', { placeholder: 'Search media', value: S.binQ, oninput: (e) => { S.binQ = e.target.value; renderBinItems(); } }));
+  const list = h('div', { class: 'binlist' }, BIN_LIST.map(([id, label, i]) => h('button', { class: binSel() === id ? 'on' : '', 'data-bsel': id, title: id === 'all' ? 'Every file in the media library' : id === 'show' ? 'Only the files this show uses' : label,
+    onclick: () => { if (id === 'cams' || id === 'colors') S.binTab = id; else { S.binTab = 'media'; S.libFilter = id; loadLibrary(); } for (const b of list.children) b.classList.toggle('on', b.dataset.bsel === id); renderBinItems(); } }, ic(i, 's'), h('span', {}, label))));
+  const search = h('label', { class: 'search', id: 'binSearch' }, ic('search', 's'), h('input', { placeholder: 'Filter', 'aria-label': 'Filter media', value: S.binQ, oninput: (e) => { S.binQ = e.target.value; renderBinItems(); } }));
   const items = h('div', { class: 'binitems', id: 'binItems' });
   items.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); items.classList.add('drop'); } });
   items.addEventListener('dragleave', () => items.classList.remove('drop'));
   items.addEventListener('drop', async (e) => { items.classList.remove('drop'); if (!e.dataTransfer.files.length) return; e.preventDefault(); await uploadFiles([...e.dataTransfer.files]); renderBinItems(); });
-  const fold = h('button', { class: 'binfold', title: 'Show or hide the media bin', onclick: () => { S.binOpen = !S.binOpen; localStorage.setItem('wall.bin', S.binOpen ? '1' : '0'); document.getElementById('bin').classList.toggle('closed', !S.binOpen); } }, ic('chevron', 's'));
-  return h('div', { class: `bin${S.binOpen ? '' : ' closed'}`, id: 'bin' }, h('div', { class: 'binhead' }, fold, tabs, h('span', { class: 'drophint', id: 'binHint' }), filter, search), items);
+  const toggle = () => { S.binOpen = !S.binOpen; localStorage.setItem('wall.bin', S.binOpen ? '1' : '0'); document.getElementById('bin').classList.toggle('closed', !S.binOpen); };
+  const split = h('div', { class: 'binsplit', title: 'Drag up or down to resize the media bin' },
+    h('button', { class: 'binfold', title: 'Show or hide the media bin', 'aria-label': 'Show or hide the media bin', onclick: toggle }, ic('chevron', 's')),
+    h('b', {}, 'Media'), h('span', { class: 'drophint', id: 'binHint' }));
+  split.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button') || !S.binOpen) return;
+    e.preventDefault();
+    const box = document.getElementById('bin');
+    const y0 = e.clientY, h0 = box.getBoundingClientRect().height;
+    split.setPointerCapture(e.pointerId);
+    const move = (ev) => { S.binH = Math.round(Math.max(120, Math.min(innerHeight * 0.6, h0 + (y0 - ev.clientY)))); box.style.setProperty('--bin-h', `${S.binH}px`); };
+    const up = () => { split.removeEventListener('pointermove', move); split.removeEventListener('pointerup', up); localStorage.setItem('wall.binH', String(S.binH)); };
+    split.addEventListener('pointermove', move);
+    split.addEventListener('pointerup', up);
+  });
+  const foot = h('div', { class: 'binfoot' }, h('span', { class: 'grow' }), ic('tilesm', 's'),
+    h('input', { type: 'range', class: 'sizer', min: 70, max: 220, value: S.binW, title: 'Thumbnail size', 'aria-label': 'Media thumbnail size', oninput: (e) => { S.binW = Number(e.target.value); localStorage.setItem('wall.binTile', String(S.binW)); document.getElementById('bin')?.style.setProperty('--mi-w', `${S.binW}px`); } }),
+    ic('tilelg', 's'), search);
+  return h('div', { class: `bin${S.binOpen ? '' : ' closed'}`, id: 'bin', style: { '--bin-h': `${S.binH}px`, '--mi-w': `${S.binW}px` } }, split, h('div', { class: 'binbody' }, list, h('div', { class: 'binmain' }, items, foot)));
 }
 function binTile(th, name, drag) {
   const t = h('div', { class: 'mi', title: name, draggable: true }, th, h('div', { class: 'nm' }, name));
@@ -1485,7 +1601,6 @@ function renderBinItems() {
   if (!box) return;
   const hint = document.getElementById('binHint');
   document.getElementById('binSearch').style.visibility = S.binTab === 'media' ? '' : 'hidden';
-  document.getElementById('binFilter').style.visibility = S.binTab === 'media' ? '' : 'hidden';
   if (S.binTab === 'cams') {
     hint.textContent = 'Drag onto a layer to make a cue';
     const list = S.live.devices?.video || [];
