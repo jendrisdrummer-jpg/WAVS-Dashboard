@@ -23,26 +23,25 @@
 /* Fluid display scale */
 @utility text-display-xl {
   font-size: clamp(4.1rem, 10.5vw, 11.5rem);
-  line-height: 0.9;
-  letter-spacing: -0.02em;
+  line-height: 0.86;
 }
 @utility text-display-lg {
-  font-size: clamp(2.25rem, 6vw, 6rem);
-  line-height: 0.95;
-  letter-spacing: -0.02em;
+  font-size: clamp(2.5rem, 6.4vw, 6.5rem);
+  line-height: 0.9;
 }
 @utility text-display-md {
-  font-size: clamp(1.9rem, 3.6vw, 3.4rem);
-  line-height: 1;
-  letter-spacing: -0.015em;
+  font-size: clamp(2rem, 3.8vw, 3.6rem);
+  line-height: 0.95;
 }
 
 /* Wide heavy display face, the same treatment as the WAV|S portal's titles */
+/* Headline face: heavy and set very tight (owners liked Unveil's tight, bold headlines; Dec 2026).
+   Normal width now; the wide 112% portal cut stays for the wordmark and labels. */
 @utility font-display-wide {
   font-family: var(--font-display);
-  font-stretch: 112%;
+  font-stretch: 100%;
   font-weight: 800;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.05em;
 }
 @utility font-wordmark {
   font-family: var(--font-display);
@@ -153,4 +152,25 @@
 @media (prefers-reduced-motion: reduce) {
   [data-steps] .step, [data-steps] .step-shot, .onair, .tally-dot { transition: none; }
   [data-sent] .cs-stamp { animation: none; opacity: 1; transform: rotate(-7deg); }
+}
+
+/* Service list (homepage). The name's link stretches over the whole row. On fine pointers the
+   row's photo stays hidden until the row is hovered or focused; touch screens always show it. */
+.svc-link::after { content: ""; position: absolute; inset: 0; }
+.svc-link:focus-visible { outline: none; }
+.svc-row:has(.svc-link:focus-visible) { outline: 2px solid var(--color-beam); outline-offset: 4px; }
+@media (hover: hover) and (pointer: fine) {
+  .svc-row:hover .svc-link { color: var(--color-beam); }
+}
+/* Wide screens with a mouse: the photo floats over the middle of the row instead of taking room. */
+@media (hover: hover) and (pointer: fine) and (min-width: 768px) {
+  .svc-shot {
+    position: absolute; z-index: 1; left: 37%; top: 50%; width: min(15rem, 18vw); aspect-ratio: 4 / 5; pointer-events: none;
+    opacity: 0; transform: translateY(-46%) scale(0.96);
+    transition: opacity 0.3s var(--ease-out-expo), transform 0.5s var(--ease-out-expo);
+  }
+  .svc-row:hover .svc-shot, .svc-row:focus-within .svc-shot { opacity: 1; transform: translateY(-50%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .svc-shot { transition: opacity 0.2s linear; }
 }

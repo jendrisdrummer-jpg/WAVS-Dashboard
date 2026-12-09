@@ -80,9 +80,9 @@ export function QuoteSheet({ intro }: { intro: React.ReactNode }) {
     <div
       data-callsheet
       data-sent={state.status === "sent" ? "" : undefined}
-      className="grid gap-12 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:items-start"
+      className="mt-10 grid gap-12 md:mt-14 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:items-start"
     >
-      <div className="lg:self-stretch lg:pt-40">
+      <div className="lg:self-stretch">
         {intro}
         <div className="lg:sticky lg:top-20">
           <LiveCallSheet />

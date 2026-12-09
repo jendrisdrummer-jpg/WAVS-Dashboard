@@ -1,5 +1,6 @@
 import { initCallSheet } from "./callsheet";
 import { initOnAir } from "./onair";
+import { initQuoteMenu } from "./quotemenu";
 import { initSteps } from "./steps";
 import { initSwitcher } from "./switcher";
 
@@ -12,6 +13,7 @@ const pieces: [string, (el: HTMLElement) => () => void][] = [
   ["[data-steps]", initSteps],
   ["[data-callsheet]", initCallSheet],
   ["[data-onair]", initOnAir],
+  ["[data-qmenu]", initQuoteMenu],
 ];
 
 export function initIslands(doc: Document = document): () => void {

@@ -1,5 +1,5 @@
 import { Wordmark } from "@/components/ui/Wordmark";
-import { site } from "@/lib/content";
+import { QuoteMenu } from "@/components/ui/QuoteMenu";
 
 const items = [
   { id: "services", label: "Services" },
@@ -27,9 +27,7 @@ export function OnAirBar() {
               {it.label}
             </a>
           ))}
-          <a href="#quote" className="bg-beam px-3.5 py-2 text-obsidian hover:bg-bone">
-            {site.cta.quote}
-          </a>
+          <QuoteMenu className="bg-beam px-3.5 py-2 text-obsidian hover:bg-bone" />
         </nav>
         <div className="label-wide flex items-center gap-3 text-xs md:hidden">
           <span aria-hidden className="tally-dot tally-mobile" />

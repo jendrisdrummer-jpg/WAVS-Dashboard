@@ -4,7 +4,7 @@ import {
   services,
   showSteps,
   site,
-  testimonials,
+  work,
 } from "@/lib/content";
 import { photos } from "@/lib/photos";
 import { QuoteSheet } from "@/components/sections/QuoteSheet";
@@ -14,6 +14,7 @@ import { TypeBand } from "@/components/sections/TypeBand";
 import { OnAirBar } from "@/components/layout/OnAirBar";
 import { Islands } from "@/components/motion/Islands";
 import { Wordmark } from "@/components/ui/Wordmark";
+import { QuoteMenu } from "@/components/ui/QuoteMenu";
 import portalInbox from "@/assets/portal/portal-request-inbox.jpg";
 import portalSigning from "@/assets/portal/portal-quote-signing.jpg";
 
@@ -22,20 +23,6 @@ import portalSigning from "@/assets/portal/portal-quote-signing.jpg";
  * WAV|S portal's design language: production paperwork (call sheet, run of show),
  * wide heavy Archivo titles, thick ink rules, pencil-vs-ink states.
  */
-
-function ArrowLink({ href, children }: { href: string; children: React.ReactNode }) {
-  return (
-    <a
-      href={href}
-      className="group inline-flex items-center gap-3 border-b-2 border-bone/30 pb-1 font-semibold text-bone transition-colors hover:border-beam hover:text-beam"
-    >
-      {children}
-      <span aria-hidden className="transition-transform duration-300 group-hover:translate-x-1.5">
-        →
-      </span>
-    </a>
-  );
-}
 
 /** Section head in the portal's style: a thick rule, the title, and an optional note to the right. */
 function SectionHead({ title, note, id }: { title: React.ReactNode; note?: string; id?: string }) {
@@ -48,9 +35,9 @@ function SectionHead({ title, note, id }: { title: React.ReactNode; note?: strin
 }
 
 const serviceRows = [
-  { service: services[0], photo: photos.switcherOperatorOnAir, side: "left", pos: "50% 60%" },
-  { service: services[1], photo: photos.hangingParOnTruss, side: "right", pos: "50% 40%" },
-  { service: services[2], photo: photos.lightingConsole, side: "left", pos: "40% 40%" },
+  { service: services[0], photo: photos.switcherOperatorOnAir, pos: "50% 60%" },
+  { service: services[1], photo: photos.hangingParOnTruss, pos: "50% 40%" },
+  { service: services[2], photo: photos.lightingConsole, pos: "40% 40%" },
 ] as const;
 
 const strip = [
@@ -82,7 +69,6 @@ function StepShot({ shot, className = "", ...rest }: { shot: Shot; className?: s
 }
 
 export default function Home() {
-  const [jordan, lee] = testimonials;
   return (
     <main className="flex-1">
       <OnAirBar />
@@ -95,9 +81,7 @@ export default function Home() {
               <a href="#work" className="hover:text-bone">Our Work</a>
               <a href="#team" className="hover:text-bone">Our Team</a>
               <a href="#quote" className="hover:text-bone">Contact</a>
-              <a href="#quote" className="bg-beam px-4 py-2.5 text-obsidian hover:bg-bone">
-                {site.cta.quote}
-              </a>
+              <QuoteMenu className="bg-beam px-4 py-2.5 text-obsidian hover:bg-bone" />
             </nav>
           </header>
         }
@@ -111,52 +95,43 @@ export default function Home() {
       <section id="services" className="scroll-mt-14 px-6 py-24 md:px-10 md:py-32">
         <SectionHead title="What we do" note="Event production, permanent systems, and teaching your team to run them." />
 
-        <div className="mt-16 space-y-28 md:space-y-36">
-          {serviceRows.map(({ service, photo, side, pos }, i) => (
-            <article
-              key={service.slug}
-              className={"grid items-end gap-8 md:grid-cols-12 md:gap-10 " + (i === 1 ? "md:pl-[8%]" : "")}
-            >
-              <div
-                className={
-                  "relative overflow-hidden " +
-                  (side === "left"
-                    ? "aspect-[4/3] md:col-span-7"
-                    : "aspect-[4/5] md:order-2 md:col-span-5 md:col-start-8")
-                }
-              >
-                <Image
-                  src={photo.src}
-                  alt={photo.alt}
-                  fill
-                  sizes="(min-width: 768px) 58vw, 100vw"
-                  placeholder="blur"
-                  className="object-cover"
-                  style={{ objectPosition: pos }}
-                />
-              </div>
-              <div
-                className={
-                  side === "left" ? "md:col-span-5 md:pb-4" : "md:order-1 md:col-span-6 md:col-start-1 md:pb-16"
-                }
-              >
-                <h3 className="font-display-wide text-display-md">{service.name}</h3>
-                <p className="label-wide mt-3 text-beam">{service.title}</p>
-                <p className="mt-5 max-w-md text-lg leading-relaxed text-fog">{service.summary}</p>
-                <ul className="mt-5 flex flex-wrap gap-2">
-                  {service.audiences.map((a) => (
-                    <li key={a} className="rounded-full border-[1.5px] border-rail px-3 py-1 text-sm text-bone/80">
-                      {a}
-                    </li>
-                  ))}
-                </ul>
-                <div className="mt-8">
-                  <ArrowLink href={`/services/${service.slug}`}>More on {service.name}</ArrowLink>
+        {/* A tight list, not three tall photo rows: big name left, the line and who it's for right.
+            Fine pointers get the row's photo on hover/focus; touch screens always see it. */}
+        <ul className="mt-12 border-b-[3px] border-bone">
+          {serviceRows.map(({ service, photo, pos }) => (
+            <li key={service.slug} className="svc-row group relative border-t border-rail first:border-t-0">
+              <div className="grid gap-5 py-8 md:grid-cols-12 md:items-center md:gap-8 md:py-10">
+                <h3 className="font-display-wide text-display-lg md:col-span-6">
+                  <a href={`/services/${service.slug}`} className="svc-link transition-colors">
+                    {service.name}
+                  </a>
+                </h3>
+                <div className="svc-shot relative aspect-[16/9] overflow-hidden md:col-span-12 md:row-start-2 md:aspect-[21/9]">
+                  <Image
+                    src={photo.src}
+                    alt={photo.alt}
+                    fill
+                    sizes="(min-width: 768px) 22vw, 100vw"
+                    placeholder="blur"
+                    className="object-cover"
+                    style={{ objectPosition: pos }}
+                  />
+                </div>
+                <div className="md:col-span-5 md:col-start-8 md:row-start-1">
+                  <p className="text-lg leading-relaxed text-bone/85">{service.summary}</p>
+                  <p className="mt-4 text-sm text-fog">
+                    <span className="label-wide text-ash">For </span>
+                    {service.audiences.join(" · ")}
+                  </p>
+                  <span aria-hidden className="mt-5 inline-flex items-center gap-3 border-b-2 border-bone/30 pb-1 font-semibold transition-colors group-hover:border-beam">
+                    More on {service.name}
+                    <span className="transition-transform duration-300 group-hover:translate-x-1.5">→</span>
+                  </span>
                 </div>
               </div>
-            </article>
+            </li>
           ))}
-        </div>
+        </ul>
       </section>
 
       {/* How a show comes together: four steps, no clock times (every show runs on its own).
@@ -191,40 +166,53 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Testimonials beside the show they're about */}
-      <section className="grid md:grid-cols-2">
-        <div className="relative aspect-[4/5] md:aspect-auto md:min-h-[46rem]">
-          <Image
-            src={photos.fohCrewLaughing.src}
-            alt={photos.fohCrewLaughing.alt}
-            fill
-            sizes="(min-width: 768px) 50vw, 100vw"
-            placeholder="blur"
-            className="object-cover"
-          />
-        </div>
-        <div className="flex flex-col justify-center gap-14 px-6 py-16 md:px-16">
-          <figure className="border-t-[3px] border-bone pt-6">
-            <blockquote className="text-3xl leading-[1.15] font-semibold tracking-tight md:text-[2.4rem]">
-              “{jordan.quote}”
-            </blockquote>
-            <figcaption className="mt-6">
-              <span className="block font-semibold">{jordan.name}</span>
-              <span className="text-fog">{jordan.org}</span>
-            </figcaption>
-          </figure>
-          <figure className="border-t border-rail pt-6">
-            <blockquote className="text-xl leading-snug font-semibold text-bone/90">“{lee.quote}”</blockquote>
-            <figcaption className="mt-4">
-              <span className="block font-semibold">{lee.name}</span>
-              <span className="text-fog">{lee.org}</span>
-            </figcaption>
-          </figure>
+      {/* Selected work: named projects in the clients' own words. Replaces the separate testimonials. */}
+      <section id="work" className="scroll-mt-14 px-6 pt-24 md:px-10 md:pt-32">
+        <SectionHead title="Selected work" note="A couple of the rooms we've run, told by the people who hired us." />
+        <div className="mt-14 space-y-20 md:space-y-28">
+          {work.map((w, i) => (
+            <article key={w.project} className="grid gap-8 md:grid-cols-12 md:items-end md:gap-12">
+              {/* TODO(content): a Meadowbrook photo from the owners. Until then that entry is type only. */}
+              {i === 0 && (
+                <div className="relative aspect-[4/3] overflow-hidden md:col-span-7">
+                  <Image
+                    src={photos.fohCrewLaughing.src}
+                    alt={photos.fohCrewLaughing.alt}
+                    fill
+                    sizes="(min-width: 768px) 58vw, 100vw"
+                    placeholder="blur"
+                    className="object-cover"
+                  />
+                </div>
+              )}
+              <div className={i === 0 ? "md:col-span-5" : "md:col-span-9 md:col-start-4"}>
+                <p className="label-wide text-xs text-fog">
+                  {w.kind}
+                  {w.client !== w.project && <> · {w.client}</>}
+                </p>
+                <h3 className="mt-3 font-display-wide text-display-md">{w.project}</h3>
+                <figure className="mt-6 border-t-[3px] border-bone pt-6">
+                  <blockquote
+                    className={
+                      "leading-[1.2] font-semibold tracking-tight " +
+                      (i === 0 ? "text-2xl md:text-[1.9rem]" : "text-2xl md:text-[2.6rem] md:leading-[1.12]")
+                    }
+                  >
+                    “{w.testimonial.quote}”
+                  </blockquote>
+                  <figcaption className="mt-5">
+                    <span className="block font-semibold">{w.testimonial.name}</span>
+                    <span className="text-fog">{w.testimonial.org}</span>
+                  </figcaption>
+                </figure>
+              </div>
+            </article>
+          ))}
         </div>
       </section>
 
       {/* Behind-the-scenes strip */}
-      <section id="work" aria-label="Behind the scenes" className="scroll-mt-14 overflow-x-auto py-20 [scrollbar-width:none]">
+      <section aria-label="Behind the scenes" className="overflow-x-auto py-20 [scrollbar-width:none] md:py-28">
         <div className="flex w-max items-start gap-4 px-6 md:px-10">
           {strip.map(({ p, h }) => (
             <div key={p.alt} className={`relative aspect-[4/5] shrink-0 overflow-hidden ${h}`}>
@@ -248,18 +236,43 @@ export default function Home() {
           />
           <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-obsidian via-transparent to-transparent" />
         </div>
-        <div id="quote" className="relative -mt-20 scroll-mt-14 px-6 pb-24 md:-mt-36 md:px-10">
+        <div id="quote" className="relative -mt-20 scroll-mt-20 px-6 pb-24 md:-mt-36 md:px-10">
+          <h2 className="font-display-wide text-display-xl max-md:text-[3.3rem]">
+            Got a show
+            <br />
+            coming up?
+          </h2>
           <QuoteSheet
             intro={
               <>
-                <h2 className="font-display-wide text-display-lg">
-                  Got a show
-                  <br />
-                  coming up?
-                </h2>
-                <p className="mt-6 max-w-sm text-lg text-fog">
+                <p className="max-w-sm text-lg text-bone/85">
                   Send us the basics and we&apos;ll put together a plan and a price.
+                  {site.replyPromise && <> {site.replyPromise}</>}
                 </p>
+                <dl className="mt-6 grid max-w-sm gap-3 border-t border-rail pt-5">
+                  <div className="flex items-baseline justify-between gap-4">
+                    <dt className="label-wide text-xs text-fog">Email</dt>
+                    <dd>
+                      <a href={`mailto:${site.email}`} className="font-semibold underline decoration-bone/30 underline-offset-4 hover:decoration-beam">
+                        {site.email}
+                      </a>
+                    </dd>
+                  </div>
+                  {site.phone && (
+                    <div className="flex items-baseline justify-between gap-4">
+                      <dt className="label-wide text-xs text-fog">Call</dt>
+                      <dd>
+                        <a href={`tel:${site.phone.replace(/[^\d+]/g, "")}`} className="font-semibold underline decoration-bone/30 underline-offset-4 hover:decoration-beam">
+                          {site.phone}
+                        </a>
+                      </dd>
+                    </div>
+                  )}
+                  <div className="flex items-baseline justify-between gap-4">
+                    <dt className="label-wide text-xs text-fog">Based in</dt>
+                    <dd className="text-bone/85">{site.location}</dd>
+                  </div>
+                </dl>
               </>
             }
           />
@@ -274,7 +287,7 @@ export default function Home() {
         <p className="text-fog">
           {site.location}
           <br />
-          <span className="text-bone">{site.email}</span>
+          <a href={`mailto:${site.email}`} className="text-bone hover:text-beam">{site.email}</a>
         </p>
         <p className="md:text-right">
           <a href={portalUrl} className="label-wide text-fog hover:text-bone">

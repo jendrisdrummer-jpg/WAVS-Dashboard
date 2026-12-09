@@ -16,7 +16,10 @@ export const site = {
     primary: "Contact Us Today",
     quote: "Request a Quote",
   },
-} as const;
+  // TODO(content): owners to supply. Each shows on the page only once it's filled in.
+  phone: null as string | null, // e.g. "(920) 555-0100"
+  replyPromise: null as string | null, // e.g. "We reply within one business day."
+};
 
 export type NavItem = { label: string; href: string; children?: NavItem[] };
 
@@ -93,6 +96,17 @@ export const testimonials = [
   },
 ];
 
+/**
+ * Selected work: named projects, each with the client's own words. Only facts we have: the event
+ * name, the client, and their quote. TODO(content): confirm WYC24 is Wisconsin Youth Ministries'
+ * event and that both clients are happy to be named as projects; add what we ran at each
+ * (owners to supply) and a Meadowbrook photo.
+ */
+export const work = [
+  { project: "WYC24", client: "Wisconsin Youth Ministries", kind: "Youth conference", testimonial: testimonials[0] },
+  { project: "Meadowbrook Church", client: "Meadowbrook Church", kind: "In-person & online", testimonial: testimonials[1] },
+];
+
 export const marqueeDisciplines = [
   "Audio Mixing",
   "LED Walls",
@@ -133,3 +147,15 @@ export const showSteps = [
 ];
 
 export const quoteNeeds = ["Audio", "Lighting", "LED wall", "Cameras & IMAG", "Live stream", "Installation", "Training"];
+
+/**
+ * Proof strip in the opening. Numbers are the owners' own counts (Dec 2026, "probably 30+" and
+ * "probably 20"), rounded down with a +. TODO(content): owners to confirm before launch.
+ * Shows run (32+) and people trained (40) are held back until they're bigger.
+ */
+export const proof = [
+  { big: "30+", small: "churches & ministries served" },
+  { big: "20+", small: "permanent systems installed" },
+  { big: "One crew", small: "audio, video and lighting" },
+  { big: "Signed online", small: "quotes, no account needed" },
+];

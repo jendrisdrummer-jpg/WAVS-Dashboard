@@ -153,7 +153,7 @@ One family, **Archivo** (variable, width axis), the portal's font, at three widt
 
 | Role | Utility | Notes |
 |---|---|---|
-| Display | `font-display-wide` + `text-display-xl/lg/md` | `font-stretch: 112%`, weight 800, tight tracking, sentence case (like portal titles). Hero, section titles, big times. |
+| Display | `font-display-wide` + `text-display-xl/lg/md` | `font-stretch: 100%`, weight 800, tracking -0.05em, line-height 0.86–0.95, sentence case. Tight and heavy (owners, Dec 2026, after comparing unveilyourstory.com). Hero, section titles, big times. |
 | Wordmark | `font-wordmark` | `font-stretch: 125%`, weight 800, the portal's brand mark. Pipe in `beam`. |
 | Body | default (`font-sans`) | Normal width, 16–18px, relaxed leading. Pull quotes: semibold, large, tight tracking. |
 | Labels | `label-wide` | `font-stretch: 125%`, bold, small, uppercase. Nav, buttons, sub-titles. Sparingly. |
@@ -257,7 +257,10 @@ _Partly approved (Dec 2026)._ The owners tried three openings and chose **real f
 drawn effects**: anything simulated on top of a photo (fake beams, glowing tubes, a fake console)
 read as fake and was dropped. Homepage order now:
 
-1. **Hero reel** (`HeroReel`): show video plays on load, no intro delay. Owners want video
+1. **Hero reel** (`HeroReel`): show video plays on load, no intro delay. Under the headline a
+   **proof strip** (`proof` in `content.ts`): 30+ churches & ministries, 20+ installs, one crew,
+   quotes signed online. Owners' own counts, rounded down; shows run (32) and people trained (40)
+   are held back until they're bigger. TODO(content): owners to confirm. Owners want video
    playing at the top. Today: three vertical phone clips side by side on desktop, the middle one
    full-screen on phones. TODO(content): a horizontal reel after the next event (then one `<video>`).
 2. **The switcher** (`Switcher`, logic in `src/lib/switcher.ts`), right
@@ -275,18 +278,31 @@ read as fake and was dropped. Homepage order now:
      `<source media>`, tiles 384x216 (~4 MB).
    - Plain DOM, no React state per frame, so the same code runs in the static preview export.
 3. **Type band** (`TypeBand`): big solid readable type, CSS marquee. No photos inside letters (hard to read).
-4. What we do (editorial service rows).
+4. **What we do**: a tight list, not tall photo rows (owners liked Unveil's). Big name left; the
+   summary, "For …" audiences and a link right; the whole row is the link. With a mouse the row's
+   photo floats in on hover/focus; touch screens always show it inline.
 5. **How a show comes together** (Ask. Plan. Sign. Show., `src/lib/steps.ts`): on wide screens the
    steps scroll past a sticky picture that follows the step in the middle of the screen (others dim);
    phones show each picture under its step. No scroll-jacking. Ask and Sign show the **real portal**
    (`src/assets/portal/`): the request inbox and the client's quote page with a drawn signature.
    Rendered from the portal's own pages with clearly sample data (Sample Church, client@example.com)
    and the prices blurred, since we don't publish prices. Re-shoot them if the portal's look changes.
-6. Testimonials, photo strip, crew photo + quote form (sends to the portal). Beside the form (wide
+6. **Selected work** (`work` in `content.ts`): named projects in the clients' own words (WYC24 /
+   Wisconsin Youth Ministries, Meadowbrook Church); these replace the separate testimonials. No
+   invented scope: add what we ran at each when the owners supply it. Meadowbrook is type only until
+   there's a photo. Then the behind-the-scenes strip.
+7. **The ending**: crew photo, a big "Got a show coming up?", then the quote form with email and
+   location beside it. Phone and a reply promise show only once `site.phone` / `site.replyPromise`
+   are filled in (TODO(content)). Prices are on hold (owners, Dec 2026). Beside the form (wide
    screens) a **live call sheet** (`src/lib/callsheet.ts`) fills in from what's typed and ticked:
    event, client, dates (with day count), venue, crowd, departments "on the call". Status Blank →
    Draft (dashed, pencil) → Received (solid, ink) with an "On our desk" stamp, only once the portal
    has the request. Nothing invented: no prices, no gear lists.
+
+**Quote menu** (`QuoteMenu`, `src/lib/quotemenu.ts`): every "Request a Quote"/"Contact Us Today"
+button except the phone bar's opens Live event / Installation / Training / Just talk. A pick jumps
+to the form with that need inked (the call sheet updates too) and the cursor in the form. Arrow
+keys, Esc and outside clicks work; without JS it's a plain link to the form.
 
 **On-air bar** (`OnAirBar`, `src/lib/onair.ts`): drops in once the hero is scrolled past; a red
 `tally` square marks the section you're reading (Services, Our Work, Our Team, Contact), like the
