@@ -966,9 +966,9 @@ export function createWall(opts = {}) {
       case 'test': run('test', flag === 'toggle' ? 'toggle' : flag === 'on'); break;
       case 'master': run('master', a0 ?? pathArg); break;
       case 'panic': run('panic'); break;
-      case 'pause': run('pause', pathArg ?? (typeof a0 === 'string' ? a0 : undefined), true); break;
-      case 'play': run('play', pathArg ?? (typeof a0 === 'string' ? a0 : undefined)); break;
-      case 'playpause': run('playpause', pathArg ?? (typeof a0 === 'string' ? a0 : undefined)); break;
+      case 'pause': run('pause', pathArg ?? (typeof a0 === 'string' || typeof a0 === 'number' ? String(a0) : undefined), true); break;
+      case 'play': run('play', pathArg ?? (typeof a0 === 'string' || typeof a0 === 'number' ? String(a0) : undefined)); break;
+      case 'playpause': run('playpause', pathArg ?? (typeof a0 === 'string' || typeof a0 === 'number' ? String(a0) : undefined)); break;
       default: log(`OSC: don't know ${address}`);
     }
   }
