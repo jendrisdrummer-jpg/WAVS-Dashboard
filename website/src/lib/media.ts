@@ -1,7 +1,7 @@
 /**
  * WAV|S show footage (public/media). The client OK'd using these on the site (Dec 2026).
- * All three are vertical phone clips, so the hero shows them side by side on desktop and one
- * full-screen on phones. TODO(content): swap in a horizontal reel after the next event.
+ * `clips` are vertical phone clips, not on the page right now (kept for Our Work / social cuts).
+ * The hero is the four-angle switcher below.
  */
 export type Clip = { src: string; poster: string; alt: string; label: string; pos: string };
 
@@ -29,22 +29,24 @@ export const clips = {
   },
 } satisfies Record<string, Clip>;
 
-/** Hero order on desktop (left to right). The middle one is the one phones see. */
-export const heroClips: Clip[] = [clips.worship, clips.camp, clips.beams];
-
 /**
- * Switcher angles: one song, four cameras, recorded in sync (same length, same start).
- * Sound stripped on purpose: video only. Encoded 960x540, H.264, no audio, +faststart.
+ * Switcher angles: one song, four cameras, recorded in sync (same length, same start), 60s.
+ * Sound stripped on purpose: video only. Three sizes of each, all H.264, no audio, +faststart:
+ * `src` 960x540 (program, desktop), `sm` 640x360 (program, phones), `tile` 384x216 (multiview).
  */
-const angle = (n: number, role: string, alt: string): Clip => ({
+export type Angle = Clip & { sm: string; tile: string; name: string };
+const angle = (n: number, role: string, alt: string): Angle => ({
   src: `/media/multicam/angle-${n}.mp4`,
+  sm: `/media/multicam/angle-${n}-sm.mp4`,
+  tile: `/media/multicam/angle-${n}-tile.mp4`,
   poster: `/media/multicam/angle-${n}.jpg`,
   alt,
   label: `CAM ${n} · ${role}`,
+  name: `CAM ${n} ${role}`,
   pos: "50% 50%",
 });
 
-export const switcherAngles: Clip[] = [
+export const switcherAngles: Angle[] = [
   angle(1, "Tight", "Tight shot of two singers at the front of the stage, LED tubes and truss behind them"),
   angle(2, "Wide", "Wide shot of the whole stage: the band and singers in a line under LED tubes, crowd in silhouette"),
   angle(3, "Handheld", "Handheld camera moving between the singers on stage"),

@@ -8,9 +8,8 @@ import {
 } from "@/lib/content";
 import { photos } from "@/lib/photos";
 import { QuoteSheet } from "@/components/sections/QuoteSheet";
-import { HeroReel } from "@/components/sections/HeroReel";
+import { HeroSwitcher } from "@/components/sections/HeroSwitcher";
 import { TypeBand } from "@/components/sections/TypeBand";
-import { MultiCam } from "@/components/sections/MultiCam";
 
 /**
  * Direction preview (not the final homepage). Amber accent, real photography, and the
@@ -69,7 +68,7 @@ export default function Home() {
   const [jordan, lee] = testimonials;
   return (
     <main className="flex-1">
-      <HeroReel
+      <HeroSwitcher
         header={
           <header className="relative z-10 flex items-center justify-between px-6 py-6 md:px-10">
             <Wordmark />
@@ -139,8 +138,6 @@ export default function Home() {
           ))}
         </div>
       </section>
-
-      <MultiCam />
 
       {/* How a show comes together: four steps, no clock times (every show runs on its own). */}
       <section className="bg-charcoal px-6 py-24 md:px-10 md:py-28">

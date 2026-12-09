@@ -127,7 +127,8 @@ so a color change is a one-line edit in `globals.css`.
 | `ash` | `#66665F` | Tertiary/meta text, large sizes only |
 | `beam` | `#FF9A1F` | Amber accent: primary buttons, the WAV\|S pipe, one highlighted word, focus rings |
 | `beam-deep` | `#E07F05` | Accent hover/pressed |
-| `tally` | `#FF3B30` | Only for "LIVE"/"REC"-style indicators. Never decorative. |
+| `tally` | `#FF3B30` | Only for "LIVE"/"REC"/program (PGM) indicators. Never decorative. |
+| `pvw` | `#2FD36B` | Switcher preview (PVW) tally only. Nowhere else. |
 
 Rules: one accent moment per screen. Text on `beam` uses `obsidian`. Large surfaces are never
 accent-colored. No glows or gradients in the accent; photo scrims are plain obsidian gradients.
@@ -257,18 +258,23 @@ _Partly approved (Dec 2026)._ The owners tried three openings and chose **real f
 drawn effects**: anything simulated on top of a photo (fake beams, glowing tubes, a fake console)
 read as fake and was dropped. Homepage order now:
 
-1. **Hero reel** (`HeroReel`): show video plays on load, no intro delay. Today: three vertical
-   phone clips side by side on desktop, the middle one full-screen on phones. TODO(content): a
-   horizontal reel after the next event (then render one `<video>`).
+1. **The switcher is the hero** (`HeroSwitcher`, logic in `src/lib/switcher.ts`, mounted by
+   `SwitcherInit`): the first thing a visitor sees is a real show on program with a live multiview
+   under it. Footage: one song, four synced angles from the owners (tight, wide, handheld, roaming),
+   60s, **no audio** (owners: video only, never push the sound). All eight videos play in sync
+   (`sync()` realigns on drift); the tiles are the live angles, not stills.
+   - Like a real switcher: tap a tile = preview (green), tap it again or **Cut** = program (red);
+     **Auto** = 0.7s dissolve. Keys 1–4, Enter, A.
+   - An **auto director** cuts on its own every 4–6s until the visitor touches anything, then
+     hands over ("You're directing"). Pause button always visible. Reduced motion: nothing autoplays.
+   - Off-screen it all pauses. Weight: program 960x540 (~18 MB) on desktop, 640x360 (~9 MB) on
+     phones via `<source media>`, tiles 384x216 (~4 MB).
+   - Plain DOM, no React state per frame, so the same code runs in the static preview export.
+   TODO(content): a horizontal reel from the next event could become a second "show" to pick.
 2. **Type band** (`TypeBand`): big solid readable type, CSS marquee. No photos inside letters (hard to read).
 3. What we do (editorial service rows).
-4. **Take the switcher** (`MultiCam`): every angle plays in sync; picking a camera puts it on program
-   with a red tally. Radios + CSS do the cutting (works without JS, keyboard via arrow keys);
-   `VideoGroup` starts them only when the section scrolls into view (they're ~18 MB), keeps them in
-   sync and pauses off-screen. Footage: one song, four synced angles from the owners (tight, wide,
-   handheld, roaming), 60s, 960x540, **no audio** (owners: video only, never push the sound).
-5. How a show comes together (Ask. Plan. Sign. Show.)
-6. Testimonials, photo strip, crew photo + quote form (sends to the portal).
+4. How a show comes together (Ask. Plan. Sign. Show.)
+5. Testimonials, photo strip, crew photo + quote form (sends to the portal).
 
 Videos live in `public/media/` (H.264 MP4, no audio, `+faststart`, with a JPG poster each),
 cataloged in `src/lib/media.ts`. The client OK'd using this footage. Sitemap beyond the homepage
