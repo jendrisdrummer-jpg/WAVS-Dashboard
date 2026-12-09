@@ -55,7 +55,7 @@
 - [x] qa-engineer: tests for Check show and new defaults; UI smoke script
 - [x] Dec 8: gatekeeper safety review; fixes released as 0.2.3 (browser/engine level)
 - [ ] **User**: answers on Panic hold time (1 s or 0.6 s), Show mode locking Settings, auto-removing cues when media is removed
-- [ ] operator-ux: finish type/spacing tokens on older rules; sidebar Layers vs layers strip duplication
+- [x] operator-ux: finish type/spacing tokens on older rules; sidebar Layers vs layers strip duplication (Dec 9, browser)
 - [ ] release 0.2.4 after the Dec 9 Mac Studio test of 0.2.3
 ### Next (M2)
 - [ ] integrations-engineer: real ProPresenter test; Companion button page
