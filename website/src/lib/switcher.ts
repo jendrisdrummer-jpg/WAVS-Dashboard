@@ -59,10 +59,24 @@ export function initSwitcher(root: HTMLElement): () => void {
   }
   const refresh = () => run(playing && visible);
 
+  let mixTimer: ReturnType<typeof setTimeout> | undefined;
+  function settle() {
+    // Ends a dissolve right away: only the angle on air stays visible.
+    clearTimeout(mixTimer);
+    busy = false;
+    pgmV.forEach((v, i) => {
+      v.style.transition = v.style.zIndex = "";
+      v.toggleAttribute("data-on", i === pgm);
+    });
+  }
+
   function cut(next: number, mix: boolean) {
-    if (busy || next === pgm) return;
+    if (busy) {
+      if (mix) return; // the auto director waits; a visitor's click cuts through
+      settle();
+    }
+    if (next === pgm) return;
     sync();
-    const prev = pgm;
     pgm = next;
     if (mix && !reduce) {
       busy = true;
@@ -70,11 +84,7 @@ export function initSwitcher(root: HTMLElement): () => void {
       v.style.zIndex = "1";
       v.style.transition = `opacity ${MIX}ms linear`;
       v.setAttribute("data-on", "");
-      setTimeout(() => {
-        pgmV[prev].removeAttribute("data-on");
-        v.style.transition = v.style.zIndex = "";
-        busy = false;
-      }, MIX + 20);
+      mixTimer = setTimeout(settle, MIX + 20);
     } else {
       pgmV.forEach((v, i) => v.toggleAttribute("data-on", i === next));
     }
@@ -141,6 +151,7 @@ export function initSwitcher(root: HTMLElement): () => void {
     seen.disconnect();
     clearInterval(syncTimer);
     clearTimeout(timer);
+    clearTimeout(mixTimer);
     for (const v of all) v.removeEventListener("playing", sync);
   };
 }
