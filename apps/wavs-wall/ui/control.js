@@ -1023,7 +1023,7 @@ function lyricLabel() {
   return L.text || '(blank slide)';
 }
 
-// ---- layers strip: fire anything by hand onto a layer, clear one layer
+// ---- layers strip: fire anything by hand onto a layer, set its opacity. Status lives in the sidebar (LIVE badges), Clear in the right panel.
 const targetShort = (t) => (t === 'all' ? 'All' : t === 'span' ? 'Span' : (S.show.screens.find((s) => s.id === t)?.name || '').split(' ')[0]);
 S.stripOpen = localStorage.getItem('wall.strip') ? localStorage.getItem('wall.strip') === '1' : innerHeight >= 1200;
 S.binOpen = localStorage.getItem('wall.bin') ? localStorage.getItem('wall.bin') === '1' : innerHeight >= 1200;
@@ -1047,10 +1047,8 @@ function laneBlock(l, idx) {
   const lane = h('div', { class: 'lane', id: `lane-${l.id}`, 'data-lane': l.id, style: { '--lc': lcol(l.id) } },
     h('div', { class: 'lane-head' },
       h('div', { class: 'lane-title' }, h('span', { class: 'lnum' }, idx + 1), h('b', {}, l.name), h('span', { class: 'lmode', title: l.mode === 'stack' ? 'Several things at once; click a cue to switch it on or off' : 'One thing at a time' }, l.mode === 'stack' ? 'Stack' : 'One at a time')),
-      h('div', { class: 'lane-now', 'data-now': l.id }),
       h('div', { class: 'lane-acts' },
-        h('label', { class: 'sl' }, 'Opacity', h('input', { class: 'opac', type: 'range', min: 0, max: 100, value: Math.round(l.opacity * 100), title: `${l.name} opacity`, oninput: (e) => edit((s) => { const x = s.layers.find((y) => y.id === l.id); if (x) x.opacity = Number(e.target.value) / 100; }, { render: 'none' }) })),
-        h('button', { class: 'xbtn', title: `Fade ${l.name} off the wall`, onclick: () => send('clear', l.id) }, 'Clear'))),
+        h('label', { class: 'sl' }, 'Opacity', h('input', { class: 'opac', type: 'range', min: 0, max: 100, value: Math.round(l.opacity * 100), title: `${l.name} opacity`, oninput: (e) => edit((s) => { const x = s.layers.find((y) => y.id === l.id); if (x) x.opacity = Number(e.target.value) / 100; }, { render: 'none' }) })))),
     h('div', { class: 'lane-cues' }, cues.map((c, i) => cueTile(c, i, { mini: true })),
       h('button', { class: 'addcue mini edit-only', title: 'Add a cue to this layer, or drop media here', onclick: () => addCueDialog(l.id) }, ic('plus', 's'), 'Add')));
   lane.addEventListener('dragover', (e) => { if (canDrop(e.dataTransfer)) { e.preventDefault(); lane.classList.add('drop'); } });
@@ -1443,15 +1441,6 @@ function renderLive() {
     if (lp) { lp.classList.toggle('bad', !lyrOk); lp.textContent = lyrOk ? 'Lyrics on' : 'No lyrics'; lp.title = lyrOk ? '' : 'This scene turns lyrics on, but no lyrics source is working'; }
   }
   if (L.scene?.at !== S.scrolledAt) { S.scrolledAt = L.scene?.at; if (S.page === 'live') requestAnimationFrame(showLiveAndNext); }
-  for (const n of document.querySelectorAll('.lane-now[data-now]')) {
-    const ids = liveEntries(n.dataset.now).map((e) => e.cueId);
-    const sig = ids.join(',');
-    if (n.dataset.sig === sig) continue;
-    n.dataset.sig = sig;
-    const cues = ids.map(cueById).filter(Boolean);
-    n.classList.toggle('on', cues.length > 0);
-    n.replaceChildren(...(cues.length ? [h('div', { class: 'nt' }, cueThumb(cues.at(-1))), h('span', { class: 'nn' }, cues.map((c) => c.name).join(', '))] : [h('span', { class: 'nn' }, 'Empty')]));
-  }
   const text = L.lyrics.text && S.show.lyrics.source === 'network' && L.pp.state === 'online';
   const ln = document.getElementById('lyricNow');
   if (ln) { ln.textContent = lyrBad ? lyricsBadText() : lyricLabel(); ln.classList.toggle('empty', !text && !lyrBad); }
