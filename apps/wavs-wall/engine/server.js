@@ -394,6 +394,41 @@ export function createWall(opts = {}) {
       else layerById(l).opacity = clamp01(v);
       showChanged();
     },
+    /**
+     * Pause or play clips (like ProPresenter's transport). on: true = pause, false = play, 'toggle'.
+     * Layer: a layer ref; default the timed clip's layer, else every layer playing a video or audio clip.
+     * A paused entry carries paused = its position in seconds; play moves entry.at so elapsed time stays right.
+     */
+    pause(layer, on = 'toggle') {
+      const isClip = (e) => { const c = e && findCue(e.cueId); const m = c?.kind === 'media' ? show.media.find((x) => x.id === c.mediaId) : null; return Boolean(m && m.kind !== 'image'); };
+      const entries = (id) => { const v = live.layers[id]; return (Array.isArray(v) ? v : v ? [v] : []).filter(isClip); };
+      let ids;
+      if (layer !== undefined && layer !== null && layer !== '') {
+        const id = resolveLayer(show, layer);
+        if (!id || id === 'lyrics' || id === 'all') throw new Error(`No layer called "${layer}"`);
+        ids = [id];
+      } else ids = live.time?.layer && entries(live.time.layer).length ? [live.time.layer] : show.layers.map((l) => l.id).filter((id) => entries(id).length);
+      const all = ids.flatMap(entries);
+      if (!all.length) throw new Error('No clip is playing');
+      const want = on === 'toggle' ? !all.some((e) => typeof e.paused === 'number') : toggleVal(on, false);
+      const now = Date.now();
+      for (const e of all) {
+        const speed = findCue(e.cueId)?.fx?.speed || 1;
+        if (want && typeof e.paused !== 'number') {
+          const t = live.time && live.time.seq === e.seq ? live.time.t + (now - live.time.at) / 1000 * speed : (now - e.at) / 1000 * speed;
+          e.paused = Math.max(0, Math.round(t * 1000) / 1000);
+          if (live.time && live.time.seq === e.seq) { live.time.t = e.paused; live.time.at = now; }
+        } else if (!want && typeof e.paused === 'number') {
+          e.at = now - (e.paused * 1000) / speed;
+          delete e.paused;
+          if (live.time && live.time.seq === e.seq) live.time.at = now;
+        }
+      }
+      liveChanged();
+      return { paused: want, layers: ids };
+    },
+    play(layer) { return commands.pause(layer, false); },
+    playpause(layer) { return commands.pause(layer, 'toggle'); },
     panic() {
       live.layers = emptyLayers();
       live.blackout = false;
@@ -545,6 +580,12 @@ export function createWall(opts = {}) {
     app[method]('/api/test/:v', cmd((req) => run('test', req.params.v)));
     app[method]('/api/master/:v', cmd((req) => run('master', req.params.v)));
     app[method]('/api/panic', cmd(() => run('panic')));
+    app[method]('/api/pause', cmd(() => run('pause', undefined, true)));
+    app[method]('/api/pause/:layer', cmd((req) => run('pause', req.params.layer, true)));
+    app[method]('/api/play', cmd(() => run('play')));
+    app[method]('/api/play/:layer', cmd((req) => run('play', req.params.layer)));
+    app[method]('/api/playpause', cmd(() => run('playpause')));
+    app[method]('/api/playpause/:layer', cmd((req) => run('playpause', req.params.layer)));
   }
 
   // Media: upload (raw body, name in the query), delete.
@@ -925,6 +966,9 @@ export function createWall(opts = {}) {
       case 'test': run('test', flag === 'toggle' ? 'toggle' : flag === 'on'); break;
       case 'master': run('master', a0 ?? pathArg); break;
       case 'panic': run('panic'); break;
+      case 'pause': run('pause', pathArg ?? (typeof a0 === 'string' ? a0 : undefined), true); break;
+      case 'play': run('play', pathArg ?? (typeof a0 === 'string' ? a0 : undefined)); break;
+      case 'playpause': run('playpause', pathArg ?? (typeof a0 === 'string' ? a0 : undefined)); break;
       default: log(`OSC: don't know ${address}`);
     }
   }

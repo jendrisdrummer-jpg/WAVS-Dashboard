@@ -58,3 +58,8 @@ All media files live in `<data>/media/` and are shared by every show. A show lis
   - error: a media cue whose media record is gone or whose file is missing on disk; a scene using such a cue; lyrics source set but ProPresenter not online; no output window; saving failing; under 2 GB free.
   - warn: a scene that changes nothing; no scenes; scenes turn lyrics on while the source is Off; under 5 GB free.
 - A brand-new show (`defaultShow`, first run only; New show still copies the open show's layers and lyrics) starts with layers Graphics (stack, fit contain), Video (single, plays once with sound, clears at the end), Camera, Background, and lyrics source Off.
+
+## Pause / play (0.2.4, Dec 9)
+- Commands `pause(layer?, on = 'toggle')` (on: true pause, false play), `play(layer?)`, `playpause(layer?)`. Layer: id, name or number. No layer: the timed clip's layer (live.time.layer), else every layer showing a video or audio clip. Error "No clip is playing" when there is nothing to pause. Returns `{ paused, layers }`.
+- A paused live entry has `paused: <seconds into the clip>`. Play removes it and moves `entry.at` so that `(now - at) / 1000 * speed` is the clip position again. Renderers: a paused entry shows that frame, silent, not playing; never report `ended` for it; the stall watchdog ignores it. `live.time.t`/`at` are frozen at the paused position while paused.
+- HTTP (GET or POST): `/api/pause`, `/api/pause/:layer`, `/api/play`, `/api/play/:layer`, `/api/playpause`, `/api/playpause/:layer`. OSC: `/wall/pause [layer]`, `/wall/play [layer]`, `/wall/playpause [layer]`.
