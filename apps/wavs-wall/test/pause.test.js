@@ -353,6 +353,7 @@ test('a play-once clip fired again restarts playing (not paused); a looping cue 
     await get(`${base}/api/pause/l2`);
     await get(`${base}/api/clear/l2`);
     assert.equal(single(wall, 'l2'), null);
+    await get(`${base}/api/clear`);
     assert.equal((await get(`${base}/api/pause`)).ok, false);
   });
 });
