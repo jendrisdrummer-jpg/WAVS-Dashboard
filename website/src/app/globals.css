@@ -88,3 +88,29 @@
     outline-offset: 3px;
   }
 }
+
+/* Type band: seamless loop (content is doubled, so -50% lands on the copy). Pauses on hover. */
+@keyframes band-left {
+  to { transform: translate3d(-50%, 0, 0); }
+}
+@keyframes band-right {
+  from { transform: translate3d(-50%, 0, 0); }
+  to { transform: translate3d(0, 0, 0); }
+}
+.band-l { animation: band-left 48s linear infinite; }
+.band-r { animation: band-right 60s linear infinite; }
+.band:hover .band-l,
+.band:hover .band-r { animation-play-state: paused; }
+
+/* Switcher: the checked camera is on program, with a red tally on its multiview tile.
+   Works without JavaScript; MultiCamSync only keeps the angles in time and saves battery. */
+.mc-v { opacity: 0; }
+.mc-name { display: none; }
+.mc:has(#cam-0:checked) [data-cam="0"],
+.mc:has(#cam-1:checked) [data-cam="1"],
+.mc:has(#cam-2:checked) [data-cam="2"],
+.mc:has(#cam-3:checked) [data-cam="3"] { opacity: 1; display: inline; }
+
+@media (prefers-reduced-motion: reduce) {
+  .band-l, .band-r { animation: none; }
+}

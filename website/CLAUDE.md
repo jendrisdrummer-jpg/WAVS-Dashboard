@@ -11,9 +11,8 @@ Dashboard: Express server, its own `package.json`, Docker/Render deploy). Don't 
 
 ## Status
 
-Scaffold only. The sitemap, homepage section order and interaction plan are **awaiting approval**.
-Don't build full page components until the user approves them. When approved, record the final
-plan in the "Approved plan" section at the bottom of this file.
+Homepage direction partly approved (see "Approved plan" at the bottom). The rest of the sitemap
+still awaits approval; record decisions there.
 
 ## Commands (run inside `website/`)
 
@@ -178,7 +177,7 @@ their longest word ("Installation") at every breakpoint.
 - Current files are 1600px web copies; replace with full-resolution originals before launch
   (especially the hero).
 - Still needed: permanent-install photos (finished church/auditorium/school systems), training
-  sessions, more audio (FOH console, PA), LED wall shots, hero video.
+  sessions, more audio (FOH console, PA), LED wall shots, a horizontal hero reel, synced multicam angles.
 
 ## Working with the portal (quote requests)
 
@@ -218,10 +217,9 @@ The process section ("How a show comes together": Ask. Plan. Sign. Show.) stays 
 6. **No 3D tilt cards.** Dropped under Rule #1.
 7. **No cursor spotlight/glow** on cards or sections. Dropped under Rule #1. (A faint one on the
    hero video may be revisited only if the owners ask.)
-8. **Marquee.** Seamless loop (content duplicated, translate by -50%). Driven by
-   `useAnimationFrame` with a velocity value; on hover velocity eases toward ~20% (decelerate) and
-   the hovered item highlights in `beam`. Pauses when off-screen (`useInView`). Decorative
-   duplicates are `aria-hidden`.
+8. **Marquee.** Seamless loop (content duplicated, translate by -50%), plain CSS keyframes
+   (`.band-l` / `.band-r` in `globals.css`), paused on hover and off under reduced motion.
+   Decorative duplicates are `aria-hidden`.
 9. **Arrows.** Arrow links shift 4–6px on hover/focus and may swap to a diagonal ↗ for external or
    "view project" links. Same feedback on `:focus-visible` as on hover.
 10. **Reveals.** Scroll reveals use `whileInView` with `viewport={{ once: true, amount: 0.3 }}`,
@@ -255,7 +253,23 @@ public/media/          video reels and posters (when supplied)
 
 ## Approved plan
 
-_Pending._ Decided so far: amber accent (owner's pick, partners to confirm); Rule #1 direction;
-the `/` page is a direction preview (hero photo, discipline band, editorial service rows,
-Ask/Plan/Sign/Show process, testimonial + photo, photo strip, crew photo + quote form wired to the portal). Sitemap and final section order
-still await approval.
+_Partly approved (Dec 2026)._ The owners tried three openings and chose **real footage over
+drawn effects**: anything simulated on top of a photo (fake beams, glowing tubes, a fake console)
+read as fake and was dropped. Homepage order now:
+
+1. **Hero reel** (`HeroReel`): show video plays on load, no intro delay. Today: three vertical
+   phone clips side by side on desktop, the middle one full-screen on phones. TODO(content): a
+   horizontal reel after the next event (then render one `<video>`).
+2. **Type band** (`TypeBand`): big solid readable type, CSS marquee. No photos inside letters (hard to read).
+3. What we do (editorial service rows).
+4. **Take the switcher** (`MultiCam`): every angle plays in sync; picking a camera puts it on program
+   with a red tally. Radios + CSS do the cutting (works without JS, keyboard via arrow keys);
+   `VideoGroup` keeps angles in sync and pauses off-screen. TODO(content): real synced multicam
+   angles from one moment (2–4 cameras, horizontal 1080p, ideally ATEM ISO recordings). Today it
+   uses three different shows as placeholder "cameras".
+5. How a show comes together (Ask. Plan. Sign. Show.)
+6. Testimonials, photo strip, crew photo + quote form (sends to the portal).
+
+Videos live in `public/media/` (H.264 MP4, no audio, `+faststart`, with a JPG poster each),
+cataloged in `src/lib/media.ts`. The client OK'd using this footage. Sitemap beyond the homepage
+still awaits approval.

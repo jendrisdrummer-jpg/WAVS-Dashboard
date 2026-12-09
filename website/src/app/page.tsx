@@ -1,6 +1,5 @@
 import Image from "next/image";
 import {
-  marqueeDisciplines,
   portalUrl,
   services,
   showSteps,
@@ -9,6 +8,9 @@ import {
 } from "@/lib/content";
 import { photos } from "@/lib/photos";
 import { QuoteSheet } from "@/components/sections/QuoteSheet";
+import { HeroReel } from "@/components/sections/HeroReel";
+import { TypeBand } from "@/components/sections/TypeBand";
+import { MultiCam } from "@/components/sections/MultiCam";
 
 /**
  * Direction preview (not the final homepage). Amber accent, real photography, and the
@@ -67,67 +69,24 @@ export default function Home() {
   const [jordan, lee] = testimonials;
   return (
     <main className="flex-1">
-      {/* Hero */}
-      <section className="relative min-h-[100svh] overflow-hidden">
-        <Image
-          src={photos.stageTrussLedEmpty.src}
-          alt={photos.stageTrussLedEmpty.alt}
-          fill
-          priority
-          sizes="100vw"
-          placeholder="blur"
-          className="object-cover"
-          style={{ objectPosition: "50% 42%" }}
-        />
-        <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-obsidian via-obsidian/40 to-obsidian/60" />
-
-        <header className="relative z-10 flex items-center justify-between px-6 py-6 md:px-10">
-          <Wordmark />
-          <nav className="label-wide hidden items-center gap-8 text-bone/80 md:flex">
-            <a href="#services" className="hover:text-bone">Services</a>
-            <a href="#work" className="hover:text-bone">Our Work</a>
-            <a href="#team" className="hover:text-bone">Our Team</a>
-            <a href="#quote" className="hover:text-bone">Contact</a>
-            <a href="#quote" className="bg-beam px-4 py-2.5 text-obsidian hover:bg-bone">
-              {site.cta.quote}
-            </a>
-          </nav>
-        </header>
-
-        <div className="relative z-10 flex min-h-[calc(100svh-5.5rem)] flex-col justify-end px-6 pb-10 md:px-10 md:pb-14">
-          <h1 className="font-display-wide text-display-xl">
-            Audio.
-            <br />
-            Video.
-            <br />
-            <span className="text-beam">Lighting.</span>
-          </h1>
-          <div className="mt-8 flex flex-col gap-8 border-t-[3px] border-bone pt-6 md:flex-row md:items-end md:justify-between">
-            <p className="max-w-md text-lg leading-snug text-bone/85">
-              Live events, permanent installs and operator training, run by a crew out of{" "}
-              {site.location}.
-            </p>
-            <div className="flex flex-wrap items-center gap-6">
-              <a href="#quote" className="label-wide bg-beam px-6 py-4 text-obsidian hover:bg-bone">
-                {site.cta.primary}
+      <HeroReel
+        header={
+          <header className="relative z-10 flex items-center justify-between px-6 py-6 md:px-10">
+            <Wordmark />
+            <nav className="label-wide hidden items-center gap-8 text-bone/80 md:flex">
+              <a href="#services" className="hover:text-bone">Services</a>
+              <a href="#work" className="hover:text-bone">Our Work</a>
+              <a href="#team" className="hover:text-bone">Our Team</a>
+              <a href="#quote" className="hover:text-bone">Contact</a>
+              <a href="#quote" className="bg-beam px-4 py-2.5 text-obsidian hover:bg-bone">
+                {site.cta.quote}
               </a>
-              <ArrowLink href="#services">What we do</ArrowLink>
-            </div>
-          </div>
-        </div>
-      </section>
+            </nav>
+          </header>
+        }
+      />
 
-      {/* Discipline band */}
-      <section aria-label="Disciplines" className="overflow-hidden border-b border-rail py-5">
-        <p className="font-display-wide whitespace-nowrap text-3xl text-bone/90 md:text-4xl">
-          {[...marqueeDisciplines, ...marqueeDisciplines].map((d, i) => (
-            <span key={i}>
-              {d}
-              <span className="mx-5 text-beam">|</span>
-            </span>
-          ))}
-        </p>
-      </section>
+      <TypeBand />
 
       {/* Services: editorial rows */}
       <section className="px-6 py-24 md:px-10 md:py-32">
@@ -180,6 +139,8 @@ export default function Home() {
           ))}
         </div>
       </section>
+
+      <MultiCam />
 
       {/* How a show comes together: four steps, no clock times (every show runs on its own). */}
       <section className="bg-charcoal px-6 py-24 md:px-10 md:py-28">
