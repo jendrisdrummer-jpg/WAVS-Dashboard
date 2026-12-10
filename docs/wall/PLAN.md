@@ -48,15 +48,18 @@
 - [x] operator-ux: no double-fire on double-click; "restored after restart" banner; duplicate any show; in-page confirms; OPERATOR-GUIDE for 0.2 (Dec 8, browser level)
 - [x] integrations-engineer: Stream Deck page for Companion; ProPresenter setup checklist; PP API review
 - [x] qa-engineer: soak script for 0.2 + overnight run instructions; Stage B checklist ready for Dec 9; tests for folders/duplicate
-- [ ] **User**: Mac Studio + VX400 + capture + ProPresenter + Stream Deck, evening of Dec 9 (Stage B), then start the overnight soak
+- [ ] **User**: Mac Studio + VX400 + capture + ProPresenter + Stream Deck (Stage B) on **0.2.4**, then start the overnight soak. Moved from Dec 9 (user unavailable); new date to be set, target by Dec 12
 - [x] Lead: shared media library in the engine; Check show route; new shows get named layers, lyrics off (Dec 8)
 - [x] operator-ux: 0.2.4 UI from the Dec 8 UX + design reviews (user approved all): media library bin, colours fixed, LIVE never shown when the wall isn't showing it, Check show, duplicate scene, Show/Edit lock, small-screen layout, new look
 - [x] playback-engineer: clip timer never times a loop
 - [x] qa-engineer: tests for Check show and new defaults; UI smoke script
 - [x] Dec 8: gatekeeper safety review; fixes released as 0.2.3 (browser/engine level)
-- [ ] **User**: answers on Panic hold time (1 s or 0.6 s), Show mode locking Settings, auto-removing cues when media is removed
+- [x] **User** answered (Dec 9): Panic 0.5 s hold, no Show/Edit lock, cues kept when media is removed
 - [x] operator-ux: finish type/spacing tokens on older rules; sidebar Layers vs layers strip duplication (Dec 9, browser)
-- [ ] release 0.2.4 after the Dec 9 Mac Studio test of 0.2.3
+- [x] Dec 9: pause/play (engine, renderer, UI, tests, Companion); tiles fit any wall shape (browser level)
+- [x] Released 0.2.4 on Dec 10 (user approved releasing before the Mac Studio test)
+- [ ] **User**: quick 0.2.4 check on own Mac: update, pause/play a real video and a loop, Media bin
+- [ ] release-gatekeeper: independent review of everything new in 0.2.4
 ### Next (M2)
 - [ ] integrations-engineer: real ProPresenter test; Companion button page
 - [ ] qa-engineer: 8-hour soak script and run; performance numbers on the Mac Studio
