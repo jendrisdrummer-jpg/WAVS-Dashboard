@@ -136,7 +136,8 @@ try {
   wall.run('fire', 'c_bg36'); wall.run('fire', 'c_miss36');
   const st2 = await j('/api/state');
   await j('/api/show', { method: 'PUT', body: JSON.stringify({ slug: st2.slug, show: { ...st2.show, media: [] } }) });
-  check(wall.live.layers[top]?.cueId === 'c_miss36', 'the cue is still live after its media record is removed');
+  const liveIds = Object.values(wall.live.layers).flatMap((v) => (Array.isArray(v) ? v : v ? [v] : [])).map((e) => e.cueId);
+  check(liveIds.includes('c_miss36') && liveIds.includes('c_bg36'), 'the cue is still live after its media record is removed');
 
   const out = await browser.newPage({ viewport: { width: 1280, height: 360 } });
   const errs36 = [];
@@ -145,10 +146,11 @@ try {
   await sleep(2500);
   const missing = await out.evaluate(() => [...document.querySelectorAll('.wall-missing')].map((n) => {
     const cs = getComputedStyle(n);
-    return { bg: cs.backgroundImage, bgc: cs.backgroundColor, text: n.textContent.trim(), w: n.offsetWidth, h: n.offsetHeight, opacity: cs.opacity, vis: cs.visibility };
+    return { bg: cs.backgroundImage, bgc: cs.backgroundColor, color: cs.color, quiet: n.classList.contains('quiet'), w: n.offsetWidth, h: n.offsetHeight, opacity: cs.opacity, vis: cs.visibility };
   }));
-  const invisible = (m) => (m.bgc === 'rgba(0, 0, 0, 0)' || m.bgc === 'transparent') && m.bg === 'none' && m.text === '';
-  check(missing.every(invisible), 'output: the missing-media element has no background and no text', JSON.stringify(missing));
+  const invisible = (m) => (m.bgc === 'rgba(0, 0, 0, 0)' || m.bgc === 'transparent') && m.bg === 'none' && (m.color === 'rgba(0, 0, 0, 0)' || m.color === 'transparent');
+  check(missing.length > 0, 'output: a .wall-missing element exists for the live cue (the cue is rendered, not dropped)');
+  check(missing.every(invisible), 'output: the missing-media element has no background and transparent text', JSON.stringify(missing));
   // Sample the real pixels: decode a screenshot on a canvas.
   const shot = (await out.screenshot()).toString('base64');
   const probe = await browser.newPage();
