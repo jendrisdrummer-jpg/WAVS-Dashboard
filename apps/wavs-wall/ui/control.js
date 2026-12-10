@@ -548,6 +548,9 @@ const isPausedEntry = (e) => typeof e?.paused === 'number';
 const layerPaused = (id) => { const es = liveEntries(id); return es.length > 0 && es.some(isPausedEntry); };
 /** Layers that have a video or audio clip on them (the only ones play/pause means anything for). */
 const layerHasClip = (id) => liveEntries(id).some((e) => { const c = cueById(e.cueId); const m = c?.kind === 'media' ? mediaById(c.mediaId) : null; return Boolean(m && (m.kind === 'video' || m.kind === 'audio')); });
+/** True while any live cue on any layer plays this media. */
+const mediaOnWall = (mediaId) => Boolean(S.live) && Object.keys(S.live.layers || {}).some((l) => liveEntries(l).some((e) => cueById(e.cueId)?.mediaId === mediaId));
+const LIVE_DEL = 'On the wall now: clear it first (the Clear button for its layer), then remove it.';
 const isOnLayer = (layerId, cueId) => liveEntries(layerId).some((e) => e.cueId === cueId);
 const playable = () => (S.show.scenes || []).filter((k) => k.kind !== 'header');
 
@@ -1382,6 +1385,7 @@ function cueTile(c, idx, { mini = false } = {}) {
   return card;
 }
 
+const pausedOthers = () => layersOf().some((l) => layerPaused(l.id));
 // ---- right panel: preview with its clear strip on the right edge, screens line, transport, tabs, Panic
 const TR = {};
 function rightPanel() {
@@ -1393,7 +1397,7 @@ function rightPanel() {
     h('div', { class: 'tr1' }, TR.el = h('span', { class: 'trl' }, '--:--'), TR.pl = h('span', { class: 'paused-label', hidden: true }, ic('pause', 's'), 'Paused'), TR.rem = h('span', { class: 'rem trr' }, '--:--')),
     h('div', { class: 'trbtns' },
       TR.restart = h('button', { title: 'Play this clip again from the start', 'aria-label': 'Restart', onclick: () => { const t = timedClip(); if (t) send('fire', t.cue.id, { layer: t.layer }); } }, ic('rotate', 'l')),
-      TR.pp = h('button', { class: 'ppbtn', title: 'Pause or play this clip', 'aria-label': 'Pause', onclick: () => { const t = timedClip(); if (t) send('playpause', t.layer); } }, ic('pause', 'l')),
+      TR.pp = h('button', { class: 'ppbtn', title: 'Pause or play this clip', 'aria-label': 'Pause', onclick: () => { const t = timedClip(); if (pausedOthers() && !(t && layerPaused(t.layer))) send('play'); else if (t) send('playpause', t.layer); } }, ic('pause', 'l')),
       TR.next = h('button', { title: 'Skip to the next cue on this layer', 'aria-label': 'Skip', onclick: () => { const t = timedClip(); if (t) send('next', t.layer, 1); } }, ic('skip', 'l'))));
   const clears = [{ id: 'lyrics', name: 'Lyrics', icon: 'type', n: '' }, ...layersOf().map((l, i) => ({ id: l.id, name: l.name, icon: layerIcon(l), n: i + 1 }))];
   const strip = h('div', { class: 'clearstrip' },
@@ -1498,7 +1502,9 @@ const fmtClock = (s) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(
 function updateTransport() {
   if (!TR.root?.isConnected) return;
   const tc = timedClip();
-  TR.root.classList.toggle('idle', !tc);
+  const nPaused = layersOf().filter((l) => layerPaused(l.id)).length;
+  const allMode = nPaused > 0 && !(tc && layerPaused(tc.layer));
+  TR.root.classList.toggle('idle', !tc && !allMode);
   TR.name.textContent = tc ? `${layerById(tc.layer)?.name || tc.layer} · ${tc.cue.name}` : 'No video playing';
   TR.el.textContent = tc ? fmtClock(tc.t.t) : '--:--';
   const left = tc?.known ? tc.t.d - tc.t.t : null;
@@ -1507,14 +1513,16 @@ function updateTransport() {
   TR.bar.style.width = tc?.known ? `${Math.min(100, (tc.t.t / tc.t.d) * 100)}%` : '0';
   TR.bar.parentElement.classList.toggle('unknown', Boolean(tc) && !tc.known);
   TR.restart.disabled = !tc || Boolean(tc.cue.loop);
-  const paused = Boolean(tc) && layerPaused(tc.layer);
+  const paused = allMode || (Boolean(tc) && layerPaused(tc.layer));
   TR.root.classList.toggle('paused', paused);
-  TR.pp.disabled = !tc;
+  TR.pp.disabled = !tc && !allMode;
   TR.pp.replaceChildren(ic(paused ? 'play' : 'pause', 'l'));
   TR.pp.title = paused ? 'Play: carry on from where it stopped' : 'Pause: freeze this clip on the wall';
   TR.pp.setAttribute('aria-label', paused ? 'Play' : 'Pause');
   TR.pp.classList.toggle('on', paused);
   TR.pl.hidden = !paused;
+  TR.pl.replaceChildren(ic('pause', 's'), allMode ? `${nPaused} layer${nPaused === 1 ? '' : 's'} paused` : 'Paused');
+  if (allMode) { TR.pp.title = 'Play: carry on every paused layer'; TR.pp.setAttribute('aria-label', 'Play all paused layers'); if (!tc) TR.name.textContent = `${nPaused} layer${nPaused === 1 ? '' : 's'} paused`; }
   TR.next.disabled = !tc;
 }
 
@@ -1708,14 +1716,17 @@ async function removeFromShow(it) {
   const m = S.show.media.find((x) => x.file === it.file);
   if (!m) return;
   const n = S.show.cues.filter((c) => c.mediaId === m.id).length;
+  if (mediaOnWall(m.id)) { await askConfirm({ title: `"${m.name}" is on the wall now`, label: LIVE_DEL, okLabel: 'OK', safe: true }); return; }
   const ok = await askConfirm({ title: `Remove "${m.name}" from this show?`, label: n ? `${n} cue${n === 1 ? ' uses' : 's use'} it and will show "Missing media". The file stays in the library.` : 'The file stays in the library and other shows keep it.', okLabel: 'Remove from show', danger: n > 0, safe: n > 0 });
   if (!ok) return;
-  try { await flushSave(); await api(`/api/media/${m.id}`, { method: 'DELETE' }); S.show.media = S.show.media.filter((x) => x.id !== m.id); toast(`Removed "${m.name}" from this show`); } catch (err) { toast(err.message, true); }
+  try { await flushSave(); await api(`/api/media/${m.id}`, { method: 'DELETE' }); S.show.media = S.show.media.filter((x) => x.id !== m.id); toast(`Removed "${m.name}" from this show`); } catch (err) { await askConfirm({ title: 'Cannot remove that media', label: err.message, okLabel: 'OK', safe: true }); }
   await loadLibrary();
   renderLayers();
 }
 async function deleteLibraryFile(it) {
-  if (!(await askConfirm({ title: `Delete the file "${it.name}"?`, label: 'The file is deleted from the computer and cannot be brought back. It is refused if any show still uses it.', okLabel: 'Delete file', danger: true, safe: true }))) return;
+  const lm = S.show.media.find((x) => x.file === it.file);
+  if (lm && mediaOnWall(lm.id)) { await askConfirm({ title: `"${it.name}" is on the wall now`, label: 'On the wall now: it cannot be deleted. Clear it first, then delete the file.', okLabel: 'OK', safe: true }); return; }
+  if (!(await askConfirm({ title: `Delete the file "${it.name}"?`, label: 'The file is deleted from the computer and cannot be brought back. Check that no show you still need uses it: it is refused while it is on the wall.', okLabel: 'Delete file', danger: true, safe: true }))) return;
   try { await flushSave(); await api(`/api/library/${encodeURIComponent(it.file)}`, { method: 'DELETE' }); toast(`Deleted "${it.name}"`); }
   catch (err) { await askConfirm({ title: 'Cannot delete that file', label: err.message, okLabel: 'OK', safe: true }); }
   loadLibrary();
@@ -1918,7 +1929,7 @@ function inspector() {
       h('select', { title: 'The layer this cue lives on', onchange: (e) => set(() => { c.layer = e.target.value; Object.assign(c, { ...layerById(c.layer).defaults, target: c.target }); }, 'page') },
         layersOf().map((l) => h('option', { value: l.id, selected: l.id === c.layer }, `Layer: ${l.name}`))),
       h('button', { class: 'btn', onclick: () => { const n = { ...clone(c), id: uid('c_'), name: `${c.name} copy` }; edit((s) => { s.cues.splice(s.cues.indexOf(c) + 1, 0, n); }, { render: 'none' }); openInspector(n.id); } }, ic('copy', 's'), 'Duplicate'),
-      h('button', { class: 'btn danger', onclick: async () => { if (await askConfirm({ title: `Delete "${c.name}"?`, label: 'The cue is removed from every scene too. Its media file stays.', okLabel: 'Delete cue', danger: true })) { edit((s) => { s.cues = s.cues.filter((x) => x.id !== c.id); for (const k of s.scenes || []) { if (!k.set) continue; for (const [lid, v] of Object.entries(k.set)) { if (v === c.id) delete k.set[lid]; else if (v && v.on) v.on = v.on.filter((i) => i !== c.id); } } }, { render: 'none' }); closeInspector(); } } }, ic('trash', 's'), 'Delete')),
+      h('button', { class: 'btn danger', onclick: async () => { if (await askConfirm({ title: `Delete "${c.name}"?`, label: `${Object.keys(S.live?.layers || {}).some((l) => isOnLayer(l, c.id)) ? 'On the wall now: it will disappear from the wall. ' : ''}The cue is removed from every scene too. Its media file stays.`, okLabel: 'Delete cue', danger: true, safe: true })) { edit((s) => { s.cues = s.cues.filter((x) => x.id !== c.id); for (const k of s.scenes || []) { if (!k.set) continue; for (const [lid, v] of Object.entries(k.set)) { if (v === c.id) delete k.set[lid]; else if (v && v.on) v.on = v.on.filter((i) => i !== c.id); } } }, { render: 'none' }); closeInspector(); } } }, ic('trash', 's'), 'Delete')),
     h('p', { class: 'hint', style: { marginTop: '10px' } }, 'Companion / OSC name: ', h('code', {}, c.name))));
   return d;
 }
@@ -2266,9 +2277,10 @@ function pageMedia() {
   zone.addEventListener('drop', async (e) => { e.preventDefault(); zone.classList.remove('over'); await uploadFiles([...e.dataTransfer.files]); renderPage(); });
   const used = (m) => S.show.cues.filter((c) => c.mediaId === m.id).length;
   const removeMedia = async (m) => {
+    if (mediaOnWall(m.id)) { await askConfirm({ title: `"${m.name}" is on the wall now`, label: LIVE_DEL, okLabel: 'OK', safe: true }); return; }
     if (!(await askConfirm({ title: `Remove ${m.name} from this show?`, label: used(m) ? `${used(m)} cue(s) use it and will stop working. The file stays in the library.` : 'It is taken out of this show. The file stays in the library.', okLabel: 'Remove from show', danger: true }))) return;
     await flushSave();
-    await api(`/api/media/${m.id}`, { method: 'DELETE' }).catch((err) => toast(err.message, true));
+    await api(`/api/media/${m.id}`, { method: 'DELETE' }).catch((err) => askConfirm({ title: 'Cannot remove that media', label: err.message, okLabel: 'OK', safe: true }));
   };
   const grid = h('div', { class: 'media-grid' }, S.show.media.map((m) => {
     const tile = mediaTile(m);

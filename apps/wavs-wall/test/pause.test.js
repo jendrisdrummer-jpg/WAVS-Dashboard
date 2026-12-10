@@ -338,7 +338,7 @@ test('HTTP: GET and POST both work on every pause/play route', async () => {
   });
 });
 
-test('a play-once clip fired again restarts playing (not paused); a looping cue fired again is left as it is; clear drops the paused entry', async () => {
+test('a play-once clip fired again restarts playing (not paused); a looping cue fired again RESUMES; clear drops the paused entry', async () => {
   await withWall(async (wall, base) => {
     await fire(base, 'Once');
     await get(`${base}/api/pause/l2`);
@@ -348,13 +348,118 @@ test('a play-once clip fired again restarts playing (not paused); a looping cue 
     await get(`${base}/api/pause/l2`);
     await fire(base, 'ClipB'); // different cue on another layer; l2 stays paused
     assert.equal(typeof single(wall, 'l2').paused, 'number');
-    await fire(base, 'ClipA');
+    await fire(base, 'ClipA'); // same looping cue again: resumes (Dec 10 review P1-2)
     assert.equal(single(wall, 'l2').cueId, 'vA');
+    assert.equal(single(wall, 'l2').paused, undefined, 'looping cue re-fired while paused resumes');
     await get(`${base}/api/pause/l2`);
     await get(`${base}/api/clear/l2`);
     assert.equal(single(wall, 'l2'), null);
     await get(`${base}/api/clear`);
     assert.equal((await get(`${base}/api/pause`)).ok, false);
+  });
+});
+
+test('re-firing a paused looping cue shifts at so the position continues; seq is unchanged', async () => {
+  await withWall(async (wall, base) => {
+    await fire(base, 'ClipA');
+    const e = single(wall, 'l2');
+    const seq = e.seq;
+    age(e, 10);
+    await get(`${base}/api/pause/l2`);
+    const held = e.paused;
+    await wait(400);
+    await fire(base, 'ClipA');
+    assert.equal(single(wall, 'l2'), e, 'same entry, not replaced');
+    assert.equal(e.seq, seq);
+    assert.equal('paused' in e, false);
+    assert.ok(Math.abs((Date.now() - e.at) / 1000 - held) < 0.15, `position ${(Date.now() - e.at) / 1000} vs ${held}`);
+  });
+});
+
+test('re-firing a paused looping cue honours speed, and moves live.time.at when it is that clip', async () => {
+  await withWall(async (wall, base) => {
+    const cues = wall.show.cues; cues.find((c) => c.id === 'fast').loop = true;
+    await fire(base, 'Fast');
+    const e = single(wall, 'l2');
+    age(e, 5);
+    wall.live.time = { layer: 'l2', cueId: 'fast', seq: e.seq, t: 10, d: 60, at: Date.now() };
+    await get(`${base}/api/pause/l2`);
+    await wait(300);
+    await fire(base, 'Fast');
+    assert.equal('paused' in e, false);
+    assert.ok(Math.abs((Date.now() - e.at) / 1000 * 2 - 10) < 0.3, 'position continues from 10 s at 2x');
+    assert.ok(Date.now() - wall.live.time.at < 100, 'live.time.at moved to now');
+  });
+});
+
+test('stack layer: a trigger re-fire (ProPresenter) of a paused clip resumes; a button re-fire toggles it off', async () => {
+  await withWall(async (wall, base) => {
+    await fire(base, 'Title A');
+    const e = wall.live.layers.l1[0];
+    age(e, 6);
+    await get(`${base}/api/pause/l1`);
+    assert.equal(typeof e.paused, 'number');
+    wall.run('fire', 'Title A', { from: 'trigger' });
+    assert.equal(wall.live.layers.l1.length, 1);
+    assert.equal(wall.live.layers.l1[0], e);
+    assert.equal('paused' in e, false, 'resumed');
+    assert.ok(Math.abs((Date.now() - e.at) / 1000 - 6) < 0.2);
+    await get(`${base}/api/pause/l1`);
+    await fire(base, 'Title A'); // normal fire on a stack layer toggles off, paused or not
+    assert.equal(wall.live.layers.l1.length, 0);
+  });
+});
+
+async function putScenes(base, scenes) {
+  const st = await get(`${base}/api/state`);
+  const r = await put(`${base}/api/show`, { show: { ...st.show, scenes } });
+  assert.equal(r.ok, true);
+}
+
+test('a scene that keeps a paused single-layer loop resumes it, and does not restart it', async () => {
+  await withWall(async (wall, base) => {
+    await putScenes(base, [{ id: 's1', kind: 'scene', name: 'Keep', set: { l2: 'vA' } }]);
+    await fire(base, 'ClipA');
+    const e = single(wall, 'l2');
+    const seq = e.seq;
+    age(e, 7);
+    await get(`${base}/api/pause/l2`);
+    const held = e.paused;
+    await wait(300);
+    assert.equal((await get(`${base}/api/scene/Keep`)).ok, true);
+    assert.equal(single(wall, 'l2'), e);
+    assert.equal(e.seq, seq, 'not restarted');
+    assert.equal('paused' in e, false);
+    assert.ok(Math.abs((Date.now() - e.at) / 1000 - held) < 0.15);
+  });
+});
+
+test('a scene that keeps a paused stack-layer clip resumes it; a different clip in the scene starts fresh', async () => {
+  await withWall(async (wall, base) => {
+    await putScenes(base, [{ id: 's2', kind: 'scene', name: 'Stack', set: { l1: { on: ['tA', 'tB'] } } }]);
+    await fire(base, 'Title A');
+    const a = wall.live.layers.l1[0];
+    age(a, 5);
+    await get(`${base}/api/pause/l1`);
+    await wait(250);
+    assert.equal((await get(`${base}/api/scene/Stack`)).ok, true);
+    assert.equal(wall.live.layers.l1.length, 2);
+    assert.equal(wall.live.layers.l1[0], a);
+    assert.equal('paused' in a, false);
+    assert.ok(Math.abs((Date.now() - a.at) / 1000 - 5) < 0.2);
+    assert.equal(wall.live.layers.l1[1].cueId, 'tB');
+    assert.equal(wall.live.layers.l1[1].paused, undefined);
+  });
+});
+
+test('a scene that switches to a different clip on a paused layer replaces it with a playing entry', async () => {
+  await withWall(async (wall, base) => {
+    await putScenes(base, [{ id: 's3', kind: 'scene', name: 'Other', set: { l2: 'fast' } }]);
+    await fire(base, 'ClipA');
+    await get(`${base}/api/pause/l2`);
+    await get(`${base}/api/scene/Other`);
+    assert.equal(single(wall, 'l2').cueId, 'fast');
+    assert.equal(single(wall, 'l2').paused, undefined);
   });
 });
 
