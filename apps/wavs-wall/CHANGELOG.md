@@ -2,6 +2,32 @@
 
 Newest first. Each version below becomes the notes on its GitHub Release, so write them for the church tech director, not for developers.
 
+## 0.2.4
+
+A calmer, ProPresenter-style control page, one media library for every show, and a real pause button.
+
+What's new:
+- Shared media library. Media is available in every show: add it once, then drag it into any show or onto a layer. A file can only be deleted from the library when no show uses it.
+- Check show. One button looks through the open show and tells you about missing media, empty layers and other problems before the event.
+- The control page now looks and works like ProPresenter 7. What is live on the wall has an orange outline.
+- Transparent parts of a picture or video are shown as a checkerboard in the thumbnails, so you can see what is see-through.
+- Pause and play. There are buttons in the transport bar and on the Layers tab. A paused layer freezes on its current frame and shows PAUSED. It also works from Companion (HTTP and OSC), and Stream Deck key 8 is now Pause/Play. A paused clip stays paused if the output page is reloaded.
+- New shows start with named layers already in place, and the lyrics feed is off until you turn it on.
+- Tiles now fit any wall shape, from very wide to square to portrait.
+- The clip timer only times clips that play once. Looping clips no longer show a countdown.
+- The LIVE indicator is honest: it only says LIVE when something is really on the wall.
+- Control page fits small screens.
+
+Changed:
+- The Show/Edit lock is gone, like in ProPresenter 7. Everything is always editable, so be careful while a service is running.
+- Panic now needs a half-second hold, so it can't be hit by accident.
+
+Safety (these came in 0.2.3 and are all still here):
+- Shows are backed up automatically, a show file that can't be read is kept aside, you get a warning when the disk is full, other websites can't control the wall, and a missing or unplayable video keeps the previous picture on the wall with an amber warning.
+
+Good to know:
+- Verified in the browser and with automated tests only. Pause/play with H.264/HEVC videos has not yet been checked in the Mac app, and nothing has been checked on the Mac Studio yet.
+
 ## 0.2.3
 
 A safety review of the whole app. Nothing new to learn: it makes the wall harder to break, and tells you clearly when something is wrong.
