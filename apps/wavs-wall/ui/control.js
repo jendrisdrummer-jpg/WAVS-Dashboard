@@ -1522,7 +1522,7 @@ function updateTransport() {
   TR.pp.classList.toggle('on', paused);
   TR.pl.hidden = !paused;
   TR.pl.replaceChildren(ic('pause', 's'), allMode ? `${nPaused} layer${nPaused === 1 ? '' : 's'} paused` : 'Paused');
-  if (allMode) { TR.pp.title = 'Play: carry on every paused layer'; TR.pp.setAttribute('aria-label', 'Play all paused layers'); if (!tc) TR.name.textContent = `${nPaused} layer${nPaused === 1 ? '' : 's'} paused`; }
+  if (allMode) { TR.pp.title = 'Play: carry on every paused layer'; TR.pp.setAttribute('aria-label', 'Play all paused layers'); if (!tc) TR.name.textContent = 'Press Play to carry on'; }
   TR.next.disabled = !tc;
 }
 
