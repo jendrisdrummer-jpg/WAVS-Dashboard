@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>WAVS Wall Output</title>
+<link rel="stylesheet" href="/ui/wall.css">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor: none; }
+  #stage { position: absolute; left: 0; top: 0; }
+  #status { position: fixed; left: 12px; bottom: 12px; font: 600 14px Helvetica, Arial, sans-serif; color: #f87171; background: rgba(0,0,0,.7); padding: 6px 10px; border-radius: 6px; display: none; }
+  #status.on { display: block; }
+  #ident { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; font: 800 20vh Helvetica, Arial, sans-serif; color: #fff; background: rgba(37, 99, 235, .85); }
+  #ident.on { display: flex; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="status"></div>
+<div id="ident">OUTPUT</div>
+<script type="module" src="/ui/output.js"></script>
+</body>
+</html>
