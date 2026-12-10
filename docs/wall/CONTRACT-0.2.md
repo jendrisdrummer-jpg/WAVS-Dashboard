@@ -63,3 +63,8 @@ All media files live in `<data>/media/` and are shared by every show. A show lis
 - Commands `pause(layer?, on = 'toggle')` (on: true pause, false play), `play(layer?)`, `playpause(layer?)`. Layer: id, name or number. No layer: the timed clip's layer (live.time.layer), else every layer showing a video or audio clip. Error "No clip is playing" when there is nothing to pause. Returns `{ paused, layers }`.
 - A paused live entry has `paused: <seconds into the clip>`. Play removes it and moves `entry.at` so that `(now - at) / 1000 * speed` is the clip position again. Renderers: a paused entry shows that frame, silent, not playing; never report `ended` for it; the stall watchdog ignores it. `live.time.t`/`at` are frozen at the paused position while paused.
 - HTTP (GET or POST): `/api/pause`, `/api/pause/:layer`, `/api/play`, `/api/play/:layer`, `/api/playpause`, `/api/playpause/:layer`. OSC: `/wall/pause [layer]`, `/wall/play [layer]`, `/wall/playpause [layer]`.
+
+### Changes after the Dec 10 review (0.2.5)
+- Firing a cue that is already showing and paused (looping clip, or a clip on a stack layer), or a scene that keeps it, **resumes** it from where it was paused. Before, it stayed frozen.
+- `DELETE /api/media/:id` and `DELETE /api/library/:file` return **409** `{ ok:false, live:true, error }` while that media is on the wall. Clear it first.
+- `DELETE /api/library/:file` returns 500 if the file exists but can't be deleted (it used to report ok).

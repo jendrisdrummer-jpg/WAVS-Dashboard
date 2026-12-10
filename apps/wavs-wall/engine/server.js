@@ -230,6 +230,22 @@ export function createWall(opts = {}) {
   live.layers = emptyLayers();
   function entry(cue) { live.seq++; return { cueId: cue.id, seq: live.seq, at: Date.now() }; }
   function stopTime(layerId) { if (live.time && live.time.layer === layerId) live.time = null; }
+  /** A paused entry that is asked for again (cue re-fired, scene) plays on from where it was paused. */
+  function resumeIfPaused(e) {
+    if (!e || typeof e.paused !== 'number') return;
+    const speed = findCue(e.cueId)?.fx?.speed || 1;
+    const now = Date.now();
+    e.at = now - (e.paused * 1000) / speed; delete e.paused;
+    if (live.time && live.time.seq === e.seq) live.time.at = now;
+  }
+  /** Every live entry (single and stack layers). */
+  function liveEntryList() { return Object.values(live.layers).flatMap((v) => (Array.isArray(v) ? v : v ? [v] : [])); }
+  /** Media ids that are on the wall right now. */
+  function liveMediaIds() {
+    const ids = new Set();
+    for (const e of liveEntryList()) { const c = findCue(e.cueId); if (c?.kind === 'media' && c.mediaId) ids.add(c.mediaId); }
+    return ids;
+  }
   function clearLayer(id) {
     const l = layerById(id);
     if (!l) return;
@@ -253,11 +269,12 @@ export function createWall(opts = {}) {
       const on = list.some((e) => e.cueId === cue.id);
       if (on && toggle) live.layers[layerId] = list.filter((e) => e.cueId !== cue.id);
       else if (!on) list.push(entry(cue));
+      else resumeIfPaused(list.find((e) => e.cueId === cue.id));
       return;
     }
     const cur = live.layers[layerId];
     // Firing what's already showing: a loop, picture or camera stays as it is; a play-once clip restarts.
-    if (cur?.cueId === cue.id && !playsOnce(cue)) return;
+    if (cur?.cueId === cue.id && !playsOnce(cue)) { resumeIfPaused(cur); return; }
     live.layers[layerId] = entry(cue);
     stopTime(layerId);
   }
@@ -292,11 +309,15 @@ export function createWall(opts = {}) {
           const want = v.on.map(findCue).filter(Boolean);
           let list = live.layers[l.id] || [];
           if (v.only) list = list.filter((e) => want.some((c) => c.id === e.cueId));
-          for (const c of want) if (!list.some((e) => e.cueId === c.id)) list.push(entry(c));
+          for (const c of want) {
+            const e = list.find((x) => x.cueId === c.id);
+            if (e) resumeIfPaused(e); else list.push(entry(c));
+          }
           live.layers[l.id] = list;
         } else {
           const c = findCue(v);
           if (c && live.layers[l.id]?.cueId !== c.id) { live.layers[l.id] = entry(c); stopTime(l.id); }
+          else if (c) resumeIfPaused(live.layers[l.id]);
         }
       }
       if (scene.lyrics !== 'keep') live.lyrics.on = scene.lyrics === 'on';
@@ -633,6 +654,7 @@ export function createWall(opts = {}) {
   app.delete('/api/media/:id', async (req, res) => {
     const m = show.media.find((x) => x.id === req.params.id);
     if (!m) return res.status(404).json({ ok: false, error: 'Not found' });
+    if (liveMediaIds().has(m.id)) return res.status(409).json({ ok: false, error: `"${m.name || m.file}" is on the wall now. Clear it first.`, live: true });
     // Removing media from a show keeps the file in the library (DELETE /api/library/:file deletes files).
     show.media = show.media.filter((x) => x.id !== m.id);
     showChanged();
@@ -726,6 +748,8 @@ export function createWall(opts = {}) {
   app.delete('/api/library/:file', async (req, res) => {
     const file = req.params.file;
     if (!file || file !== path.basename(file) || file.startsWith('.') || !mediaKind(file)) return res.status(404).json({ ok: false, error: 'Not found' });
+    const liveIds = liveMediaIds();
+    if (show.media.some((m) => m.file === file && liveIds.has(m.id))) return res.status(409).json({ ok: false, error: 'This file is on the wall now. Clear it first.', live: true });
     const users = [];
     if (show.media.some((m) => m.file === file)) users.push(show.name);
     for (const f of await fsp.readdir(showsDir)) {
@@ -733,7 +757,9 @@ export function createWall(opts = {}) {
       try { const s = JSON.parse(await fsp.readFile(path.join(showsDir, f), 'utf8')); if (s.media?.some((m) => m.file === file)) users.push(s.name || f); } catch { /* skip */ }
     }
     if (users.length) return res.status(409).json({ ok: false, error: `Still used by: ${users.join(', ')}. Remove it from those shows first.`, shows: users });
-    await fsp.unlink(path.join(mediaDir, file)).catch(() => {});
+    try { await fsp.unlink(path.join(mediaDir, file)); } catch (err) {
+      if (err.code !== 'ENOENT') return res.status(500).json({ ok: false, error: `Could not delete the file: ${err.message}` });
+    }
     res.json({ ok: true });
   });
 
