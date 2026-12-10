@@ -164,6 +164,21 @@ A scene puts several things on the wall in one press (a background, a graphic, a
 - Expect: `Test one` is still in the list and still works.
 - [ ] Pass  [ ] Fail  Note: ____________________
 
+**A18e. Pause and play with your real H.264 / HEVC files (Electron level)**
+- Do: put one of your real service videos on the wall (a looping background and, if you have one, a play-once clip). Press **Pause** on the control page (or open `http://localhost:7300/api/pause`). Wait 10 seconds. Look at the second hand or any moving part of the picture. Then quit nothing, but reload the output: in the Electron app use **View > Reload** on the output window if the menu has it, otherwise close the output window and reopen it from the control page while the clip is still paused. Then press **Play** (or `http://localhost:7300/api/play`).
+- Expect: while paused the picture stands still (no flicker, no black, the sound stops). After the reload the same frame is on the wall, still frozen, not black and not playing. **Play** continues from that frame (it does not jump back to the start). Try it with an H.264 file and with a HEVC file if you have both.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**A18f. Fire a paused loop again, and a scene that keeps it**
+- Do: pause a looping background. Press the same background cue again. Pause it again, then fire a scene that keeps that same background.
+- Expect: pressing the cue again (or the scene) resumes the background from where it stopped, it does not stay frozen and does not restart from the beginning.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**A18g. Deleting media that is on the wall is refused**
+- Do: put a video or picture on the wall. In the media list try to delete that same item (and, in the library, the same file). Then clear the wall and try again.
+- Expect: while it is on the wall you get a clear message that it is on the wall now and must be cleared first, the file stays, and the picture on the wall does not change. After you clear the wall the delete works.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
 ### Service list and layers (Electron level, your own Mac)
 
 The service list is the list of scenes in service order, with section headers between them (for example **Before service**, **Worship**, **Message**). Make a list with a header, three scenes, a header, and two more scenes. Layers are numbered (Layer 1 is on top).
@@ -451,6 +466,16 @@ You need at least the two scenes from B23 for these steps, and one cue with a pl
 **B34. A layer removed takes only its cues off**
 - Do: **Settings > Layers**: add a spare layer, put a cue on it and fire it. Click the red **x** next to it (accept the question).
 - Expect: only that layer's cue leaves the wall; everything else keeps playing. (Its cues move to the bottom layer.)
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**B34b. Pause and play on the real wall with the real files (hardware level)**
+- Do: fire the real H.264 / HEVC background and a clip. Press **Pause** (Stream Deck or control page) and watch the LED wall for 30 seconds; reload the output page while paused (or quit and reopen the output window from the control page); then **Play**. Also fire the paused background again, and fire a scene that keeps it.
+- Expect: the LED shows one steady frame the whole time, with no flicker, tearing or black frame, also after the reload. Play continues from the frozen frame. Firing the paused loop again or a scene that keeps it resumes it. Note the file codecs you tested.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**B34c. Deleting live media gives a clear refusal (hardware level)**
+- Do: with a clip or background live on the wall, try to delete its media (media list) and its file (library).
+- Expect: a clear "is on the wall now, clear it first" message; the wall is not disturbed. After **Clear** the delete works.
 - [ ] Pass  [ ] Fail  Note: ____________________
 
 ### Part 8. Quit, relaunch and crash
