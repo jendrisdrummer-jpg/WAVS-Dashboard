@@ -23,3 +23,5 @@
 .wall-test.on { display: block; }
 .wall-camera-ph { display: flex; align-items: center; justify-content: center; color: #cbd5e1; font: 600 28px Helvetica, Arial, sans-serif; background: repeating-linear-gradient(135deg, #1e293b, #1e293b 20px, #0f172a 20px, #0f172a 40px); }
 .wall-camera-lost.quiet { background: none; color: transparent; }
+/* Missing media on the output (LED wall): fully transparent, nothing drawn (issue #36). */
+.wall-missing.quiet { background: none; color: transparent; }

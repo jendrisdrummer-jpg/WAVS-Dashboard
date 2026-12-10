@@ -537,7 +537,9 @@ export class Renderer {
           item.mirrors.push({ canvas: node, rect: r });
         }
       } else {
-        node = el('div', 'wall-missing');
+        // On the real wall missing media renders nothing (the layers below show through, like a lost
+        // camera); the striped "Missing media" marker is for the operator's preview only (issue #36).
+        node = el('div', `wall-missing${this.role === 'output' ? ' quiet' : ''}`);
         node.textContent = cue.kind === 'media' ? 'Missing media' : '';
       }
       node.classList.add('wall-content');
