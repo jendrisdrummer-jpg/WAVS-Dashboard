@@ -339,3 +339,51 @@ test('duplicate: "from" without copy is ignored (it is a new, empty show) and "f
     assert.deepEqual(st.show.cues, orig.cues);
   } finally { await wall.stop(); }
 });
+
+// Regression for 5da7533: folders, move and copy write through writeFileSafe: valid JSON, no .tmp left behind.
+const noTmp = (dataDir) => {
+  for (const d of [dataDir, path.join(dataDir, 'shows')]) {
+    const left = fs.readdirSync(d).filter((f) => f.endsWith('.tmp'));
+    assert.deepEqual(left, [], `no .tmp files in ${d}`);
+  }
+};
+const validJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
+
+test('safe writes: folder create, show move (open and not open) and show copy leave valid JSON and no .tmp files', async () => {
+  const { wall, base, dataDir } = await startWall();
+  try {
+    await dressShow(base);
+    const first = (await get(`${base}/api/state`)).show.name;
+    assert.ok(first);
+    // folder create
+    assert.equal((await send('POST', `${base}/api/folders`, { name: 'Sundays' })).body.ok, true);
+    assert.deepEqual(validJson(path.join(dataDir, 'folders.json')), ['Sundays']);
+    // a second show so one is not open
+    const made = (await send('POST', `${base}/api/shows`, { name: 'Other' })).body;
+    assert.equal(made.ok, true);
+    const slugs = fs.readdirSync(path.join(dataDir, 'shows')).filter((f) => f.endsWith('.json')).map((f) => f.replace(/\.json$/, ''));
+    const closed = slugs.find((s) => s !== made.slug);
+    assert.ok(closed, 'a saved show that is not open');
+    // move the closed show (rewrites its file), then "rename" the folder by moving it again
+    assert.equal((await send('POST', `${base}/api/shows/move`, { slug: closed, folder: 'Sundays' })).body.ok, true);
+    assert.equal(readShowFile(dataDir, closed).folder, 'Sundays');
+    assert.equal((await send('POST', `${base}/api/shows/move`, { slug: closed, folder: 'Weekends' })).body.ok, true);
+    assert.equal(readShowFile(dataDir, closed).folder, 'Weekends');
+    // move the open show
+    assert.equal((await send('POST', `${base}/api/shows/move`, { slug: made.slug, folder: 'Weekends' })).body.ok, true);
+    // copy a show that is not open: saved straight to disk
+    const cp = (await send('POST', `${base}/api/shows`, { name: 'Closed copy', copy: true, from: closed })).body;
+    assert.equal(cp.ok, true);
+    assert.equal(cp.opened, false);
+    const copy = readShowFile(dataDir, cp.slug);
+    assert.equal(copy.name, 'Closed copy');
+    assert.equal(copy.cues.length, 3, 'cues were copied');
+    assert.equal(copy.folder, 'Weekends');
+    // copy of the open show
+    assert.equal((await send('POST', `${base}/api/shows`, { name: 'Open copy', copy: true })).body.ok, true);
+    await new Promise((r) => setTimeout(r, 500)); // let any debounced save land
+    for (const f of fs.readdirSync(path.join(dataDir, 'shows')).filter((f) => f.endsWith('.json'))) validJson(path.join(dataDir, 'shows', f));
+    assert.deepEqual(validJson(path.join(dataDir, 'folders.json')).sort(), ['Sundays', 'Weekends']);
+    noTmp(dataDir);
+  } finally { await wall.stop?.(); }
+});

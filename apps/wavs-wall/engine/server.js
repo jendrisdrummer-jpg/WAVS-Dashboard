@@ -424,6 +424,7 @@ export function createWall(opts = {}) {
       const isClip = (e) => { const c = e && findCue(e.cueId); const m = c?.kind === 'media' ? show.media.find((x) => x.id === c.mediaId) : null; return Boolean(m && m.kind !== 'image'); };
       const entries = (id) => { const v = live.layers[id]; return (Array.isArray(v) ? v : v ? [v] : []).filter(isClip); };
       let ids;
+      let held = null; // a timed clip that has reached its end and holds its last frame: no-layer pause leaves it alone
       if (layer !== undefined && layer !== null && layer !== '') {
         const id = resolveLayer(show, layer);
         if (!id || id === 'lyrics' || id === 'all') throw new Error(`No layer called "${layer}"`);
@@ -434,9 +435,10 @@ export function createWall(opts = {}) {
         const timedEntry = tm?.layer ? entries(tm.layer).find((e) => e.seq === tm.seq) : null;
         const speed = timedEntry ? findCue(timedEntry.cueId)?.fx?.speed || 1 : 1;
         const finished = timedEntry && typeof timedEntry.paused !== 'number' && tm.d > 0 && tm.t + (Date.now() - tm.at) / 1000 * speed >= tm.d - 0.1;
-        ids = timedEntry && !finished ? [tm.layer] : show.layers.map((l) => l.id).filter((id) => entries(id).length);
+        if (finished) held = timedEntry;
+        ids = timedEntry && !finished ? [tm.layer] : show.layers.map((l) => l.id).filter((id) => entries(id).some((e) => e !== held));
       }
-      const all = ids.flatMap(entries);
+      const all = ids.flatMap(entries).filter((e) => e !== held);
       if (!all.length) throw new Error('No clip is playing');
       const want = on === 'toggle' ? !all.some((e) => typeof e.paused === 'number') : toggleVal(on, false);
       const now = Date.now();
