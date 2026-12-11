@@ -62,6 +62,8 @@
 - [x] release-gatekeeper: review of 0.2.4 (Dec 10): fit for the Mac Studio test, no new P0; P1s #36 (live media deletable → red panel), #37 (paused loop stays frozen), #38 (deleting a live cue, no warning)
 - [x] Lead: engine fixes for #36/#37 (refuse deleting live media; re-fire resumes a paused loop) (Dec 10)
 - [ ] playback-engineer (#36 output never shows the red panel), operator-ux (#36/#37/#38 dialogs + transport), qa (tests + browser pause smoke) → then release 0.2.5
+- [x] Lead (Dec 11): review P2s: folder/move/copy writes use the safe write (fsync); pause with no layer skips a finished hold clip; library delete reports unlink errors
+- [ ] qa: tests for the Dec 11 P2 fixes
 - [ ] At the Mac Studio test: decide crash relaunch (P0-2), pause/play with real H.264/HEVC, confirm the venue network keeps the Mac Studio off guest/church Wi-Fi
 ### Next (M2)
 - [ ] integrations-engineer: real ProPresenter test; Companion button page

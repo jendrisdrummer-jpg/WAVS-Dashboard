@@ -428,7 +428,14 @@ export function createWall(opts = {}) {
         const id = resolveLayer(show, layer);
         if (!id || id === 'lyrics' || id === 'all') throw new Error(`No layer called "${layer}"`);
         ids = [id];
-      } else ids = live.time?.layer && entries(live.time.layer).length ? [live.time.layer] : show.layers.map((l) => l.id).filter((id) => entries(id).length);
+      } else {
+        // The timed clip's layer, unless that clip has already reached its end and is holding its last frame.
+        const tm = live.time;
+        const timedEntry = tm?.layer ? entries(tm.layer).find((e) => e.seq === tm.seq) : null;
+        const speed = timedEntry ? findCue(timedEntry.cueId)?.fx?.speed || 1 : 1;
+        const finished = timedEntry && typeof timedEntry.paused !== 'number' && tm.d > 0 && tm.t + (Date.now() - tm.at) / 1000 * speed >= tm.d - 0.1;
+        ids = timedEntry && !finished ? [tm.layer] : show.layers.map((l) => l.id).filter((id) => entries(id).length);
+      }
       const all = ids.flatMap(entries);
       if (!all.length) throw new Error('No clip is playing');
       const want = on === 'toggle' ? !all.some((e) => typeof e.paused === 'number') : toggleVal(on, false);
@@ -791,8 +798,7 @@ export function createWall(opts = {}) {
     try { const a = JSON.parse(fs.readFileSync(foldersFile, 'utf8')); return Array.isArray(a) ? a.map(cleanFolder).filter(Boolean) : []; } catch { return []; }
   }
   function writeFolders(list) {
-    fs.writeFileSync(foldersFile + '.tmp', JSON.stringify([...new Set(list)]));
-    fs.renameSync(foldersFile + '.tmp', foldersFile);
+    writeFileSafe(foldersFile, JSON.stringify([...new Set(list)]));
   }
   app.post('/api/folders', (req, res) => {
     const name = cleanFolder(req.body.name);
@@ -820,8 +826,7 @@ export function createWall(opts = {}) {
       let data;
       try { data = JSON.parse(fs.readFileSync(showPath(s), 'utf8')); } catch (err) { return res.status(500).json({ ok: false, error: `Could not read that show: ${err.message}` }); }
       data.folder = folder;
-      fs.writeFileSync(showPath(s) + '.tmp', JSON.stringify(data, null, 2));
-      fs.renameSync(showPath(s) + '.tmp', showPath(s));
+      writeFileSafe(showPath(s), JSON.stringify(data, null, 2));
     }
     if (folder) writeFolders([...readFolders(), folder]);
     res.json({ ok: true });
@@ -842,8 +847,7 @@ export function createWall(opts = {}) {
       try { source = normalizeShow(JSON.parse(fs.readFileSync(showPath(f), 'utf8'))); } catch (err) { return res.status(500).json({ ok: false, error: `Could not read that show: ${err.message}` }); }
       // Copying a show that isn't open just saves the copy: the open show and the wall stay as they are.
       const copy = normalizeShow({ ...source, name, folder: req.body.folder === undefined ? source.folder : folder });
-      fs.writeFileSync(showPath(s) + '.tmp', JSON.stringify(copy, null, 2));
-      fs.renameSync(showPath(s) + '.tmp', showPath(s));
+      writeFileSafe(showPath(s), JSON.stringify(copy, null, 2));
       return res.json({ ok: true, slug: s, opened: false });
     }
     const fresh = req.body.copy
