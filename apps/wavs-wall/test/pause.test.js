@@ -531,15 +531,14 @@ test('OSC integer layer argument: int 9 (no such layer) changes nothing, int 2 p
 });
 
 // Regression for 5da7533: a timed clip that reached its end (end: hold) must not capture "pause with no layer".
-test('no layer, timed clip finished (t >= d, holding): pause reaches the loop on the other layer', async () => {
+test('no layer, timed clip finished (t >= d, holding): pause targets only the loop on the other layer', async () => {
   await withWall(async (wall, base) => {
     await fire(base, 'ClipA'); await fire(base, 'ClipB');
     wall.live.time = { layer: 'l2', cueId: 'vA', seq: single(wall, 'l2').seq, t: 60, d: 60, at: Date.now() };
     const r = await get(`${base}/api/pause`);
     assert.equal(r.ok, true);
-    // 5da7533 falls back to every layer with a clip, so the held clip's layer is included as well as the loop.
-    // (Reported to the Lead: if "target the loop, not the held clip" is the intent, this is a gap.)
-    assert.ok(r.result.layers.includes('l3'), 'the loop is targeted');
+    assert.deepEqual(r.result.layers, ['l3']);
+    assert.equal(single(wall, 'l2').paused, undefined, 'the held clip is left alone');
     assert.equal(typeof single(wall, 'l3').paused, 'number', 'the loop is paused');
   });
 });
@@ -567,5 +566,16 @@ test('a paused timed clip with t >= d still counts as the timed clip: playpause 
     assert.equal(r.result.paused, false, 'resumed');
     assert.equal('paused' in e, false);
     assert.equal(single(wall, 'l3').paused, undefined, 'the loop was not touched');
+  });
+});
+
+test('no layer, only a finished held clip exists: pause errors "No clip is playing"', async () => {
+  await withWall(async (wall, base) => {
+    await fire(base, 'ClipA');
+    wall.live.time = { layer: 'l2', cueId: 'vA', seq: single(wall, 'l2').seq, t: 60, d: 60, at: Date.now() };
+    const r = await get(`${base}/api/pause`);
+    assert.equal(r.ok, false);
+    assert.match(r.error, /No clip is playing/);
+    assert.equal(single(wall, 'l2').paused, undefined);
   });
 });
