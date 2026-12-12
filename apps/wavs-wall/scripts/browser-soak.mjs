@@ -123,28 +123,45 @@ const videoProbe = () => out.evaluate(() => {
   for (const v of vs) { try { const q = v.getVideoPlaybackQuality(); dropped += q.droppedVideoFrames; total += q.totalVideoFrames; } catch { /* ignore */ } }
   return { n: vs.length, dropped, total, stall: Number(sessionStorage.__stall || 0), times: vs.map((v) => [v.currentTime, v.paused, v.ended, v.readyState]) };
 }).catch(() => null);
-let frozenSuspect = 0, frozenChecks = 0;
+let frozenSuspect = 0, frozenChecks = 0, frozenSkips = {};
+const SABOTAGE = argv.includes('--sabotage'); // test of the check itself: freeze the video (DOM pause) in the middle of the probe
+const liveEntries = (st) => Object.values(st.live.layers).flatMap((v) => (Array.isArray(v) ? v : v ? [v] : []));
+const getState = async () => (await fetch(`${BASE}/api/state`)).json();
+const skip = (why) => { frozenSkips[why] = (frozenSkips[why] || 0) + 1; return `skip: ${why}`; };
+/**
+ * Does a video the engine says is playing really advance? The soak child is frozen (SIGSTOP) for the probe so its
+ * commands cannot clear the loop or pause it underneath us; it carries on right after. Steps: fire the loop, wait ~5 s,
+ * read every <video> time, wait 1.5 s, read again. PASS = a video moved; FROZEN = none moved while the engine entry stayed
+ * playing (same seq, no `paused`). A skip always says why and is counted in the summary.
+ */
 async function frozenCheck() {
-  // The engine says a loop clip is playing (not paused, not blacked out): some <video> on the output must be advancing.
-  const st = await (await fetch(`${BASE}/api/state`)).json();
-  const entries = Object.values(st.live.layers).flatMap((v) => (Array.isArray(v) ? v : v ? [v] : []));
-  let loop = entries.find((e) => e.cueId === 'sk-media-loop');
-  if (st.live.blackout) return 'n/a';
-  if (!loop || typeof loop.paused === 'number') { // probe: put the loop on the wall (or resume it) so every sample really checks a playing video
-    await fetch(`${BASE}/api/fire/sk-media-loop`).catch(() => {}); await sleep(4500);
-    const s2 = await (await fetch(`${BASE}/api/state`)).json();
-    loop = Object.values(s2.live.layers).flatMap((v) => (Array.isArray(v) ? v : v ? [v] : [])).find((e) => e.cueId === 'sk-media-loop');
-    if (!loop || s2.live.blackout) return 'n/a';
-  }
-  if (typeof loop.paused === 'number' || Date.now() - loop.at < 4000) return 'n/a';
-  frozenChecks++;
-  const a = await videoProbe(); await sleep(1200); const b = await videoProbe();
-  const st2 = await (await fetch(`${BASE}/api/state`)).json();
-  const same = (x) => x && st2.live.layers && Object.values(st2.live.layers).flatMap((v) => (Array.isArray(v) ? v : v ? [v] : [])).some((e) => e.seq === loop.seq && typeof e.paused !== 'number');
-  if (!a || !b || !same()) return 'n/a'; // state changed under us
-  const moved = b.times.some((t, i) => a.times[i] && t[0] !== a.times[i][0]) || b.n !== a.n;
-  if (!moved) { frozenSuspect++; return 'FROZEN?'; }
-  return 'ok';
+  const first = await getState();
+  if (first.live.blackout) return skip('blackout on');
+  if (!first.live.outputs) return skip('no output page connected');
+  try { soak.kill('SIGSTOP'); } catch { /* already gone */ }
+  try {
+    await fetch(`${BASE}/api/fire/sk-media-loop`); // fires it, or resumes it when paused
+    await sleep(5000);
+    let st = await getState();
+    const loop = liveEntries(st).find((e) => e.cueId === 'sk-media-loop');
+    if (!loop) return skip('loop not live after firing it');
+    if (typeof loop.paused === 'number') return skip('loop still paused in the engine after firing');
+    if (st.live.blackout) return skip('blackout on');
+    const a = await videoProbe();
+    if (!a || !a.n) return skip(`no <video> element on the output page (n=${a?.n})`);
+    if (a.times.every((t) => t[3] < 2)) return skip(`video not ready (readyState ${a.times.map((t) => t[3])})`);
+    if (SABOTAGE) await out.evaluate(() => document.querySelectorAll('video').forEach((v) => v.pause())).catch(() => {});
+    await sleep(1500);
+    const b = await videoProbe();
+    st = await getState();
+    const still = liveEntries(st).find((e) => e.seq === loop.seq);
+    if (!b) return skip('output page did not answer');
+    if (!still || typeof still.paused === 'number') return skip('engine entry changed during the probe');
+    frozenChecks++;
+    const moved = b.times.some((t, i) => a.times[i] && t[0] !== a.times[i][0]) || b.n !== a.n;
+    if (!moved) { frozenSuspect++; return `FROZEN: ${a.n} video(s), time ${a.times.map((t) => t[0].toFixed(2))} -> ${b.times.map((t) => t[0].toFixed(2))}`; }
+    return `ok ${a.times[0][0].toFixed(2)}->${b.times[0]?.[0].toFixed(2)}`;
+  } finally { try { soak.kill('SIGCONT'); } catch { /* ignore */ } }
 }
 
 // ---- soak child
@@ -173,7 +190,7 @@ async function sample() {
   const r = { t_min: ((Date.now() - t0) / 60000).toFixed(1), time: new Date().toISOString(), engine_rss_mb: psRss(engine.pid)?.toFixed(1), engine_heap_mb: h ? (h.usedSize / 1048576).toFixed(1) : '',
     out_heap_mb: o.heap?.toFixed(1) ?? '', out_dom_nodes: o.nodes ?? '', out_listeners: o.listeners ?? '', out_videos: v?.n ?? '', out_dropped_frames: v?.dropped ?? '', out_total_frames: v?.total ?? '', stall_restarts: v?.stall ?? '',
     ctl_heap_mb: c.heap?.toFixed(1) ?? '', ctl_dom_nodes: c.nodes ?? '', chromium_rss_mb: cr.total?.toFixed(0) ?? '', renderer_rss_mb: cr.renderer?.toFixed(0) ?? '',
-    page_errors: errors.pageCount || 0, console_errors: errors.consoleCount || 0, media_error: mediaErrs.length, outputs: st?.live?.outputs ?? '', rev: st?.rev ?? '', frozen_check: fz };
+    page_errors: errors.pageCount || 0, console_errors: errors.consoleCount || 0, media_error: mediaErrs.length, outputs: st?.live?.outputs ?? '', rev: st?.rev ?? '', frozen_check: String(fz).replace(/[,\n]/g, ';') };
   rows.push(r);
   fs.appendFileSync(CSV, cols.map((k) => r[k]).join(',') + '\n');
   log(`t=${r.t_min}m engRSS=${r.engine_rss_mb} engHeap=${r.engine_heap_mb} outHeap=${r.out_heap_mb} dom=${r.out_dom_nodes} vids=${r.out_videos} drop=${r.out_dropped_frames}/${r.out_total_frames} stall=${r.stall_restarts} errs=${r.page_errors}/${r.console_errors} mediaErr=${r.media_error} outputs=${r.outputs} frozen=${fz}`);
@@ -201,6 +218,7 @@ for (const k of ['engine_rss_mb', 'engine_heap_mb', 'out_heap_mb', 'out_dom_node
   console.log(`  ${k.padEnd(16)} start ${at(k, 1)}  @30m ${at(k, 30)}  @60m ${at(k, 60) ?? at(k, last)}  max ${Math.max(0, ...pts.map((p) => p[1]))}  trend after 10 min ${s == null ? 'n/a' : `${s >= 0 ? '+' : ''}${s.toFixed(1)} per hour`}`);
 }
 const lastRow = rows.at(-1) || {};
+console.log(`  frozen-video probe: ${frozenChecks} real checks, skips ${JSON.stringify(frozenSkips)}`);
 console.log(`  stall restarts ${lastRow.stall_restarts}, page errors ${errors.pageCount || 0}, console errors ${errors.consoleCount || 0}, engine mediaErrors ${mediaErrs.length}, frozen checks ${frozenChecks} (suspects ${frozenSuspect}), engine exited ${engineDied}`);
 if (errors.page.length) console.log('Page errors:\n  ' + errors.page.slice(0, 10).join('\n  '));
 if (errors.console.length) console.log('Console errors:\n  ' + errors.console.slice(0, 10).join('\n  '));
