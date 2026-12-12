@@ -158,7 +158,7 @@ async function frozenCheck() {
     if (!b) return skip('output page did not answer');
     if (!still || typeof still.paused === 'number') return skip('engine entry changed during the probe');
     frozenChecks++;
-    const moved = b.times.some((t, i) => a.times[i] && t[0] !== a.times[i][0]) || b.n !== a.n;
+    const moved = b.times.some((t, i) => a.times[i] && Math.abs(t[0] - a.times[i][0]) > 0.5); // ~1.5 s passed; a loop wrap also counts (a big jump). A paused video only creeps by milliseconds.
     if (!moved) { frozenSuspect++; return `FROZEN: ${a.n} video(s), time ${a.times.map((t) => t[0].toFixed(2))} -> ${b.times.map((t) => t[0].toFixed(2))}`; }
     return `ok ${a.times[0][0].toFixed(2)}->${b.times[0]?.[0].toFixed(2)}`;
   } finally { try { soak.kill('SIGCONT'); } catch { /* ignore */ } }
