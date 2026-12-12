@@ -31,6 +31,15 @@ Next step: the user runs `npm run encoder:check` on their dev computer and paste
 - The same code runs on both. **Everything platform-specific lives in `encoder/config.json`**: `machines.<darwin|win32|linux>` picks the input and video encoder for each OS. The encoder (`videoEncoder: auto`) is auto-detected by really test-encoding: Mac → VideoToolbox; Windows → NVENC, then Quick Sync, then AMD AMF; Linux → NVENC, then Quick Sync. Software (x264) is only a loud last resort for testing.
 - Code moves between machines with git (GitHub: `jendrisdrummer-jpg/WAVS-Dashboard`).
 
+### Sharing the Mac Studio with ProPresenter and the WAVS Dashboard
+- Encodes run on Apple's media engines (VideoToolbox), leaving the CPU and graphics to ProPresenter. The dashboard is light.
+- The encoder needs its **own** capture device: a device ProPresenter uses (for example a Blackmagic card for key/fill output) can't be shared.
+- LUT and scaling are CPU filters in FFmpeg. If 4K load is high, move them to the graphics chip (e.g. `scale_vt`, or a Metal/VideoToolbox path).
+- Service setup (stage 7): keep the Mac awake while live, stop macOS from slowing the encoder in the background, and recommend turning off automatic macOS updates.
+- Disk: ~4.5 GB/h at 1080p, ~13 GB/h at 4K, plus the stage 3 chunk queue. Alert when space runs low.
+- **Load test before relying on it:** ProPresenter with heavy video backgrounds, plus the dashboard, plus a 4K event on all platforms. Watch dropped frames, encoder speed and temperatures. Show these on the stage 6 control page with alerts.
+- A single machine is a single point of failure. Later option: a cheap second computer as a backup encoder.
+
 ## Tool choice: FFmpeg (decided)
 
 FFmpeg over GStreamer because it covers capture, all the hardware encoders, tee (one encode feeding several outputs), RTMPS, SRT and `lut3d` in readable one-line commands. The relay will run FFmpeg too.
