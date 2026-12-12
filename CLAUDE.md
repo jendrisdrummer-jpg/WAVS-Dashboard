@@ -5,6 +5,8 @@ This repo holds two things:
 - **WAVS Dashboard** (everything outside `encoder/`): the existing event dashboard (Node/Express). See `README.md`.
 - **WAVS Encoder** (`encoder/`): a custom streaming encoder that replaces a Blackmagic Web Presenter. **This file is mainly about the encoder.**
 
+**Goal:** a reliable, affordable streaming encoder, in effect a self-built Resi (Resi is too expensive; the Web Presenter has been unreliable). It is NOT an OBS replacement: the program feed comes finished from the switcher, so there are no scenes and no graphics beyond the Instagram vertical layouts and the branded frame. The priority is that viewers never see a drop or a buffer caused by the venue's internet.
+
 The user works in broadcast but is not a developer. Video terms are fine; explain anything they must do by hand step by step. Keep things simple.
 
 ## Where we are
@@ -15,11 +17,12 @@ Next step: the user runs `npm run encoder:check` on their dev computer and paste
 ### Stages
 1. Basic YouTube stream + local recording ← **in progress**
 2. Cloud relay + SRT + buffer
-3. Outage catch-up + "be right back" slate
+3. Outage catch-up + "be right back" slate (the Resi-style part, see below)
 4. All platforms (YouTube, Facebook, Instagram) + LUT
 5. Instagram vertical layout presets
 6. Web control page (dashboard) + alerts
 7. Second location + autostart
+8. (Optional, proposed) Send over two internet connections at once (venue + cellular)
 
 ## Machines
 
@@ -74,6 +77,12 @@ Never tie the code to one device. Inputs are named entries in `config.json` → 
   - rides out internet drops;
   - shows a "be right back" slate if the buffer runs dry;
   - pushes to each platform.
+- **Resilience design (stages 2–3), modelled on Resi's approach:** SRT alone gives up on lost data after about a second, so stage 3 needs chunked store-and-forward:
+  - The encoder cuts the stream into 2 s chunks (aligned with the 2 s keyframes) and keeps each chunk on local disk until the relay confirms it arrived.
+  - During an outage the chunks queue up on disk; afterwards they upload faster than real time to catch up.
+  - The relay plays out on a fixed delay (configurable, ~1–2 min), so an outage shorter than the delay is invisible to viewers.
+  - The relay shows the slate only if an outage outlasts the delay.
+  - Trade-offs to explain to the user: viewers are behind real time by the delay, and catching up needs spare upload (about 2× the stream bitrate).
 - Web control page with live previews, go-live switches, layouts and alerts.
 - Later: a second location using the same relay.
 
