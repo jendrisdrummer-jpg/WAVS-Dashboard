@@ -3,3 +3,9 @@ data/*
 !data/.gitkeep
 config/config.yaml
 .DS_Store
+
+# Encoder: secrets, recordings and machine reports never go to GitHub
+.env
+!.env.example
+encoder/recordings/
+encoder/hardware-report.txt
