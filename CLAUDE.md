@@ -26,7 +26,7 @@ Next step: the user runs `npm run encoder:check` on their dev computer and paste
 
 ## Machines
 
-- **Dev machine:** the user's current computer (OS not yet confirmed; repo has Mac and Windows installers).
+- **Dev machine:** a **MacBook Pro** (macOS, so the same AVFoundation capture and VideoToolbox encoding as the Mac Studio; exact chip unknown, so read it from the hardware report). The Mac Studio model is also unknown; the hardware check on it will report it.
 - **Final machine:** a **Mac Studio** (VideoToolbox hardware encoding, AVFoundation capture).
 - The same code runs on both. **Everything platform-specific lives in `encoder/config.json`**: `machines.<darwin|win32|linux>` picks the input and video encoder for each OS. The encoder (`videoEncoder: auto`) is auto-detected by really test-encoding: Mac → VideoToolbox; Windows → NVENC, then Quick Sync, then AMD AMF; Linux → NVENC, then Quick Sync. Software (x264) is only a loud last resort for testing.
 - Code moves between machines with git (GitHub: `jendrisdrummer-jpg/WAVS-Dashboard`).
