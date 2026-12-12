@@ -254,6 +254,33 @@ const sceneArrived = (after, scene) => after.live.scene?.id === scene.id
 const cueEndsItself = (id) => M.cues.find((c) => c.id === id)?.end === 'clear';
 const uniqueName = (list, x) => list.filter((y) => y.name === x.name).length === 1;
 
+const isClipEntry = (e) => { const c = M.cues.find((x) => x.id === e.cueId); return c?.kind === 'media' && c.id.startsWith('sk-media'); };
+const entryOf = (st, cue) => liveOf(st, cueLayer(cue)).find((e) => e.cueId === cue.id);
+const isPaused = (e) => !!e && typeof e.paused === 'number';
+/**
+ * The newer features (only when --media made the clips): fire the loop / the play-once clip, pause / play / playpause with
+ * and without a layer, re-fire a paused loop (must resume, not restart paused), and an occasional /output reload.
+ */
+function transportCommand(st) {
+  const loop = M.cues.find((c) => c.id === 'sk-media-loop'), clip = M.cues.find((c) => c.id === 'sk-media-clip');
+  if (!loop || !clip) return null;
+  const loopE = entryOf(st, loop), clipE = entryOf(st, clip);
+  const w = Math.random() * 100;
+  if (w < 6) return { name: 'reload /output', http: '/api/output/reload', method: 'POST', osc: null, waitOutputs: true, check: (_b, a) => a.live.outputs >= 1 };
+  if (w < 24) { const c = Math.random() < 0.6 ? loop : clip; return { name: `fire ${c.name} (${c.loop ? 'loop' : 'play once'})`, http: `/api/fire/${c.id}`, osc: ['/wall/fire', [c.id]], check: (_b, a) => isOn(a, c) }; }
+  if (w < 36 && isPaused(loopE)) return { name: 're-fire paused loop', http: `/api/fire/${loop.id}`, osc: ['/wall/fire', [loop.id]], check: (_b, a) => isOn(a, loop) && !isPaused(entryOf(a, loop)) };
+  if (!loopE && !clipE) return null;
+  const withLayer = Math.random() < 0.5;
+  const target = loopE && (!clipE || Math.random() < 0.6) ? loop : clip;
+  const ln = layerNo(cueLayer(target));
+  const verb = pick(['pause', 'play', 'playpause']);
+  const sel = (a) => (withLayer ? entryOf(a, target) : entryOf(a, loop)); // no layer: judge the loop (a finished held clip is left alone)
+  if (!withLayer && (!loopE || clipE)) return null; // no layer: the engine picks the timed clip's layer, so only judge it when the loop is alone
+  const was = isPaused(sel(st));
+  const expect = verb === 'pause' ? true : verb === 'play' ? false : !was;
+  return { name: `${verb} ${withLayer ? `layer ${ln}` : '(no layer)'}`, http: `/api/${verb}${withLayer ? `/${ln}` : ''}`, osc: [`/wall/${verb}`, withLayer ? [String(ln)] : []], check: (_b, a) => isPaused(sel(a)) === expect };
+}
+
 /** A command: { name, http: path, osc: [address, args] | null, check(before, after) }. */
 function buildCommand(st) {
   const L = M.layers, cues = M.cues, scenes = M.scenes;
@@ -261,6 +288,8 @@ function buildCommand(st) {
   const stacks = cues.filter((c) => cueLayer(c)?.mode === 'stack');
   const last = scenes[scenes.length - 1];
   const w = Math.random() * 100;
+  const media = transportCommand(st);
+  if (media && Math.random() < 0.3) return media;
   if (w < 40 && scenes.length) {
     const atEnd = st.live.scene?.id === last.id;
     if (atEnd && Math.random() < 0.7) { const s = scenes[0]; return { name: `scene "${s.name}" (restart the service)`, http: `/api/scene/${encodeURIComponent(s.name)}`, osc: ['/wall/scene', [s.name]], check: (_b, a) => sceneArrived(a, s) }; }
@@ -306,11 +335,12 @@ async function runCommand(cmd, forceHttp) {
       await sleep(8);
     }
   } else {
-    const r = await http('GET', cmd.http);
+    const r = await http(cmd.method || 'GET', cmd.http);
     latency = r.ms; status = r.status;
     if (!r.ok) note = `HTTP ${r.status} ${(r.json?.error || r.text).slice(0, 80)}`;
     else {
-      for (let i = 0; i < 6; i++) {
+      if (cmd.waitOutputs) await sleep(1500); // let the old page drop before looking for the new one
+      for (let i = 0; i < (cmd.waitOutputs ? 200 : 6); i++) { // a /output reload: wait up to 8 s for the page to reconnect
         const a = await getState();
         if (a && cmd.check(before, a)) { after = a; break; }
         await sleep(40);
@@ -318,6 +348,7 @@ async function runCommand(cmd, forceHttp) {
       if (!after) note = 'ok but the wall did not go to the asked state';
     }
   }
+  if (cmd.waitOutputs && !after) outputsLost = true; // the page did not come back after a reload
   if (after) { rev = after.rev; const o = after.live.outputs; lastOutputs = o; if (outputsAtStart == null) outputsAtStart = o; if (outputsAtStart > 0 && o === 0) outputsLost = true; }
   const label = `${useOsc ? 'osc' : 'http'} ${useOsc ? cmd.osc[0] : cmd.http} [${cmd.name}]`;
   logRow({ type: 'cmd', command: label, latency: latency.toFixed(1), status, rev, note });
