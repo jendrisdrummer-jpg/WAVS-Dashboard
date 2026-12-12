@@ -1,0 +1,92 @@
+{
+  "_readme": [
+    "WAVS Encoder settings. This is the ONLY file that changes between machines.",
+    "machines: which input and which video encoder each computer uses (darwin = Mac, win32 = Windows, linux = Linux).",
+    "inputs: every capture device we know about. Pick one per machine with machines.<os>.input.",
+    "  capture: avfoundation (Mac), dshow (Windows), decklink (Blackmagic native, needs FFmpeg built with Blackmagic support), v4l2 (Linux), test (built-in test pattern).",
+    "  video / audio: the exact device name from hardware-report.txt, OR {\"match\": [...]} to pick the first device whose name contains one of those words.",
+    "  deviceOptions: optional capture-mode hints for the device itself (video_size, framerate, pixel_format). They pick the device's mode; they never convert. Leave empty to use what the device delivers. On Mac, set framerate to the real input rate (e.g. 29.97 or 23.976) if the device refuses to open.",
+    "videoEncoder: auto (find the hardware encoder), or videotoolbox, nvenc, qsv, amf, software.",
+    "presetSelection: auto (4K input -> '4K event', otherwise '1080p event'), or a preset name.",
+    "presets: per-platform resolution, codec and bitrate. resolution 'source' = whatever the input is. Stage 1 only uses youtube."
+  ],
+
+  "ffmpegPath": "",
+  "ffprobePath": "",
+
+  "machines": {
+    "darwin": { "input": "elgato-mac", "videoEncoder": "auto" },
+    "win32": { "input": "elgato-windows", "videoEncoder": "auto" },
+    "linux": { "input": "test-pattern-1080", "videoEncoder": "auto" }
+  },
+
+  "inputs": {
+    "elgato-mac": {
+      "capture": "avfoundation",
+      "video": { "match": ["Elgato", "Game Capture", "Cam Link"] },
+      "audio": { "match": ["Elgato", "Game Capture", "Cam Link"] },
+      "deviceOptions": { "framerate": "", "video_size": "", "pixel_format": "" }
+    },
+    "elgato-windows": {
+      "capture": "dshow",
+      "video": { "match": ["Elgato", "Game Capture", "Cam Link"] },
+      "audio": { "match": ["Elgato", "Game Capture", "Cam Link"] },
+      "deviceOptions": { "framerate": "", "video_size": "", "pixel_format": "" }
+    },
+    "blackmagic-mac": {
+      "capture": "avfoundation",
+      "video": { "match": ["UltraStudio", "DeckLink", "Blackmagic"] },
+      "audio": { "match": ["UltraStudio", "DeckLink", "Blackmagic"] },
+      "deviceOptions": { "framerate": "", "video_size": "", "pixel_format": "" }
+    },
+    "blackmagic-windows": {
+      "capture": "dshow",
+      "video": { "match": ["Decklink Video Capture", "UltraStudio", "Blackmagic"] },
+      "audio": { "match": ["Decklink Audio Capture", "UltraStudio", "Blackmagic"] },
+      "deviceOptions": { "framerate": "", "video_size": "", "pixel_format": "" }
+    },
+    "blackmagic-native": {
+      "capture": "decklink",
+      "video": { "match": ["UltraStudio", "DeckLink", "Intensity"] },
+      "deviceOptions": { "format_code": "", "channels": "2" }
+    },
+    "test-pattern-1080": { "capture": "test", "size": "1920x1080", "rate": "30000/1001" },
+    "test-pattern-2398": { "capture": "test", "size": "1920x1080", "rate": "24000/1001" },
+    "test-pattern-4k": { "capture": "test", "size": "3840x2160", "rate": "30000/1001" }
+  },
+
+  "keyframeSeconds": 2,
+  "audio": { "codec": "aac", "sampleRate": 48000, "channels": 2, "bitrateKbps": 160 },
+
+  "recording": {
+    "enabled": true,
+    "folder": "recordings",
+    "_note": "MPEG-TS so the file is still playable if the computer crashes mid-show. Folder is relative to the encoder folder unless you give a full path."
+  },
+
+  "destinations": {
+    "youtube": { "url": "rtmps://a.rtmps.youtube.com:443/live2", "keyEnv": "YOUTUBE_STREAM_KEY" },
+    "facebook": { "url": "rtmps://live-api-s.facebook.com:443/rtmp/", "keyEnv": "FACEBOOK_STREAM_KEY" },
+    "instagram": { "url": "", "keyEnv": "INSTAGRAM_STREAM_KEY", "_note": "Instagram gives a new server URL + key per live session. Stage 4." }
+  },
+
+  "presetSelection": "auto",
+
+  "presets": {
+    "1080p event": {
+      "youtube":   { "resolution": "source",   "codec": "h264", "bitrateKbps": 10000 },
+      "facebook":  { "resolution": "source",   "codec": "h264", "bitrateKbps": 6000, "maxHeight": 1080 },
+      "instagram": { "resolution": "720x1280", "codec": "h264", "bitrateKbps": 3500 }
+    },
+    "4K event": {
+      "youtube": {
+        "resolution": "source",
+        "codec": "hevc", "bitrateKbps": 20000,
+        "fallbackCodec": "h264", "fallbackBitrateKbps": 30000,
+        "_note": "YouTube 4K30: ~30 Mbps for H.264; H.265/AV1 range ~8-35 Mbps. Confirm against YouTube's current live encoder settings page before a paid 4K event."
+      },
+      "facebook":  { "resolution": "1920x1080", "codec": "h264", "bitrateKbps": 6000 },
+      "instagram": { "resolution": "720x1280",  "codec": "h264", "bitrateKbps": 3500 }
+    }
+  }
+}

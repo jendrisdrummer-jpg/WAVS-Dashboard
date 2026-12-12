@@ -14,7 +14,10 @@
     "service:uninstall": "node scripts/service.mjs uninstall",
     "service:stop": "node scripts/service.mjs stop",
     "service:start": "node scripts/service.mjs start",
-    "service:status": "node scripts/service.mjs status"
+    "service:status": "node scripts/service.mjs status",
+    "encoder:check": "node encoder/check-hardware.js",
+    "encoder:stream": "node encoder/stream.js",
+    "encoder:test": "node encoder/stream.js --seconds 60"
   },
   "engines": {
     "node": ">=18"

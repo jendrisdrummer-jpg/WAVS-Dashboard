@@ -1,0 +1,94 @@
+# CLAUDE.md
+
+This repo holds two things:
+
+- **WAVS Dashboard** (everything outside `encoder/`): the existing event dashboard (Node/Express). See `README.md`.
+- **WAVS Encoder** (`encoder/`): a custom streaming encoder that replaces a Blackmagic Web Presenter. **This file is mainly about the encoder.**
+
+The user works in broadcast but is not a developer. Video terms are fine; explain anything they must do by hand step by step. Keep things simple.
+
+## Where we are
+
+**Current stage: 1 (basic YouTube stream). Code written and tested in a cloud container with a test pattern only, so it has NOT yet run on real hardware.**
+Next step: the user runs `npm run encoder:check` on their dev computer and pastes `encoder/hardware-report.txt`. Then confirm the Elgato is found, the hardware encoder works, and run the 1-minute test (`encoder/README.md`).
+
+### Stages
+1. Basic YouTube stream + local recording ← **in progress**
+2. Cloud relay + SRT + buffer
+3. Outage catch-up + "be right back" slate
+4. All platforms (YouTube, Facebook, Instagram) + LUT
+5. Instagram vertical layout presets
+6. Web control page (dashboard) + alerts
+7. Second location + autostart
+
+## Machines
+
+- **Dev machine:** the user's current computer (OS not yet confirmed; repo has Mac and Windows installers).
+- **Final machine:** a **Mac Studio** (VideoToolbox hardware encoding, AVFoundation capture).
+- The same code runs on both. **Everything platform-specific lives in `encoder/config.json`**: `machines.<darwin|win32|linux>` picks the input and video encoder for each OS. The encoder (`videoEncoder: auto`) is auto-detected by really test-encoding: Mac → VideoToolbox; Windows → NVENC, then Quick Sync, then AMD AMF; Linux → NVENC, then Quick Sync. Software (x264) is only a loud last resort for testing.
+- Code moves between machines with git (GitHub: `jendrisdrummer-jpg/WAVS-Dashboard`).
+
+## Tool choice: FFmpeg (decided)
+
+FFmpeg over GStreamer because it covers capture, all the hardware encoders, tee (one encode feeding several outputs), RTMPS, SRT and `lut3d` in readable one-line commands. The relay will run FFmpeg too.
+- GStreamer's advantages: its standard builds include a Blackmagic input (`decklinkvideosrc`), and it handles live pipeline changes well. **Revisit at stage 5** (live layout switching). FFmpeg options there: `zmq`/`sendcmd` filters, or a separate vertical process.
+- Keep the FFmpeg-specific command building in `encoder/stream.js` / `encoder/lib.js`, so a swap would stay contained.
+
+## Input devices
+
+Never tie the code to one device. Inputs are named entries in `config.json` → `inputs`. Each one has a `capture` type and a device name, either exact or `{"match": [...]}` (matched against the device list).
+- **Elgato** (current): a standard UVC device. Mac `avfoundation`, Windows `dshow`. On Windows it often appears as "Game Capture HD60 X" or "Cam Link 4K", not "Elgato".
+- **Blackmagic** (UltraStudio Recorder 3G, UltraStudio 4K, DeckLink): need the Desktop Video driver.
+  - Route A (default): through the OS capture system. Mac `avfoundation`; Windows `dshow` ("Decklink Video Capture").
+  - Route B (`blackmagic-native`): FFmpeg's `decklink` input, which gives full format control and up to 16 channels of audio. Standard FFmpeg downloads (Homebrew, gyan.dev) do **not** include it; it needs an FFmpeg built with the Blackmagic SDK (`--enable-decklink --enable-nonfree`). Not built yet.
+  - Not yet tested with real Blackmagic hardware.
+- `test-pattern-*` inputs are for testing without hardware.
+- AVFoundation sometimes needs `deviceOptions.framerate` set to the real input rate before the device will open. That selects the device's mode; it is not a conversion.
+
+## Resolution / frame rate rules
+
+- **Never hardcode 1080p.** The resolution and frame rate are read from the input with ffprobe.
+- **Never convert the frame rate.** Use `-fps_mode passthrough`, with no `-r` on outputs. Expected inputs are 23.98 or 30 (29.97) fps, at 1080p or 4K.
+- Keyframe every 2 s (`gop = round(fps × 2)`, plus `-force_key_frames`). CBR. AAC 48 kHz.
+- Presets in `config.json` → `presets` hold the resolution, codec and bitrate for each platform:
+  - **"1080p event":** YouTube source res, H.264 10 Mbps. Facebook 1080p H.264 6 Mbps. Instagram 720x1280 3.5 Mbps.
+  - **"4K event":** YouTube 4K HEVC 20 Mbps, falling back to H.264 30 Mbps. Facebook 1080p downscale at 6 Mbps (Facebook doesn't take 4K). Instagram 720x1280.
+  - `presetSelection: auto` picks "4K event" when the input height is 2160 or more.
+- HEVC/AV1 to YouTube over RTMP needs enhanced RTMP (FFmpeg 6.1+); the script falls back to H.264 automatically.
+  - Apple Silicon (VideoToolbox) has **no AV1 encoder**, so the Mac Studio uses HEVC for 4K.
+  - **TODO before a paid 4K event:** confirm the 4K bitrates against YouTube's current "Choose live encoder settings" page. The copies found in Dec 2026 disagreed.
+
+## Full system plan (build stage by stage; don't jump ahead)
+
+- Runs on the event computer alongside the WAVS Dashboard.
+- Input: 1080p or 4K program feed, 23.98 or 30 fps.
+- **Encoder runs as a background service, separate from any UI**, so the stream survives if the dashboard closes. The repo already has a service installer pattern in `scripts/service.mjs`.
+- Applies a LUT, then makes separate encodes per platform:
+  - YouTube: ~10 Mbps H.264 at 1080p.
+  - Facebook: ~6 Mbps over RTMPS, max 1080p.
+  - Instagram: 720x1280 vertical, with layout presets (pannable crop, branded frame PNG, split) that switch live without restarting the stream.
+- Local backup recording.
+- Sends everything over **SRT to a cloud relay** (a cheap Linux VPS). The relay:
+  - buffers a few minutes;
+  - passes video through without re-encoding;
+  - rides out internet drops;
+  - shows a "be right back" slate if the buffer runs dry;
+  - pushes to each platform.
+- Web control page with live previews, go-live switches, layouts and alerts.
+- Later: a second location using the same relay.
+
+## Encoder files
+
+- `encoder/config.json`: all per-machine and per-preset settings.
+- `encoder/lib.js`: config and .env loading, FFmpeg discovery, device listing, encoder detection, input probing.
+- `encoder/check-hardware.js` (`npm run encoder:check`): read-only report saved to `encoder/hardware-report.txt` (gitignored).
+- `encoder/stream.js` (`npm run encoder:stream`, `npm run encoder:test` = 60 s): one hardware encode, tee'd to YouTube RTMPS (`onfail=ignore`, so the recording keeps going if YouTube drops) and to an MPEG-TS recording in `encoder/recordings/` (gitignored).
+  - Flags: `--seconds N`, `--record-only`, `--dry-run`, `--input NAME`, `--preset NAME`.
+- `encoder/.env` holds the stream keys and is gitignored; `encoder/.env.example` is the template.
+- **Never print a stream key.** `stream.js` scrubs the key from everything FFmpeg prints. Keep that whenever output handling changes.
+- No npm dependencies: Node built-ins only, plus FFmpeg/ffprobe on the machine.
+
+## Known limits of stage 1
+
+- If YouTube drops, the stream does not reconnect by itself (the recording continues). That's fixed by the relay in stages 2–3.
+- Real capture devices, hardware encoders and the Mac Studio haven't been tested yet.
