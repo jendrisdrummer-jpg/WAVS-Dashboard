@@ -73,7 +73,7 @@ It is never printed.
    npm run encoder:stream -- --input test-pattern-1080 --seconds 300
    ```
 
-2. Open YouTube Studio. The stream appears about **60 seconds later** than you start (that's the delay
+2. Open YouTube Studio. The stream appears about **90 seconds later** than you start (that's the delay
    that protects against outages).
 3. Check on the relay at any time:
 
@@ -83,7 +83,7 @@ It is never printed.
 
 4. **The real test:** while it's streaming, **turn off the Mac's Wi-Fi for 30 seconds**, then turn it back on.
    - The encoder says it can't reach the relay and keeps the chunks safe on disk; then it catches up.
-   - YouTube should show **no break at all**, because the outage was shorter than the 60 s delay.
+   - YouTube should show **no break at all**, because the outage was shorter than the 90 s delay.
    - Turn Wi-Fi off for **90 seconds** instead, and YouTube shows the **"We'll be right back"** slate
      for a bit, then the stream carries on exactly where it stopped.
 

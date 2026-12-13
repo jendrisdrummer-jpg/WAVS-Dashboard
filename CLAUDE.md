@@ -140,7 +140,7 @@ User decisions:
   - easy to send over two connections later (stage 8);
   - works with Homebrew FFmpeg, which has no SRT.
   - The latency cost (a few seconds) is hidden by the playout delay.
-- **Playout delay: 60 s default**, configurable per event; suggest 90–120 s for high-stakes events at shaky venues.
+- **Playout delay: 90 s default** (was 60 s; raised 2026-12-13 after the real-world test), configurable per event; suggest 120 s for high-stakes events at shaky venues.
 - **Relay host: DigitalOcean** droplet, Ubuntu 24.04 LTS, ~$6–12/month (the $6 plan includes 1 TB/month). Region: the nearest of NYC/TOR/SFO.
 - **Build and test the relay locally on the MacBook first** (both ends on one machine), then deploy.
 

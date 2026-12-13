@@ -30,7 +30,7 @@ to set that up. It can also run on the MacBook for testing (below).
 5. Watch YouTube Studio. The stream appears about **60 seconds after** the encoder starts, and
    keeps going about 60 seconds after the encoder stops.
 
-### Outage test 1: invisible (30 s outage, shorter than the 60 s delay)
+### Outage test 1: invisible (30 s outage, shorter than the 90 s delay)
 `WAVS_SIMULATE_OUTAGE=20-50 npm run encoder:stream -- --relay --input test-pattern-1080 --seconds 120`
 
 - **Encoder window:** `Relay: CAN'T REACH IT … chunks safe on disk`, then `catching up`, then `up to date`.
@@ -48,7 +48,7 @@ to set that up. It can also run on the MacBook for testing (below).
 `npm run relay:status` shows each stream's state (live / slate), buffer and chunk counts.
 
 ## Settings
-- `relay/config.json`: `delaySeconds` (default 60), port, destinations, `slateImage`.
+- `relay/config.json`: `delaySeconds` (default 90), port, destinations, `slateImage`.
 - `relay/config.local.json` (optional, not on GitHub): your own overrides of anything in config.json.
 - `relay/.env`: `RELAY_TOKEN` (must match `encoder/.env`) and `YOUTUBE_STREAM_KEY`. Never on GitHub.
 - On the encoder: `"sendTo": "relay"` makes the relay the default (`npm run relay:deploy` sets this in
