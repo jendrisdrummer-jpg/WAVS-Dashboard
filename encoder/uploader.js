@@ -131,11 +131,29 @@ export class Uploader {
     this.log(`\n[relay] ${msg}`);
   }
 
+  // The slate clip: keep trying in the background until the relay has it (it doesn't block chunks).
+  async sendSlate(file, duration) {
+    for (let attempt = 0; attempt < 200 && !this.finished; attempt++) {
+      try {
+        if (this.outage && Date.now() >= this.outage[0] && Date.now() < this.outage[1]) throw new Error('simulated outage');
+        const res = await fetch(`${this.base}/slate`, {
+          method: 'PUT',
+          body: await fs.promises.readFile(file),
+          headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'video/mp2t', 'X-Chunk-Start': '0', 'X-Chunk-End': String(duration) },
+          signal: AbortSignal.timeout(30000),
+        });
+        if (res.ok) { this.log('\n[relay] Slate ("be right back") is ready on the relay.'); fs.rm(file, { force: true }, () => {}); return; }
+      } catch { /* retry */ }
+      await sleep(3000);
+    }
+  }
+
   // After FFmpeg has stopped: send whatever is left, then tell the relay the stream ended.
   async finish(maxWaitMs) {
     this.scan();
     const until = Date.now() + maxWaitMs;
     while (this.queue.length && Date.now() < until) { this.pump(); await sleep(200); }
+    this.finished = true;
     clearInterval(this.scanTimer); clearInterval(this.pumpTimer); clearInterval(this.reportTimer);
     const left = this.queue.length;
     try {

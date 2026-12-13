@@ -10,6 +10,7 @@
   "dataFolder": "data",
   "tokenEnv": "RELAY_TOKEN",
   "sessionTimeoutMinutes": 30,
+  "slateImage": "slate.png",
   "renditions": {
     "youtube": { "destinations": ["youtube"] }
   },

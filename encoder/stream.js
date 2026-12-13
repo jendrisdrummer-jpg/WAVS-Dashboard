@@ -114,7 +114,7 @@ if (sendTo === 'relay') {
   outboxDir = path.join(ENCODER_DIR, 'outbox', session);
   if (!dryRun) fs.mkdirSync(outboxDir, { recursive: true });
   outputs.push(`[f=segment:segment_time=${config.keyframeSeconds}:segment_format=mpegts:reset_timestamps=0` +
-    `:segment_list=chunks.csv:segment_list_type=csv:onfail=ignore]%06d.ts`);
+    `:segment_list=chunks.csv:segment_list_type=csv:segment_format_options=pes_payload_size=0:onfail=ignore]%06d.ts`);
 }
 let recordFile = null;
 if (config.recording.enabled) {
@@ -194,8 +194,36 @@ if (sendTo === 'relay') {
   uploader.start();
 }
 
+// "Be right back" slate for the relay (stage 3): 2 s made with EXACTLY the same encoder settings as the
+// stream, so the relay can splice it in seamlessly if the venue's outage outlasts its delay.
+function makeSlate() {
+  const png = path.resolve(ENCODER_DIR, config.slateImage || 'slate.png');
+  if (!fs.existsSync(png)) { console.log(`! No slate image (${png}); the relay will make its own.`); return; }
+  const file = path.join(outboxDir, 'slate.ts');
+  const rate = `${probe.fpsNum}/${probe.fpsDen}`;
+  const sargs = ['-hide_banner', '-loglevel', 'error', '-y',
+    '-loop', '1', '-framerate', rate, '-i', png,
+    '-f', 'lavfi', '-i', `anullsrc=r=${a.sampleRate}:cl=stereo`,
+    '-map', '0:v', '-map', '1:a',
+    '-vf', `scale=${outW}:${outH}:force_original_aspect_ratio=decrease,pad=${outW}:${outH}:(ow-iw)/2:(oh-ih)/2,setsar=1`,
+    info.fpsModeOption, 'cfr', '-r', rate,
+    ...videoEncoderArgs(enc.family, codec, kbps, gop, enc.variant),
+    '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
+    '-frames:v', String(gop),
+    '-c:a', a.codec, '-b:a', `${a.bitrateKbps}k`, '-ar', String(a.sampleRate), '-ac', String(a.channels),
+    '-shortest', '-pes_payload_size', '0', '-f', 'mpegts', file];
+  const p = spawn(ffmpeg, sargs, { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
+  let err = '';
+  p.stderr.on('data', (d) => { err += d; });
+  p.on('exit', (code) => {
+    if (code !== 0 || !fs.existsSync(file)) { console.log(`\n! Could not make the slate (${err.trim().split('\n').pop()}); the relay will make its own.`); return; }
+    uploader.sendSlate(file, (gop * probe.fpsDen) / probe.fpsNum);
+  });
+}
+
 console.log('Starting. Press Ctrl+C to stop (the recording is closed cleanly).\n');
 const child = spawn(ffmpeg, args, { stdio: ['pipe', 'inherit', 'pipe'], windowsHide: true, cwd: outboxDir || undefined });
+if (uploader) setTimeout(makeSlate, 1500);
 
 // Pass FFmpeg's messages through, line by line, with the key blanked out.
 let buf = '';

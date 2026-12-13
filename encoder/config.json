@@ -71,6 +71,7 @@
     "_note": "MPEG-TS so the file is still playable if the computer crashes mid-show. Folder is relative to the encoder folder unless you give a full path."
   },
 
+  "slateImage": "slate.png",
   "sendTo": "youtube",
   "relay": {
     "_note": "Stage 2. sendTo: youtube = straight to YouTube (stage 1); relay = through the WAVS relay. --relay / --direct override it for one run.",

@@ -13,9 +13,31 @@ export const ENCODER_DIR = path.dirname(fileURLToPath(import.meta.url));
 
 // ---------- config + .env ----------
 
+// config.json (shared, in git) + config.local.json (this computer only, NOT in git).
+// Put per-machine settings (relay address, capture mode, sendTo) in config.local.json, so that
+// updating the code with "git pull" never clashes with your own settings.
 export function loadConfig() {
-  const file = path.join(ENCODER_DIR, 'config.json');
-  return JSON.parse(fs.readFileSync(file, 'utf8'));
+  const base = JSON.parse(fs.readFileSync(path.join(ENCODER_DIR, 'config.json'), 'utf8'));
+  const localFile = path.join(ENCODER_DIR, 'config.local.json');
+  if (!fs.existsSync(localFile)) return base;
+  let local;
+  try { local = JSON.parse(fs.readFileSync(localFile, 'utf8')); }
+  catch (e) { throw new Error(`encoder/config.local.json is not valid JSON: ${e.message}`); }
+  return deepMerge(base, local);
+}
+
+export function deepMerge(a, b) {
+  if (Array.isArray(b) || typeof b !== 'object' || b === null) return b;
+  const out = { ...(typeof a === 'object' && a && !Array.isArray(a) ? a : {}) };
+  for (const [k, v] of Object.entries(b)) out[k] = k in out ? deepMerge(out[k], v) : v;
+  return out;
+}
+
+// Change settings in config.local.json (creating it if needed), e.g. setLocalConfig({ sendTo: 'relay' }).
+export function setLocalConfig(patch) {
+  const localFile = path.join(ENCODER_DIR, 'config.local.json');
+  const current = fs.existsSync(localFile) ? JSON.parse(fs.readFileSync(localFile, 'utf8')) : {};
+  fs.writeFileSync(localFile, JSON.stringify(deepMerge(current, patch), null, 2) + '\n');
 }
 
 export function machineSettings(config, platform = process.platform) {
