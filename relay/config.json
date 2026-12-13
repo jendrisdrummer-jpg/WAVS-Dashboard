@@ -1,0 +1,19 @@
+{
+  "_readme": [
+    "WAVS Relay settings. The relay runs on the cloud server (stage 2), or on the MacBook for testing.",
+    "delaySeconds: how far behind real time viewers are. An internet outage at the venue shorter than this is invisible to viewers.",
+    "Secrets (RELAY_TOKEN, stream keys) live in relay/.env, never in this file."
+  ],
+  "port": 8090,
+  "host": "0.0.0.0",
+  "delaySeconds": 60,
+  "dataFolder": "data",
+  "tokenEnv": "RELAY_TOKEN",
+  "sessionTimeoutMinutes": 30,
+  "renditions": {
+    "youtube": { "destinations": ["youtube"] }
+  },
+  "destinations": {
+    "youtube": { "url": "rtmps://a.rtmps.youtube.com:443/live2", "keyEnv": "YOUTUBE_STREAM_KEY" }
+  }
+}

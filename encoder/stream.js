@@ -3,7 +3,9 @@
 //
 //   node encoder/stream.js                 stream + record until you press Ctrl+C
 //   node encoder/stream.js --seconds 60    stop by itself after 60 s (the 1-minute test)
-//   node encoder/stream.js --record-only   no YouTube, just the local recording
+//   node encoder/stream.js --relay         send to the WAVS relay (stage 2) instead of straight to YouTube
+//   node encoder/stream.js --direct        send straight to YouTube (stage 1), whatever config.json says
+//   node encoder/stream.js --record-only   no streaming, just the local recording
 //   node encoder/stream.js --dry-run       show what it would do, don't start
 //   node encoder/stream.js --input test-pattern-1080   use a different input from config.json
 //   node encoder/stream.js --preset "4K event"         force a preset
@@ -14,6 +16,7 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { Uploader, relayHealth } from './uploader.js';
 import {
   ENCODER_DIR, ENCODER_FAMILIES, loadConfig, loadEnv, machineSettings, findFfmpeg, ffmpegInfo,
   pickEncoder, videoEncoderArgs, buildInput, probeInput, fpsLabel,
@@ -41,12 +44,19 @@ if (!ffmpeg) fail('FFmpeg not found. Run the hardware check (node encoder/check-
 if (!ffprobe) fail('ffprobe not found (it comes with FFmpeg). Set "ffprobePath" in config.json.');
 const info = ffmpegInfo(ffmpeg);
 
-// Stream key (never printed)
+// Where the stream goes: straight to YouTube (stage 1) or to the WAVS relay (stage 2).
+const sendTo = recordOnly ? 'none' : flag('--relay') ? 'relay' : flag('--direct') ? 'youtube' : (config.sendTo || 'youtube');
 const env = loadEnv();
 const dest = config.destinations.youtube;
-const streamKey = (process.env[dest.keyEnv] || env[dest.keyEnv] || '').trim();
-if (!recordOnly && !dryRun && (!streamKey || /^paste|^x+$/i.test(streamKey))) {
+// Stream key (never printed). Only needed when sending straight to YouTube; with the relay, the relay holds it.
+const streamKey = sendTo === 'youtube' ? (process.env[dest.keyEnv] || env[dest.keyEnv] || '').trim() : '';
+if (sendTo === 'youtube' && !dryRun && (!streamKey || /^paste|^x+$/i.test(streamKey))) {
   fail(`No YouTube stream key. Copy encoder/.env.example to encoder/.env and put your key after ${dest.keyEnv}=`);
+}
+const relay = config.relay || {};
+const relayToken = sendTo === 'relay' ? (process.env[relay.tokenEnv] || env[relay.tokenEnv] || '').trim() : '';
+if (sendTo === 'relay' && !dryRun && !relayToken) {
+  fail(`No relay token. Run "npm run relay:token" (same computer) or put ${relay.tokenEnv}= in encoder/.env.`);
 }
 if (recordOnly && !config.recording.enabled) fail('--record-only but recording is disabled in config.json.');
 
@@ -91,15 +101,25 @@ const gop = Math.max(1, Math.round(probe.fps * config.keyframeSeconds));
 const a = config.audio;
 
 // ---------- outputs ----------
+const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19);
 const outputs = [];
-if (!recordOnly) {
+if (sendTo === 'youtube') {
   outputs.push(`[f=flv:onfail=ignore]${dest.url.replace(/\/$/, '')}/${streamKey}`);
+}
+// Relay: 2-second MPEG-TS chunks (cut on the 2 s keyframes) into encoder/outbox/<session>/.
+// FFmpeg runs inside that folder, so the names here stay relative (no escaping trouble).
+let session = null, outboxDir = null;
+if (sendTo === 'relay') {
+  session = `${stamp}-${Math.random().toString(16).slice(2, 6)}`;
+  outboxDir = path.join(ENCODER_DIR, 'outbox', session);
+  if (!dryRun) fs.mkdirSync(outboxDir, { recursive: true });
+  outputs.push(`[f=segment:segment_time=${config.keyframeSeconds}:segment_format=mpegts:reset_timestamps=0` +
+    `:segment_list=chunks.csv:segment_list_type=csv:onfail=ignore]%06d.ts`);
 }
 let recordFile = null;
 if (config.recording.enabled) {
   const folder = path.resolve(ENCODER_DIR, config.recording.folder);
   fs.mkdirSync(folder, { recursive: true });
-  const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19);
   recordFile = path.join(folder, `${stamp}_${probe.width}x${probe.height}_${fpsLabel(probe.fps)}fps.ts`);
   // tee treats "\" as an escape character: hand it forward slashes (fine on Windows too).
   outputs.push(`[f=mpegts:onfail=ignore]${recordFile.replace(/\\/g, '/')}`);
@@ -136,7 +156,7 @@ args.push('-flags', '+global_header', '-f', 'tee', outputs.join('|'));
 const redact = (s) => (streamKey ? s.split(streamKey).join('****') : s);
 
 console.log('');
-console.log('WAVS Encoder — stage 1');
+console.log(`WAVS Encoder — ${sendTo === 'relay' ? 'stage 2 (via relay)' : 'stage 1'}`);
 console.log(`  Input:      ${src.description}`);
 console.log(`              ${probe.width}x${probe.height} @ ${fpsLabel(probe.fps)} fps (${probe.fpsNum}/${probe.fpsDen}), read from the input`);
 console.log(`  Preset:     ${presetName}`);
@@ -144,7 +164,11 @@ console.log(`  Video:      ${codec.toUpperCase()} ${outW}x${outH}, CBR ${kbps.to
 console.log(`  Encoder:    ${enc.name} — ${ENCODER_FAMILIES[enc.family].label}${enc.hardware ? '' : '   <-- NOT HARDWARE'}`);
 if (enc.family === 'videotoolbox' && enc.variant === 1) console.log('              (this Mac has no true-CBR mode: bitrate is capped instead)');
 console.log(`  Audio:      ${a.codec.toUpperCase()} ${a.sampleRate / 1000} kHz ${a.channels}ch ${a.bitrateKbps} kb/s`);
-console.log(`  YouTube:    ${recordOnly ? 'OFF (--record-only)' : `${dest.url}  (key from .env, hidden)`}`);
+console.log(`  Send to:    ${{
+  none: 'nowhere (--record-only)',
+  youtube: `YouTube directly, ${dest.url}  (key from .env, hidden)`,
+  relay: `WAVS relay ${relay.url}  (session ${session})`,
+}[sendTo]}`);
 console.log(`  Recording:  ${recordFile || 'OFF'}`);
 console.log(`  Length:     ${seconds ? `${seconds} s, then stops` : 'until Ctrl+C'}`);
 if (note) console.log(`  Note:       ${note}`);
@@ -158,8 +182,20 @@ if (dryRun) {
   process.exit(0);
 }
 
+let uploader = null;
+if (sendTo === 'relay') {
+  const problem = await relayHealth(relay.url);
+  if (problem) console.log(`! Relay not reachable right now (${problem}). Starting anyway: chunks wait on disk and send when it's back.\n`);
+  uploader = new Uploader({
+    dir: outboxDir, relayUrl: relay.url, token: relayToken, session, rendition: 'youtube',
+    maxQueueSeconds: (relay.maxQueueMinutes || 30) * 60,
+    log: (m) => process.stdout.write(`${m}\n`),
+  });
+  uploader.start();
+}
+
 console.log('Starting. Press Ctrl+C to stop (the recording is closed cleanly).\n');
-const child = spawn(ffmpeg, args, { stdio: ['pipe', 'inherit', 'pipe'], windowsHide: true });
+const child = spawn(ffmpeg, args, { stdio: ['pipe', 'inherit', 'pipe'], windowsHide: true, cwd: outboxDir || undefined });
 
 // Pass FFmpeg's messages through, line by line, with the key blanked out.
 let buf = '';
@@ -171,18 +207,27 @@ child.stderr.on('data', (d) => {
 });
 
 let stopping = false;
+let exited = false;
 process.on('SIGINT', () => {
+  if (exited) { console.log('\nStopped without sending the rest. Unsent chunks stay in encoder/outbox.'); process.exit(1); }
   if (stopping) return;
   stopping = true;
   console.log('\nStopping...');
   try { child.stdin.write('q'); } catch { /* already gone */ }
 });
 
-child.on('exit', (code) => {
+child.on('exit', async (code) => {
+  exited = true;
   if (buf) process.stderr.write(redact(buf));
   console.log('');
   if (recordFile && fs.existsSync(recordFile)) {
     console.log(`Recording: ${recordFile} (${(fs.statSync(recordFile).size / 1024 ** 2).toFixed(1)} MB)`);
+  }
+  if (uploader) {
+    console.log('Sending the last chunks to the relay... (Ctrl+C again to skip)');
+    const r = await uploader.finish((relay.drainMinutes || 10) * 60000);
+    console.log(r.left ? `! ${r.left} chunks were not delivered; they are still in ${outboxDir}.`
+      : `Relay has all ${r.sent} chunks. It finishes the stream after its delay.`);
   }
   console.log(code === 0 || stopping ? 'Stopped.' : `FFmpeg exited with code ${code}. Look at the messages above.`);
   process.exit(code ?? 0);

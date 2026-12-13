@@ -27,6 +27,7 @@ For the full plan, see `../CLAUDE.md`.
 | `npm run encoder:stream -- --record-only --seconds 30` | Records only, no YouTube |
 | `npm run encoder:test` | Streams **and** records for 60 seconds, then stops |
 | `npm run encoder:stream` | Streams and records until you press Ctrl+C |
+| `npm run encoder:stream -- --relay` | Stage 2: sends through the WAVS relay instead of straight to YouTube (see `relay/README.md`) |
 
 Recordings are saved in `encoder/recordings/` as `.ts` files (VLC plays them; QuickTime may not).
 To change the device, encoder or bitrate, edit `encoder/config.json`.

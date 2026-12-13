@@ -17,7 +17,9 @@
     "service:status": "node scripts/service.mjs status",
     "encoder:check": "node encoder/check-hardware.js",
     "encoder:stream": "node encoder/stream.js",
-    "encoder:test": "node encoder/stream.js --seconds 60"
+    "encoder:test": "node encoder/stream.js --seconds 60",
+    "relay:start": "node relay/server.js",
+    "relay:token": "node relay/make-token.js"
   },
   "engines": {
     "node": ">=18"

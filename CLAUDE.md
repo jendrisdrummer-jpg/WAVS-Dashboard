@@ -21,7 +21,14 @@ The user works in broadcast but is not a developer. Video terms are fine; explai
   - a real capture card. The MacBook has none; test on the Mac Studio or whenever an Elgato/Blackmagic is available, and set `deviceOptions.framerate`/`video_size` to match the program feed.
   - Lip sync check in VLC: result pending from the user.
 - Lip sync in VLC: good.
-- Next: build stage 2 (see "Stage 2 design" below).
+- **Stage 2 steps 1–3 built (2026-12-13), tested in the cloud container** (software encoding, relay writing to a file):
+  - end to end, all frames continuous;
+  - simulated outages:
+    - A: a 15 s outage with a 20 s delay was invisible (no stall, all 1499 frames).
+    - B: a 25 s outage with a 10 s delay ran dry once, resumed from the exact chunk after rebuffering, nothing lost (1499 frames).
+  - Bugs those tests fixed: per-chunk retry timers let newer chunks overtake older ones (now connection-level backoff, strict oldest-first); the relay skipped "missing" chunks after 5 s (now only when later chunks have waited 20 s behind a gap).
+- Next: the user tests on the MacBook (relay + encoder on one machine, see `relay/README.md`), including `WAVS_SIMULATE_OUTAGE`.
+- Then step 6: DigitalOcean droplet at **`relay.wavspro.com`**. The business website is **wavspro.com**; the relay needs one DNS A record there. `wavsevents.com` in docs/HOSTING.md is only an example, NOT the user's domain.
 
 ### Stages
 1. Basic YouTube stream + local recording ← **done on the MacBook (capture card still to test)**
@@ -145,6 +152,25 @@ Stage 2 build order:
 5. Simulated outage test (block the upload for 30 s, confirm catch-up, and confirm YouTube sees no gap).
 6. DigitalOcean droplet + one-time install script + HTTPS. The user does the account and droplet creation by hand, with step-by-step instructions.
 7. Real-world test.
+
+### Stage 2 as built
+- `encoder/uploader.js`: watches `chunks.csv`, PUTs chunks oldest-first, deletes only after a 200.
+  - Uses 3 parallel uploads when more than 2 chunks are waiting.
+  - Retries with backoff and caps the queue at `relay.maxQueueMinutes`.
+  - On stop, drains for up to `relay.drainMinutes`, then sends `/end`.
+  - `WAVS_SIMULATE_OUTAGE="20-50"` (test only) fails uploads in that window.
+- `encoder/stream.js` `--relay`: tee → segment muxer (cwd = `encoder/outbox/<session>`, `%06d.ts`, `chunks.csv`) + recording.
+  - `config.sendTo` sets the default (still "youtube"); `--relay` / `--direct` override it.
+- `relay/server.js` (`npm run relay:start`), Node built-ins only:
+  - Per session/rendition `Stream`. Playout starts `delaySeconds` after the first chunk.
+  - Each chunk is fed in 10 slices across its duration into `ffmpeg -f mpegts -i pipe:0 -c copy -f flv <rtmps>` (tee if a rendition has several destinations).
+  - **Runs dry:** logs "BUFFER RAN DRY" and waits. When chunks return it resumes from the exact chunk, so nothing is lost and the delay grows by the stall. Stage 3 adds the slate here.
+  - Skips a chunk that never arrives once later ones exist (more than 5 s).
+  - Restarts FFmpeg if the RTMP push dies, resending the current keyframe-start chunk.
+  - A newer session takes over when the older one has run dry.
+  - Data folder is wiped on start (no resume across relay restarts yet: stage 3/7).
+  - `RELAY_OUTPUT_FILE` = test mode (writes FLV instead of RTMP). `RELAY_DELAY_SECONDS` overrides the delay.
+- `relay/make-token.js` (`npm run relay:token`): same random `RELAY_TOKEN` in both .env files, and copies the YouTube key into `relay/.env`. For one-machine tests.
 
 ## Encoder files
 

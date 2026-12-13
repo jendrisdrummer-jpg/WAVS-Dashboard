@@ -71,6 +71,15 @@
     "_note": "MPEG-TS so the file is still playable if the computer crashes mid-show. Folder is relative to the encoder folder unless you give a full path."
   },
 
+  "sendTo": "youtube",
+  "relay": {
+    "_note": "Stage 2. sendTo: youtube = straight to YouTube (stage 1); relay = through the WAVS relay. --relay / --direct override it for one run.",
+    "url": "http://localhost:8090",
+    "tokenEnv": "RELAY_TOKEN",
+    "maxQueueMinutes": 30,
+    "drainMinutes": 10
+  },
+
   "destinations": {
     "youtube": { "url": "rtmps://a.rtmps.youtube.com:443/live2", "keyEnv": "YOUTUBE_STREAM_KEY" },
     "facebook": { "url": "rtmps://live-api-s.facebook.com:443/rtmp/", "keyEnv": "FACEBOOK_STREAM_KEY" },

@@ -9,3 +9,5 @@ config/config.yaml
 !.env.example
 encoder/recordings/
 encoder/hardware-report.txt
+encoder/outbox/
+relay/data/
