@@ -122,6 +122,8 @@ if (scale) args.push('-vf', `scale=${outW}:${outH}:flags=lanczos`);
 args.push(info.fpsModeOption, 'passthrough'); // never drop/duplicate frames to hit a different rate
 args.push(...videoEncoderArgs(enc.family, codec, kbps, gop, enc.variant));
 args.push('-force_key_frames', `expr:gte(t,n_forced*${config.keyframeSeconds})`);
+// Label the picture as Rec.709, limited (broadcast) range, so players never guess wrong.
+args.push('-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709');
 args.push('-c:a', a.codec, '-b:a', `${a.bitrateKbps}k`, '-ar', String(a.sampleRate), '-ac', String(a.channels),
   '-af', 'aresample=async=1');
 if (seconds) args.push('-t', String(seconds));
