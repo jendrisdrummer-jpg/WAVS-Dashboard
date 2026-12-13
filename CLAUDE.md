@@ -39,7 +39,8 @@ The user works in broadcast but is not a developer. Video terms are fine; explai
   - Found on the MacBook: port 8090 clash with the dashboard (fixed → 8095); simulated outage froze the encoder's event loop (test-only bug, fixed).
 - Next (the user):
   1. ~~MacBook one-machine test~~ done.
-  2. DigitalOcean droplet + DNS A record `relay` → droplet IP at wavspro.com's DNS, then `npm run relay:deploy -- <IP>` (`relay/deploy/README.md`).
+  2. ~~DigitalOcean droplet~~ done 2026-12-13: droplet `wavs-relay`, $6/mo Regular 1 GB, **TOR1**, IP **165.22.239.189**; DNS A record `relay` added at **Squarespace Domains** (wavspro.com's DNS; Google Workspace email records live there too, don't touch them); `npm run relay:deploy -- 165.22.239.189` succeeded ("relay is live at https://relay.wavspro.com"). The MacBook's `encoder/config.local.json` now sends to the relay by default.
+  - (was:) DigitalOcean droplet + DNS A record `relay` → droplet IP at wavspro.com's DNS, then `npm run relay:deploy -- <IP>` (`relay/deploy/README.md`).
   3. Real-world test: Wi-Fi off for 30 s (invisible) and 90 s (slate) while streaming.
 - The business website is **wavspro.com**; the relay is **`relay.wavspro.com`**. `wavsevents.com` in docs/HOSTING.md is only an example, NOT the user's domain.
 
