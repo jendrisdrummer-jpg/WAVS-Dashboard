@@ -12,7 +12,7 @@ The user works in broadcast but is not a developer. Video terms are fine; explai
 ## Where we are
 
 **Current stage: 1 (basic YouTube stream). Code written and tested in a cloud container with a test pattern only, so it has NOT yet run on real hardware.**
-Hardware check done on the MacBook Pro (2026-12-13): VideoToolbox works, but **the Elgato was not detected** (not plugged in?). Next: a record-only test on the MacBook with `test-pattern-1080` and `mac-camera`, then with the Elgato connected, then the 1-minute YouTube test (`encoder/README.md`).
+Hardware check done on the MacBook Pro (2026-12-13): VideoToolbox works, but **no capture hardware is available on the MacBook**: test there with the `test-pattern-*` and `mac-camera` inputs only (record-only, then the YouTube test with `--input test-pattern-1080`). Elgato/Blackmagic-specific setup (device name, capture mode) waits until a device is connected (possibly first on the Mac Studio).
 
 ### Stages
 1. Basic YouTube stream + local recording ← **in progress**
