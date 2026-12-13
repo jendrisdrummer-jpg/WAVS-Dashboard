@@ -64,7 +64,9 @@ Never tie the code to one device. Inputs are named entries in `config.json` → 
 ## Resolution / frame rate rules
 
 - **Never hardcode 1080p.** The resolution and frame rate are read from the input with ffprobe.
-- **Never convert the frame rate.** Use `-fps_mode passthrough`, with no `-r` on outputs. Expected inputs are 23.98 or 30 (29.97) fps, at 1080p or 4K.
+- **Never convert the frame rate.** The output is constant frame rate at exactly the input's rate (`-fps_mode cfr -r <probed num/den>`). It was `passthrough` at first, but AVFoundation stamps frames with a 1/1000000 clock, and the output was then labelled "1000k fps". With CFR at the native rate, dup/drop only absorb device timing jitter and should stay ~0 (a health metric for the stage 6 alerts). Expected inputs are 23.98 or 30 (29.97) fps, at 1080p or 4K.
+- Frame rate reading: prefer ffprobe's `avg_frame_rate`, then `r_frame_rate`, accepting only 1–240 fps; otherwise use the input's `deviceOptions.framerate`.
+- Open question: on the MacBook, VideoToolbox "true CBR" undershot the target (test pattern ~6.7 of 10 Mbps, webcam ~5 Mbps). Check the received bitrate in YouTube Studio with real program content; if it's still well under, look at the VideoToolbox rate-control options.
 - Keyframe every 2 s (`gop = round(fps × 2)`, plus `-force_key_frames`). CBR. AAC 48 kHz.
 - Presets in `config.json` → `presets` hold the resolution, codec and bitrate for each platform:
   - **"1080p event":** YouTube source res, H.264 10 Mbps. Facebook 1080p H.264 6 Mbps. Instagram 720x1280 3.5 Mbps.

@@ -119,7 +119,10 @@ const audioIdx = extraInputs.length ? src.inputs.length : src.audioIndex;
 
 args.push('-map', '0:v:0', '-map', `${audioIdx}:a:0`);
 if (scale) args.push('-vf', `scale=${outW}:${outH}:flags=lanczos`);
-args.push(info.fpsModeOption, 'passthrough'); // never drop/duplicate frames to hit a different rate
+// Constant frame rate AT THE INPUT'S OWN RATE (never a different rate). Capture devices stamp frames
+// with their own clock (AVFoundation: 1/1000000), so this gives players a clean, correctly labelled
+// stream; frames are only duplicated/dropped if the device's timing wobbles (watch dup=/drop=).
+args.push(info.fpsModeOption, 'cfr', '-r', `${probe.fpsNum}/${probe.fpsDen}`);
 args.push(...videoEncoderArgs(enc.family, codec, kbps, gop, enc.variant));
 args.push('-force_key_frames', `expr:gte(t,n_forced*${config.keyframeSeconds})`);
 // Label the picture as Rec.709, limited (broadcast) range, so players never guess wrong.
