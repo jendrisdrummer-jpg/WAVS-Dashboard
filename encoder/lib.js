@@ -327,7 +327,7 @@ export function buildInput(ff, input) {
     console.warn(`! No audio device matches ${JSON.stringify(input.audio)} — streaming with silent audio.`);
   }
 
-  const tq = ['-thread_queue_size', '1024'];
+  const tq = acceptsInputQueue(ff) ? ['-thread_queue_size', '1024'] : [];
   if (input.capture === 'avfoundation') {
     return { inputs: [[...tq, '-f', 'avfoundation', ...optArgs, '-i', `${video}:${audio || 'none'}`]],
       audioIndex: audio ? 0 : null, description: video + (audio ? ` + audio "${audio}"` : '') };
@@ -345,6 +345,31 @@ export function buildInput(ff, input) {
   }
   throw new Error(`Unknown capture type "${input.capture}"`);
 }
+
+// Older FFmpeg wants -thread_queue_size on live inputs; some newer builds reject it there.
+const queueCache = new Map();
+function acceptsInputQueue(ff) {
+  if (!queueCache.has(ff)) {
+    queueCache.set(ff, run(ff, ['-hide_banner', '-loglevel', 'error', '-thread_queue_size', '64',
+      '-f', 'lavfi', '-i', 'anullsrc', '-t', '0.1', '-f', 'null', '-']).ok);
+  }
+  return queueCache.get(ff);
+}
+
+// "29.97" / "23.976" / "30000/1001" / "30" -> { num, den }
+export function parseRate(text) {
+  const t = String(text || '').trim();
+  if (!t) return null;
+  if (t.includes('/')) { const [n, d] = t.split('/').map(Number); return n > 0 && d > 0 ? { num: n, den: d } : null; }
+  const x = Number(t);
+  if (!(x > 0)) return null;
+  for (const base of [24, 30, 60, 120]) {          // NTSC rates: 23.976, 29.97, 59.94, 119.88
+    if (Math.abs(x - base * 1000 / 1001) < 0.01) return { num: base * 1000, den: 1001 };
+  }
+  return Number.isInteger(x) ? { num: x, den: 1 } : { num: Math.round(x * 1000), den: 1000 };
+}
+
+const saneFps = (r) => { if (!r || r === '0/0') return null; const [n, d] = r.split('/').map(Number); const f = n / (d || 1); return f >= 1 && f <= 240 ? { num: n, den: d || 1 } : null; };
 
 // Ask ffprobe what the first input actually delivers: size, frame rate, audio.
 export function probeInput(ffprobe, inputArgs) {
@@ -365,8 +390,11 @@ export function probeInput(ffprobe, inputArgs) {
   const streams = JSON.parse(r.out).streams || [];
   const v = streams.find((s) => s.codec_type === 'video');
   if (!v) throw new Error('The input has no video stream.');
-  const rate = [v.r_frame_rate, v.avg_frame_rate].find((x) => x && !/^0\//.test(x) && x !== '0/0');
-  const [num, den] = (rate || '0/1').split('/').map(Number);
+  // AVFoundation can report its clock (e.g. 1000000/1) as r_frame_rate, so sanity-check both fields,
+  // then fall back to the frame rate the device was asked for.
+  const asked = inputArgs.indexOf('-framerate') >= 0 ? parseRate(inputArgs[inputArgs.indexOf('-framerate') + 1]) : null;
+  const picked = saneFps(v.avg_frame_rate) || saneFps(v.r_frame_rate) || asked || { num: 0, den: 1 };
+  const { num, den } = picked;
   return {
     width: v.width, height: v.height, fpsNum: num, fpsDen: den || 1, fps: num / (den || 1),
     pixFmt: v.pix_fmt, hasAudio: streams.some((s) => s.codec_type === 'audio'),
