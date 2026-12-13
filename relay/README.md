@@ -45,7 +45,12 @@ to set that up. It can also run on the MacBook for testing (below).
   pattern again, continuing from the moment it stopped (check the clock in the corner of the pattern).
 
 ### Check on it
+The dashboard's **Stream** page shows it live (and the relay's log). From Terminal:
 `npm run relay:status` shows each stream's state (live / slate), buffer and chunk counts.
+
+The relay also answers, with the token: `GET /log` (its last 500 log lines, secrets blanked) and
+`PUT /keys/<destination>` (a new stream key, saved in its `.env`; the Stream page uses this). The encoder can
+ask for its own delay per stream (`X-Wavs-Delay` header, 10–600 s); otherwise `delaySeconds` applies.
 
 ## Settings
 - `relay/config.json`: `delaySeconds` (default 90), port, destinations, `slateImage`.

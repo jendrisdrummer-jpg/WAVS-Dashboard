@@ -48,6 +48,7 @@ You don't need to edit a config file.
 | `/` | **Home**: what's on now and up next, the service clock, your dashboards, gear health and alerts. |
 | `/dashboards` or `/d/<name>` | **Dashboards.** Pick one from the drop-down in the header. Each screen remembers the last one it showed. |
 | `/greenroom` | The **mic board**: one tall column per mic with the person's name, photo, battery and a live RF/audio graph, plus **Picked up / On stage / Returned** buttons (`?handoff=1` keeps them on, `?view=cards` for the older card view). |
+| `/stream` | **Stream**: start and stop the WAVS encoder, watch the program, the venue upload and what viewers see (cloud relay), logs and settings. See `encoder/README.md`. |
 | `/rf` | Every receiver channel, plus a frequency plot that flags carriers spaced too closely. |
 | `/admin` | **Live service**: what's running now: its order of service (Planning Center, the ProPresenter playlist, or typed in) and who has which mic (tap a mic, then a person). |
 | `/people` | **People**: your team, hosts and guests with photos (faces kept in frame) and colours. |

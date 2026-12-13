@@ -23,6 +23,7 @@ import { openDocs, FileDocs, MongoDocs, databaseConfig, saveDatabaseConfig, copy
 import { System } from './system.js';
 import { Site } from './site.js';
 import { Mailer, resetEmail } from './mail.js';
+import { EncoderControl } from './encoder.js';
 import { StationHub, StationLink, StationDocs, StationAuth, stationConfig, saveStationConfig } from './station.js';
 
 // config.yaml now only holds server settings (port). Everything else (gear, branding, PIN,
@@ -306,7 +307,7 @@ app.use((req, res, next) => {
 app.use((req, res, next) => (STATION && req.method === 'POST' && req.path === '/api/orgs' ? res.status(400).json({ error: `Create organizations on the website (${STATION.url}); they show up here by themselves.` }) : next()));
 
 // The website: things that only make sense on a computer at the venue.
-const HOST_ONLY = /^\/api\/(system|remote|comms\/remote|auth\/require-login|pin\/check)(\/|$)/;
+const HOST_ONLY = /^\/api\/(system|encoder|remote|comms\/remote|auth\/require-login|pin\/check)(\/|$)/;
 app.use((req, res, next) => (HOSTED && HOST_ONLY.test(req.path) ? res.status(404).json({ error: 'Not available on the website' }) : next()));
 
 const images = /^image\/(jpeg|png|webp|gif|heic|heif|svg\+xml)$/;
@@ -965,6 +966,23 @@ app.get('/api/comms/qr.svg', wrap(async (req, res) => {
   res.type('image/svg+xml').send(await QRCode.toString(url, { type: 'svg', margin: 1, color: { dark: '#000000', light: '#ffffff' } }));
 }));
 
+// ---- the WAVS encoder (Stream page): start/stop, status, preview, logs, settings. This computer only.
+const encoder = HOSTED ? null : new EncoderControl(ROOT);
+app.get('/api/encoder', need('open'), wrap(async (req, res) => res.json(await encoder.state())));
+app.get('/api/encoder/preview.jpg', need('open'), (req, res) => {
+  const f = encoder.previewFile();
+  if (!f) return res.status(404).end();
+  res.set('cache-control', 'no-store').sendFile(f);
+});
+app.get('/api/encoder/log', need('producer'), (req, res) => res.json(encoder.log()));
+app.get('/api/encoder/relay-log', need('producer'), wrap(async (req, res) => res.json(await encoder.relayLog())));
+app.post('/api/encoder/start', need('producer'), wrap((req, res) => res.json(encoder.start(req.body || {}))));
+app.post('/api/encoder/stop', need('producer'), wrap((req, res) => res.json(encoder.stop({ now: Boolean(req.body?.now) }))));
+app.put('/api/encoder/settings', need('admin'), wrap((req, res) => res.json(encoder.saveSettings(req.body || {}))));
+app.put('/api/encoder/key/:dest', need('admin'), wrap(async (req, res) => res.json(await encoder.setKey(req.params.dest, req.body?.key))));
+app.post('/api/encoder/check', need('admin'), wrap((req, res) => res.json(encoder.runCheck())));
+app.get('/api/encoder/check', need('admin'), (req, res) => res.json(encoder.checkReport()));
+
 // ---- pages & static files
 const pub = path.join(ROOT, 'public');
 // The comms engine needs a "secure" page for the microphone and audio processing; browsers
@@ -984,7 +1002,7 @@ app.get('/comms/engine', (req, res, next) => {
 const pages = {
   '/': 'home.html', '/welcome': 'welcome.html', '/dashboards': 'dashboard.html', '/d/:slug': 'dashboard.html', '/tv/:org/:dash': 'dashboard.html',
   '/greenroom': 'greenroom.html', '/rf': 'rf.html', '/admin': 'admin.html', '/people': 'people.html', '/schedule': 'schedule.html', '/gear': 'gear.html', '/settings': 'settings.html',
-  '/comms': 'comms.html', '/comms/control': 'comms-control.html', '/comms/engine': 'comms-engine.html',
+  '/stream': 'stream.html', '/comms': 'comms.html', '/comms/control': 'comms-control.html', '/comms/engine': 'comms-engine.html',
   '/login': 'login.html', '/join/:code': 'login.html', '/signup': 'login.html', '/forgot': 'login.html', '/reset/:token': 'login.html',
 };
 // Website: a TV link carries its organization's key; the TV keeps it (cookie) and can then show

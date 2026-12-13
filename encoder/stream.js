@@ -9,7 +9,11 @@
 //   node encoder/stream.js --dry-run       show what it would do, don't start
 //   node encoder/stream.js --input test-pattern-1080   use a different input from config.json
 //   node encoder/stream.js --preset "4K event"         force a preset
+//   node encoder/stream.js --delay 90      this stream's delay on the relay (default: the relay's own)
 //
+// The Stream page of the WAVS Dashboard starts and stops this same script. While it runs it keeps
+// encoder/run/status.json (what it's doing), encoder/run/preview.jpg (1 frame a second) up to date,
+// and stops cleanly when encoder/run/stop appears (or on Ctrl+C).
 // Resolution and frame rate are read from the input; the frame rate is never converted.
 // The stream key comes from encoder/.env and is never printed.
 
@@ -30,7 +34,29 @@ const seconds = opt('--seconds') ? Number(opt('--seconds')) : null;
 const recordOnly = flag('--record-only');
 const dryRun = flag('--dry-run');
 
-function fail(msg) { console.error(`\nSTOPPED: ${msg}\n`); process.exit(1); }
+// ---------- status for the control page ----------
+const RUN_DIR = path.join(ENCODER_DIR, 'run');
+const STATUS_FILE = path.join(RUN_DIR, 'status.json');
+const STOP_FILE = path.join(RUN_DIR, 'stop');
+const PREVIEW_FILE = path.join(RUN_DIR, 'preview.jpg');
+const status = { pid: process.pid, phase: 'starting', startedAt: Date.now(), updatedAt: Date.now(), message: 'Opening the input…', recentErrors: [] };
+function writeStatus(patch = {}) {
+  if (dryRun) return;
+  Object.assign(status, patch, { updatedAt: Date.now() });
+  try {
+    fs.mkdirSync(RUN_DIR, { recursive: true });
+    fs.writeFileSync(`${STATUS_FILE}.tmp`, JSON.stringify(status));
+    fs.renameSync(`${STATUS_FILE}.tmp`, STATUS_FILE);
+  } catch { /* the stream matters more than the status file */ }
+}
+if (!dryRun) { fs.rmSync(STOP_FILE, { force: true }); fs.rmSync(PREVIEW_FILE, { force: true }); }
+writeStatus();
+
+function fail(msg) {
+  console.error(`\nSTOPPED: ${msg}\n`);
+  writeStatus({ phase: 'failed', message: msg, endedAt: Date.now() });
+  process.exit(1);
+}
 
 // ---------- settings ----------
 const config = loadConfig();
@@ -75,6 +101,8 @@ if (presetName === 'auto') presetName = probe.height >= 2160 ? '4K event' : '108
 const preset = config.presets[presetName];
 if (!preset) fail(`No preset called "${presetName}" in config.json.`);
 const yt = preset.youtube;
+const delaySeconds = Number(opt('--delay') || relayDelay()) || null;
+function relayDelay() { return config.relay?.delaySeconds; }
 
 // ---------- video encoder ----------
 let codec = yt.codec;
@@ -127,7 +155,7 @@ if (config.recording.enabled) {
 if (!outputs.length) fail('Nothing to do: streaming is off and recording is disabled.');
 
 // ---------- FFmpeg command ----------
-const args = ['-hide_banner', '-loglevel', 'info', '-stats'];
+const args = ['-hide_banner', '-y', '-loglevel', 'info', '-stats'];
 const extraInputs = [];
 if (src.audioIndex == null || (src.audioIndex === 0 && !probe.hasAudio)) {
   extraInputs.push(['-f', 'lavfi', '-i', `anullsrc=r=${a.sampleRate}:cl=stereo`]);
@@ -151,6 +179,10 @@ args.push('-c:a', a.codec, '-b:a', `${a.bitrateKbps}k`, '-ar', String(a.sampleRa
   '-af', 'aresample=async=1');
 if (seconds) args.push('-t', String(seconds));
 args.push('-flags', '+global_header', '-f', 'tee', outputs.join('|'));
+// A small picture for the control page, once a second (a separate, tiny output: it doesn't touch the stream).
+args.push('-map', '0:v:0', '-vf', 'fps=1,scale=-2:360:out_range=pc,format=yuvj420p', '-q:v', '7');
+if (seconds) args.push('-t', String(seconds));
+args.push('-f', 'image2', '-update', '1', '-atomic_writing', '1', PREVIEW_FILE.replace(/\\/g, '/'));
 
 // ---------- never let the key reach the screen ----------
 const redact = (s) => (streamKey ? s.split(streamKey).join('****') : s);
@@ -188,7 +220,7 @@ if (sendTo === 'relay') {
   if (problem) console.log(`! Relay not reachable right now (${problem}). Starting anyway: chunks wait on disk and send when it's back.\n`);
   uploader = new Uploader({
     dir: outboxDir, relayUrl: relay.url, token: relayToken, session, rendition: 'youtube',
-    maxQueueSeconds: (relay.maxQueueMinutes || 30) * 60,
+    maxQueueSeconds: (relay.maxQueueMinutes || 30) * 60, delaySeconds,
     log: (m) => process.stdout.write(`${m}\n`),
   });
   uploader.start();
@@ -222,27 +254,65 @@ function makeSlate() {
 }
 
 console.log('Starting. Press Ctrl+C to stop (the recording is closed cleanly).\n');
+writeStatus({
+  phase: 'running', message: '',
+  input: inputName, inputDescription: src.description, width: probe.width, height: probe.height, fps: fpsLabel(probe.fps),
+  preset: presetName, codec: codec.toUpperCase(), outWidth: outW, outHeight: outH, kbps,
+  encoder: enc.name, encoderLabel: ENCODER_FAMILIES[enc.family].label, hardware: enc.hardware, note,
+  sendTo, relayUrl: sendTo === 'relay' ? relay.url : null, session, delaySeconds, recordFile, seconds,
+});
 const child = spawn(ffmpeg, args, { stdio: ['pipe', 'inherit', 'pipe'], windowsHide: true, cwd: outboxDir || undefined });
 if (uploader) setTimeout(makeSlate, 1500);
 
-// Pass FFmpeg's messages through, line by line, with the key blanked out.
+// Pass FFmpeg's messages through, line by line, with the key blanked out. The progress line
+// (frame= fps= ... speed=) also goes to the control page.
 let buf = '';
+const stats = {};
 child.stderr.on('data', (d) => {
   buf += d.toString();
   const parts = buf.split(/(\r|\n)/);
   buf = parts.pop();
   process.stderr.write(redact(parts.join('')));
+  for (const line of parts) {
+    if (!line.trim() || line === '\r' || line === '\n') continue;
+    if (/frame=\s*\d+/.test(line)) {
+      const num = (k) => { const m = line.match(new RegExp(`${k}=\\s*(-?[\\d.]+)`)); return m ? Number(m[1]) : undefined; };
+      Object.assign(stats, { frame: num('frame'), fps: num('fps'), bitrateKbps: num('bitrate'), dup: num('dup') ?? 0, drop: num('drop') ?? 0, speed: num('speed'), time: line.match(/time=\s*([\d:.]+)/)?.[1] });
+    } else if (/\b(error|failed|invalid|cannot|could not|unable)\b/i.test(line) && !/^(Output|Input|Stream) #/.test(line.trim())) {
+      status.recentErrors = [...status.recentErrors, redact(line.trim()).slice(0, 300)].slice(-5);
+    }
+  }
 });
+const statusTimer = setInterval(() => {
+  let recordBytes = null;
+  try { if (recordFile) recordBytes = fs.statSync(recordFile).size; } catch { /* not yet */ }
+  writeStatus({ stats, recordBytes, uploader: uploader ? uploader.status() : null });
+}, 1000);
+// Stop request from the control page: "stop" = finish cleanly (send the rest); "now" = don't wait.
+setInterval(() => {
+  let req;
+  try { req = fs.readFileSync(STOP_FILE, 'utf8').trim(); } catch { return; }
+  fs.rmSync(STOP_FILE, { force: true });
+  requestStop(req === 'now');
+}, 500).unref();
 
 let stopping = false;
 let exited = false;
-process.on('SIGINT', () => {
-  if (exited) { console.log('\nStopped without sending the rest. Unsent chunks stay in encoder/outbox.'); process.exit(1); }
+function requestStop(now = false) {
+  if (exited) {
+    if (!now) return;   // already finishing: sending the last chunks
+    console.log('\nStopped without sending the rest. Unsent chunks stay in encoder/outbox.');
+    writeStatus({ phase: 'stopped', message: 'Stopped without sending the last chunks (they are still in encoder/outbox).', endedAt: Date.now() });
+    process.exit(1);
+  }
   if (stopping) return;
   stopping = true;
   console.log('\nStopping...');
+  writeStatus({ phase: 'stopping', message: 'Stopping the encoder…' });
   try { child.stdin.write('q'); } catch { /* already gone */ }
-});
+}
+process.on('SIGINT', () => requestStop(exited));
+process.on('SIGTERM', () => requestStop(exited));
 
 child.on('exit', async (code) => {
   exited = true;
@@ -251,12 +321,23 @@ child.on('exit', async (code) => {
   if (recordFile && fs.existsSync(recordFile)) {
     console.log(`Recording: ${recordFile} (${(fs.statSync(recordFile).size / 1024 ** 2).toFixed(1)} MB)`);
   }
+  let summary = '';
   if (uploader) {
     console.log('Sending the last chunks to the relay... (Ctrl+C again to skip)');
+    writeStatus({ phase: 'draining', message: 'Sending the last chunks to the relay…' });
+    const drain = setInterval(() => writeStatus({ uploader: uploader.status() }), 1000);
     const r = await uploader.finish((relay.drainMinutes || 10) * 60000);
-    console.log(r.left ? `! ${r.left} chunks were not delivered; they are still in ${outboxDir}.`
-      : `Relay has all ${r.sent} chunks. It finishes the stream after its delay.`);
+    clearInterval(drain);
+    summary = r.left ? `${r.left} chunks were not delivered; they are still in ${outboxDir}.`
+      : `The relay has all ${r.sent} chunks and finishes the stream after its delay.`;
+    console.log(r.left ? `! ${summary}` : summary);
   }
-  console.log(code === 0 || stopping ? 'Stopped.' : `FFmpeg exited with code ${code}. Look at the messages above.`);
+  const ok = code === 0 || stopping;
+  console.log(ok ? 'Stopped.' : `FFmpeg exited with code ${code}. Look at the messages above.`);
+  clearInterval(statusTimer);
+  writeStatus({
+    phase: ok ? 'stopped' : 'failed', endedAt: Date.now(), uploader: uploader ? uploader.status() : null,
+    message: ok ? summary : `FFmpeg stopped unexpectedly (code ${code}). ${status.recentErrors.at(-1) || ''} ${summary}`.trim(),
+  });
   process.exit(code ?? 0);
 });

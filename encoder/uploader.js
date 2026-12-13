@@ -11,8 +11,8 @@ import path from 'node:path';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export class Uploader {
-  constructor({ dir, relayUrl, token, session, rendition = 'youtube', maxQueueSeconds = 1800, log = console.log }) {
-    Object.assign(this, { dir, token, session, rendition, maxQueueSeconds, log });
+  constructor({ dir, relayUrl, token, session, rendition = 'youtube', maxQueueSeconds = 1800, delaySeconds = null, log = console.log }) {
+    Object.assign(this, { dir, token, session, rendition, maxQueueSeconds, delaySeconds, log });
     this.base = `${relayUrl.replace(/\/$/, '')}/ingest/${encodeURIComponent(session)}/${encodeURIComponent(rendition)}`;
     this.queue = [];          // chunks not yet confirmed, oldest first
     this.listed = 0;          // lines of chunks.csv already read
@@ -93,6 +93,8 @@ export class Uploader {
           'Content-Type': 'video/mp2t',
           'X-Chunk-Start': String(chunk.start),
           'X-Chunk-End': String(chunk.end),
+          // This stream's delay (the relay's own default when not set).
+          ...(this.delaySeconds ? { 'X-Wavs-Delay': String(this.delaySeconds) } : {}),
         },
         // 10 s is plenty for a 2 s chunk on any link fast enough to stream; when the internet drops
         // mid-upload, a longer wait just delays the retry (and the catch-up) after it comes back.
@@ -118,6 +120,14 @@ export class Uploader {
       chunk.busy = false;
       this.inFlight--;
     }
+  }
+
+  // For the control page.
+  status() {
+    return {
+      state: this.state, waitingChunks: this.queue.length, waitingSeconds: Math.round(this.queuedSeconds()),
+      sent: this.sent, lastError: this.failures ? this.lastError : '', slateSent: !!this.slateSent,
+    };
   }
 
   // Status lines only when something changes (plus a reminder every 10 s while behind).
@@ -150,7 +160,7 @@ export class Uploader {
           headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'video/mp2t', 'X-Chunk-Start': '0', 'X-Chunk-End': String(duration) },
           signal: AbortSignal.timeout(30000),
         });
-        if (res.ok) { this.log('\n[relay] Slate ("be right back") is ready on the relay.'); fs.rm(file, { force: true }, () => {}); return; }
+        if (res.ok) { this.slateSent = true; this.log('\n[relay] Slate ("be right back") is ready on the relay.'); fs.rm(file, { force: true }, () => {}); return; }
       } catch { /* retry */ }
       await sleep(3000);
     }

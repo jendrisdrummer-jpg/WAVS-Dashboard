@@ -236,6 +236,7 @@ export const ICONS = {
   x: '<path d="M18 6L6 18"/><path d="M6 6l12 12"/>',
   plus: '<path d="M12 5v14"/><path d="M5 12h14"/>',
   headset: '<path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="2" y="14" width="5" height="7" rx="2"/><rect x="17" y="14" width="5" height="7" rx="2"/><path d="M20 21a4 4 0 0 1-4 2h-3"/>',
+  broadcast: '<rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3"/>',
   swap: '<path d="M7 4L3 8l4 4"/><path d="M3 8h14"/><path d="M17 20l4-4-4-4"/><path d="M21 16H7"/>',
 };
 export const icon = (name, cls = 'ic') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
@@ -247,7 +248,7 @@ export function can(role) {
   if (!a?.enabled) return true;
   return (RANKS[a.role] || 0) >= RANKS[role];
 }
-const PAGE_ROLE = { gear: 'admin', settings: 'admin', welcome: 'admin', admin: 'producer', schedule: 'producer', people: 'producer' };
+const PAGE_ROLE = { stream: 'producer', gear: 'admin', settings: 'admin', welcome: 'admin', admin: 'producer', schedule: 'producer', people: 'producer' };
 // Comms control also opens for comms leads on their phones (checked by the comms server), so it's only hidden from the menu.
 const NAV_ROLE = { ...PAGE_ROLE, comms: 'producer' };
 
@@ -256,6 +257,7 @@ export const NAV = [
   ['/dashboards', 'Dashboards', 'dash', 'grid'],
   ['/greenroom', 'Green Room', 'greenroom', 'mic'],
   ['/rf', 'RF', 'rf', 'rf'],
+  ['/stream', 'Stream', 'stream', 'broadcast'],
   ['/gear', 'Gear', 'gear', 'plug'],
   ['/schedule', 'Schedule', 'schedule', 'calendar'],
   ['/admin', 'Live service', 'admin', 'list'],
@@ -335,7 +337,8 @@ const PHONE_MAIN = ['home', 'dash', 'greenroom', 'schedule'];
  * On phones it's a bottom bar with the main pages and "More" for the rest.
  */
 function renderRail(page) {
-  const items = NAV.filter(([, , id]) => !NAV_ROLE[id] || can(NAV_ROLE[id]));
+  // The Stream page runs the encoder on this computer: not on the website.
+  const items = NAV.filter(([, , id]) => (!NAV_ROLE[id] || can(NAV_ROLE[id])) && !(id === 'stream' && store.config.hosted));
   const link = ([href, label, id, ic]) => `<a href="${href}" data-nav="${id}" class="${id === page ? 'active' : ''} ${PHONE_MAIN.includes(id) ? 'main' : ''}" title="${label}" aria-label="${label}">${icon(ic)}<span>${label}</span></a>`;
   const rail = document.createElement('nav');
   rail.className = 'rail';

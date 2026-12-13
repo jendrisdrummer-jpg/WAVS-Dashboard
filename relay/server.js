@@ -26,7 +26,10 @@ import { Splicer, videoTiming, CLOCK } from './ts.js';
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const config = loadConfig();
 const env = loadEnv(path.join(DIR, '.env'));
+const LOG_LINES = [];   // the last few hundred log lines, for the control page (GET /log)
 const getEnv = (k) => String(process.env[k] ?? env[k] ?? '').trim();
+// Stream keys can be changed from the control page (PUT /keys/<destination>): saved in relay/.env.
+const ENV_FILE = path.join(DIR, '.env');
 
 const TOKEN = getEnv(config.tokenEnv);
 if (!TOKEN) {
@@ -47,7 +50,12 @@ const RESUME_BUFFER_S = Math.min(DELAY_MS / 2000, 10);   // rebuffer this much b
 // Every secret we know about, so it can be blanked out of anything we print.
 const SECRETS = [TOKEN, ...Object.values(config.destinations).map((d) => getEnv(d.keyEnv))].filter((s) => s.length >= 6);
 const redact = (s) => SECRETS.reduce((t, k) => t.split(k).join('****'), String(s));
-const log = (m) => console.log(`${new Date().toISOString().slice(11, 19)}  ${redact(m)}`);
+const log = (m) => {
+  const line = `${new Date().toISOString().slice(11, 19)}  ${redact(m)}`;
+  console.log(line);
+  LOG_LINES.push(`${new Date().toISOString().slice(0, 10)} ${line}`);
+  if (LOG_LINES.length > 500) LOG_LINES.splice(0, LOG_LINES.length - 500);
+};
 
 // ---------------------------------------------------------------------------------------------
 // One incoming stream = one encoder session × one rendition (today: just "youtube").
@@ -79,6 +87,7 @@ class Stream {
     this.outClock = null;         // output timeline position (90 kHz ticks) where the next piece starts
     this.ff = null;
     this.params = null;           // probed from the first chunk, for the relay's own slate
+    this.delayMs = DELAY_MS;      // the encoder can ask for its own delay (X-Wavs-Delay) before playout starts
   }
 
   // ---- incoming -------------------------------------------------------------------------------
@@ -96,7 +105,7 @@ class Stream {
     if (this.firstArrival === null) {
       this.firstArrival = arrived;
       if (!restoring) {
-        log(`${this.id}: first chunk in. Going out in ${DELAY_MS / 1000} s.`);
+        log(`${this.id}: first chunk in. Going out in ${this.delayMs / 1000} s.`);
         this.prepareFallbackSlate(file, end - start);
       }
     }
@@ -134,6 +143,7 @@ class Stream {
     return {
       id: this.id,
       state: this.state(),
+      delaySeconds: this.delayMs / 1000,
       bufferedSeconds: this.bufferedSeconds(),
       chunksReceived: this.received,
       chunksPlayed: this.played,
@@ -160,7 +170,7 @@ class Stream {
     if (!this.started) {
       if (this.endSeq !== null && !this.chunks.size) return this.finish('nothing left to send');
       if (now - this.lastArrival > config.sessionTimeoutMinutes * 60000) return this.finish('no chunks for too long');
-      if (this.firstArrival === null || now < this.firstArrival + DELAY_MS || !this.chunks.size) return;
+      if (this.firstArrival === null || now < this.firstArrival + this.delayMs || !this.chunks.size) return;
       if (this.olderActive()) return;               // let the previous session finish first
       this.nextSeq = Math.min(...this.chunks.keys());
       this.started = true;
@@ -215,7 +225,7 @@ class Stream {
     if (!this.dry) {
       this.dry = true;
       this.dryAt = now;
-      log(`${this.id}: BUFFER RAN DRY at chunk #${this.nextSeq} (the venue's outage outlasted the ${DELAY_MS / 1000} s delay). ` +
+      log(`${this.id}: BUFFER RAN DRY at chunk #${this.nextSeq} (the venue's outage outlasted the ${this.delayMs / 1000} s delay). ` +
         (this.slate ? 'Showing the slate.' : 'No slate yet: holding.'));
     }
     if (this.slate) this.feedSlate(now);
@@ -446,7 +456,7 @@ function restore() {
         s.slate = { buf: fs.readFileSync(path.join(dir, 'slate.ts')), duration: meta.duration, fromEncoder: meta.fromEncoder };
       } catch { /* no slate yet */ }
       try { s.endSeq = JSON.parse(fs.readFileSync(path.join(dir, 'end.json'), 'utf8')).lastSeq; } catch { /* still running */ }
-      s.firstArrival = Date.now() - DELAY_MS;   // go straight back out
+      s.firstArrival = Date.now() - s.delayMs;   // go straight back out
       log(`${s.id}: picked up after a relay restart: ${s.chunks.size} chunks (${s.bufferedSeconds()} s) waiting.`);
     }
     try { fs.rmdirSync(sdir); } catch { /* not empty */ }
@@ -458,6 +468,8 @@ function restore() {
 //       PUT /ingest/<session>/<rendition>/slate   the encoder's "be right back" clip (X-Chunk-End = length)
 //       PUT /ingest/<session>/<rendition>/end     the encoder stopped; finish after the last chunk
 //       GET /status                               JSON for the dashboard (needs the token)
+//       GET /log                                  the last log lines (needs the token; secrets blanked)
+//       PUT /keys/<destination>                   set a stream key (body = the key; saved in relay/.env)
 //       GET /health                               "wavs-relay ok" (no token)
 
 const ID = /^[A-Za-z0-9_-]{1,80}$/;
@@ -496,7 +508,20 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === 'GET' && url.pathname === '/status') {
       const now = Date.now();
-      return reply(res, 200, { delaySeconds: DELAY_MS / 1000, streams: [...streams.values()].map((s) => s.status(now)) });
+      const keys = Object.fromEntries(Object.entries(config.destinations).map(([n, d]) => [n, !!getEnv(d.keyEnv)]));
+      return reply(res, 200, { delaySeconds: DELAY_MS / 1000, keys, testMode: !!TEST_OUTPUT, streams: [...streams.values()].map((s) => s.status(now)) });
+    }
+    if (req.method === 'GET' && url.pathname === '/log') return reply(res, 200, { lines: LOG_LINES });
+
+    const k = url.pathname.match(/^\/keys\/([a-z0-9_-]+)$/);
+    if (k && req.method === 'PUT') {
+      const d = config.destinations[k[1]];
+      if (!d) return reply(res, 404, { error: `unknown destination ${k[1]}` });
+      const key = (await readBody(req, 4096)).toString().trim();
+      if (!/^[\x21-\x7e]{0,400}$/.test(key)) return reply(res, 400, { error: 'that does not look like a stream key' });
+      saveKey(d.keyEnv, key);
+      log(`stream key for ${k[1]} ${key ? 'changed' : 'removed'} from the control page (used from the next stream).`);
+      return reply(res, 200, { ok: true });
     }
 
     const m = url.pathname.match(/^\/ingest\/([^/]+)\/([^/]+)\/(\d+|end|slate)$/);
@@ -522,6 +547,9 @@ const server = http.createServer(async (req, res) => {
     if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return reply(res, 400, { error: 'missing chunk times' });
     const body = await readBody(req, MAX_CHUNK);
     const s = getStream(session, rendition);
+    // The encoder's chosen delay for this stream (10 s to 10 min); only before playout starts.
+    const wantDelay = Number(req.headers['x-wavs-delay']);
+    if (!s.started && s.firstArrival === null && wantDelay >= 10 && wantDelay <= 600) s.delayMs = wantDelay * 1000;
     if (s.done) return reply(res, 200, { ok: true, note: 'stream already finished' });
 
     if (what === 'slate') {
@@ -584,6 +612,18 @@ function loadConfig() {
     return out;
   };
   return merge(base, JSON.parse(fs.readFileSync(localFile, 'utf8')));
+}
+
+// Change one key in relay/.env (and in memory), keeping every other line as it was.
+function saveKey(name, value) {
+  delete process.env[name];
+  env[name] = value;
+  if (value.length >= 6) SECRETS.push(value);
+  let lines = fs.existsSync(ENV_FILE) ? fs.readFileSync(ENV_FILE, 'utf8').split(/\r?\n/) : [];
+  const re = new RegExp(`^\\s*${name}\\s*=`);
+  if (lines.some((l) => re.test(l))) lines = lines.map((l) => (re.test(l) ? `${name}=${value}` : l));
+  else lines.splice(lines.length && lines[lines.length - 1] === '' ? lines.length - 1 : lines.length, 0, `${name}=${value}`);
+  fs.writeFileSync(ENV_FILE, lines.join('\n'), { mode: 0o600 });
 }
 
 function loadEnv(file) {

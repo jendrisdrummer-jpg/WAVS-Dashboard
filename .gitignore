@@ -10,6 +10,7 @@ config/config.yaml
 encoder/recordings/
 encoder/hardware-report.txt
 encoder/outbox/
+encoder/run/
 relay/data/
 encoder/config.local.json
 relay/config.local.json

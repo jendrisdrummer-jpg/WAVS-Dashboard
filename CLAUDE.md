@@ -45,6 +45,14 @@ The user works in broadcast but is not a developer. Video terms are fine; explai
   3. Real-world test: Wi-Fi off for 30 s (invisible) and 90 s (slate) while streaming.
 - The business website is **wavspro.com**; the relay is **`relay.wavspro.com`**. `wavsevents.com` in docs/HOSTING.md is only an example, NOT the user's domain.
 
+- **Stream page (stage 6 control, pulled forward at the user's request, 2026-12-13):** `/stream` in the WAVS Dashboard (`public/stream.html`, `public/js/stream.js`, `server/encoder.js`, routes `/api/encoder/*`, host-only, start/stop = producer, settings = admin). Container-tested with Playwright: start, going live, on air, simulated outage → slate → resume, stop, settings, key save, hardware check; the encoder survived a dashboard restart. **Not yet tried on the Mac.** Things to check there:
+  - macOS camera/mic permission when the encoder is started by the dashboard's background service (launchd) instead of Terminal: the permission belongs to `node`. Test with "This Mac's camera" from the page.
+  - the encoder (spawned `detached`, its own session) surviving `launchctl bootout` / a dashboard update.
+  - The dashboard's Settings → "Update now" moves to `main`: only safe once this branch is merged.
+  - How it works: the page spawns `node encoder/stream.js` detached, stdout → `encoder/run/encoder.log`; stream.js keeps `encoder/run/status.json` (phase, input, ffmpeg stats, uploader state) and `encoder/run/preview.jpg` (1 fps, 360p, a second tiny output in the same FFmpeg); the page stops it by writing `encoder/run/stop` (`stop` = clean, `now` = skip sending the rest).
+  - Relay additions (need one `relay:deploy`): per-stream delay (`X-Wavs-Delay`), `GET /log`, `PUT /keys/<dest>` (also writes the local `relay/.env` so deploys stay in step), `/status` gives per-stream `delaySeconds` and `keys`.
+  - Not on the page yet: audio meters, alerts in the dashboard's alert bar, relay software updates (still `npm run relay:deploy` in Terminal).
+
 ### Stages
 1. Basic YouTube stream + local recording ← **done on the MacBook (capture card still to test)**
 2. Cloud relay + confirmed-chunk transport + delay buffer (decided 2026-12-13: chunks, not SRT) ← **built + container-tested; user test + deploy pending**
