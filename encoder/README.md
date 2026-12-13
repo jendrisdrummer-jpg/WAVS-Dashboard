@@ -28,6 +28,11 @@ For the full plan, see `../CLAUDE.md`.
 | `npm run encoder:test` | Streams **and** records for 60 seconds, then stops |
 | `npm run encoder:stream` | Streams and records until you press Ctrl+C |
 | `npm run encoder:stream -- --relay` | Stage 2: sends through the WAVS relay instead of straight to YouTube (see `relay/README.md`) |
+| `npm run encoder:stream -- --direct` | Straight to YouTube, skipping the relay (stage 1 behaviour) |
+| `npm run relay:status` | How the relay is doing: live or slate, buffer, chunks |
+| `npm run relay:deploy -- <IP>` | Puts the relay on the cloud server (see `relay/deploy/README.md`) |
 
 Recordings are saved in `encoder/recordings/` as `.ts` files (VLC plays them; QuickTime may not).
-To change the device, encoder or bitrate, edit `encoder/config.json`.
+To change the device, encoder or bitrate, edit `encoder/config.json`. Settings for one computer only
+(for example the relay address) go in `encoder/config.local.json`, which overrides config.json and stays
+off GitHub.

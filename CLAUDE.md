@@ -11,7 +11,7 @@ The user works in broadcast but is not a developer. Video terms are fine; explai
 
 ## Where we are
 
-**Current stage: 1 (basic YouTube stream). Working on the MacBook Pro (2026-12-13).**
+**Current stage: 2–3 built and tested in the cloud container; waiting for the user's MacBook test and the DigitalOcean setup (2026-12-13).**
 - Passed on the MacBook:
   - test patterns at 29.97 and 23.98 (exact frame counts, 2 s GOP);
   - 4K HEVC via hevc_videotoolbox at real-time speed;
@@ -19,7 +19,6 @@ The user works in broadcast but is not a developer. Video terms are fine; explai
   - a live YouTube test (test pattern, RTMPS): YouTube Studio reported "Excellent / Stream is healthy", with no warnings.
 - Not yet tested:
   - a real capture card. The MacBook has none; test on the Mac Studio or whenever an Elgato/Blackmagic is available, and set `deviceOptions.framerate`/`video_size` to match the program feed.
-  - Lip sync check in VLC: result pending from the user.
 - Lip sync in VLC: good.
 - **Stage 2 steps 1–3 built (2026-12-13), tested in the cloud container** (software encoding, relay writing to a file):
   - end to end, all frames continuous;
@@ -27,13 +26,23 @@ The user works in broadcast but is not a developer. Video terms are fine; explai
     - A: a 15 s outage with a 20 s delay was invisible (no stall, all 1499 frames).
     - B: a 25 s outage with a 10 s delay ran dry once, resumed from the exact chunk after rebuffering, nothing lost (1499 frames).
   - Bugs those tests fixed: per-chunk retry timers let newer chunks overtake older ones (now connection-level backoff, strict oldest-first); the relay skipped "missing" chunks after 5 s (now only when later chunks have waited 20 s behind a gap).
-- Next: the user tests on the MacBook (relay + encoder on one machine, see `relay/README.md`), including `WAVS_SIMULATE_OUTAGE`.
-- Then step 6: DigitalOcean droplet at **`relay.wavspro.com`**. The business website is **wavspro.com**; the relay needs one DNS A record there. `wavsevents.com` in docs/HOSTING.md is only an example, NOT the user's domain.
+- **Stage 3 (slate, continuous timestamps, relay restart safety) + step 6 deploy kit built overnight (2026-12-13), tested in the container** (Ubuntu 24.04 with Ubuntu's own Node 18.19 and FFmpeg 6.1.1, i.e. the droplet's exact versions):
+  - B: 25 s outage, 10 s delay → 16–18 s of slate, then resumed exactly; all programme frames + slate frames, no decoder warnings, video timestamps fully continuous.
+  - Relay-made fallback slate (encoder slate missing) works the same.
+  - C: relay killed mid-stream and restarted 8 s later → carried on, nothing lost (the cut-off chunk is resent).
+  - install.sh run here with stand-ins for systemctl/ufw (no systemd in containers): relay starts as the `wavsrelay` user on 127.0.0.1; Caddyfile valid; uploads through Caddy work.
+  - Bugs found and fixed: a finished session restored after a relay restart blocked the next one; the playing chunk was deleted before it was fully sent; FFmpeg bundles silent AAC frames into one PES (pes_payload_size 0 really means 170 bytes), which hid audio overlaps at splices (ts.js now counts ADTS frames); chunk 0's listed length didn't match its frames (pieces are now measured from their own video); the relay folder needed its own package.json ("type": "module") to run on the server.
+  - Not yet verified on real YouTube: the spliced slate (especially HEVC/4K), and VideoToolbox-made slates.
+- Next (the user):
+  1. MacBook one-machine test incl. both outage tests (`relay/README.md`).
+  2. DigitalOcean droplet + DNS A record `relay` → droplet IP at wavspro.com's DNS, then `npm run relay:deploy -- <IP>` (`relay/deploy/README.md`).
+  3. Real-world test: Wi-Fi off for 30 s (invisible) and 90 s (slate) while streaming.
+- The business website is **wavspro.com**; the relay is **`relay.wavspro.com`**. `wavsevents.com` in docs/HOSTING.md is only an example, NOT the user's domain.
 
 ### Stages
 1. Basic YouTube stream + local recording ← **done on the MacBook (capture card still to test)**
-2. Cloud relay + confirmed-chunk transport + delay buffer (decided 2026-12-13: chunks, not SRT)
-3. Outage catch-up + "be right back" slate (the Resi-style part, see below)
+2. Cloud relay + confirmed-chunk transport + delay buffer (decided 2026-12-13: chunks, not SRT) ← **built + container-tested; user test + deploy pending**
+3. Outage catch-up + "be right back" slate (the Resi-style part, see below) ← **built + container-tested**
 4. All platforms (YouTube, Facebook, Instagram) + LUT
 5. Instagram vertical layout presets
 6. Web control page (dashboard) + alerts
@@ -43,7 +52,7 @@ The user works in broadcast but is not a developer. Video terms are fine; explai
 ## Machines
 
 - **Dev machine:** a **MacBook Pro, M4 Pro, 24 GB, macOS 26.6** (hardware check run 2026-12-13). VideoToolbox H.264 and HEVC both work with true CBR at 1080p and 4K. It uses the same AVFoundation capture and VideoToolbox encoding as the Mac Studio, whose model is still unknown; the hardware check on it will report it.
-- **FFmpeg on the MacBook: 9.1 (Homebrew).** It has RTMPS, HEVC-over-RTMP and lut3d, but **no SRT and no zmq**. Stage 2 needs an FFmpeg with libsrt (e.g. the `homebrew-ffmpeg/ffmpeg` tap with `--with-srt`, or a full static build). Check the hardware report's SRT line on each machine.
+- **FFmpeg on the MacBook: 9.1 (Homebrew).** It has RTMPS, HEVC-over-RTMP and lut3d, but **no SRT and no zmq**. Not a problem: stage 2 uses confirmed chunks over HTTPS, not SRT. zmq may matter at stage 5 (live layout switching).
 - FFmpeg 8+ prints AVFoundation device names with a `  [uid:...]` suffix; `lib.js` strips it (`-i` needs the bare name).
 - **Final machine:** a **Mac Studio** (VideoToolbox hardware encoding, AVFoundation capture).
 - The same code runs on both. **Everything platform-specific lives in `encoder/config.json`**: `machines.<darwin|win32|linux>` picks the input and video encoder for each OS. The encoder (`videoEncoder: auto`) is auto-detected by really test-encoding: Mac → VideoToolbox; Windows → NVENC, then Quick Sync, then AMD AMF; Linux → NVENC, then Quick Sync. Software (x264) is only a loud last resort for testing.
@@ -102,7 +111,7 @@ Never tie the code to one device. Inputs are named entries in `config.json` → 
   - Facebook: ~6 Mbps over RTMPS, max 1080p.
   - Instagram: 720x1280 vertical, with layout presets (pannable crop, branded frame PNG, split) that switch live without restarting the stream.
 - Local backup recording.
-- Sends everything over **SRT to a cloud relay** (a cheap Linux VPS). The relay:
+- Sends everything to a **cloud relay** (a cheap Linux VPS) as confirmed 2 s chunks over HTTPS (originally planned as SRT; see the stage 2 design). The relay:
   - buffers a few minutes;
   - passes video through without re-encoding;
   - rides out internet drops;
@@ -160,17 +169,23 @@ Stage 2 build order:
   - On stop, drains for up to `relay.drainMinutes`, then sends `/end`.
   - `WAVS_SIMULATE_OUTAGE="20-50"` (test only) fails uploads in that window.
 - `encoder/stream.js` `--relay`: tee → segment muxer (cwd = `encoder/outbox/<session>`, `%06d.ts`, `chunks.csv`) + recording.
-  - `config.sendTo` sets the default (still "youtube"); `--relay` / `--direct` override it.
+  - `config.sendTo` sets the default (still "youtube" in config.json; `relay:deploy` sets "relay" in `encoder/config.local.json`); `--relay` / `--direct` override it.
+  - Makes a 2 s slate clip (`encoder/slate.png`, same encoder/settings/size as the stream, silent audio) and PUTs it to `/ingest/<session>/<rendition>/slate`.
+  - All chunk/slate MPEG-TS use `pes_payload_size=0` (normally one audio frame per PES; silent frames still get bundled, which ts.js handles).
 - `relay/server.js` (`npm run relay:start`), Node built-ins only:
   - Per session/rendition `Stream`. Playout starts `delaySeconds` after the first chunk.
-  - Each chunk is fed in 10 slices across its duration into `ffmpeg -f mpegts -i pipe:0 -c copy -f flv <rtmps>` (tee if a rendition has several destinations).
-  - **Runs dry:** logs "BUFFER RAN DRY" and waits. When chunks return it resumes from the exact chunk, so nothing is lost and the delay grows by the stall. Stage 3 adds the slate here.
-  - Skips a chunk that never arrives once later ones exist (more than 5 s).
-  - Restarts FFmpeg if the RTMP push dies, resending the current keyframe-start chunk.
+  - Each piece (chunk or slate) goes through `relay/ts.js` `Splicer.rewrite(buf, offset)`: PTS/DTS/PCR shifted so the piece starts where the previous one ended (length measured from its own video frames, `videoTiming`), continuity counters renumbered, any PES overlapping the previous piece by more than half a frame dropped (audio PES length from counted ADTS frames). Then fed in 10 slices across its duration into `ffmpeg -f mpegts -i pipe:0 -c copy -f flv <rtmps>` (tee if a rendition has several destinations).
+  - **Runs dry (stage 3):** logs "BUFFER RAN DRY" and plays the slate back to back. When chunks return it waits until `min(delay/2, 10)` s are buffered (or the chunk waited 15 s, or the stream is ending), then resumes from the exact chunk: nothing lost, the delay grows by the slate time.
+  - Fallback slate: if no encoder slate arrived 20 s after the first chunk, the relay ffprobes that chunk and makes one from `relay/slate.png` (libx264/libx265).
+  - Skips a missing chunk only when later chunks have waited 20 s behind the gap.
+  - Restarts FFmpeg if the RTMP push dies (new Splicer, new timeline), resending the current piece.
   - A newer session takes over when the older one has run dry.
-  - Data folder is wiped on start (no resume across relay restarts yet: stage 3/7).
-  - `RELAY_OUTPUT_FILE` = test mode (writes FLV instead of RTMP). `RELAY_DELAY_SECONDS` overrides the delay.
+  - Persistence: chunks stay on disk until fully sent; `index.jsonl` (seq/start/end), `slate.ts`/`slate.json`, `end.json`, `done` per stream folder. On start, sessions newer than `sessionTimeoutMinutes` resume immediately.
+  - `RELAY_OUTPUT_FILE` = test mode (writes FLV instead of RTMP). `RELAY_DELAY_SECONDS`, `RELAY_HOST`, `RELAY_PORT`, `RELAY_FFMPEG_LOGLEVEL` overrides. `relay/config.local.json` merges over config.json.
 - `relay/make-token.js` (`npm run relay:token`): same random `RELAY_TOKEN` in both .env files, and copies the YouTube key into `relay/.env`. For one-machine tests.
+- `relay/status.js` (`npm run relay:status`): the relay's `/status`, readable, using the encoder's relay URL + token.
+- `relay/deploy/` (step 6): `install.sh` (Ubuntu 24.04: apt ffmpeg/nodejs/caddy/ufw, `wavsrelay` user, systemd `wavs-relay` with `RELAY_HOST=127.0.0.1` and `Restart=always`, Caddyfile with `request_body max_size 64MB` + reverse_proxy, ufw 22/80/443); `deploy.js` (`npm run relay:deploy -- <IP> [domain]`: tar over one SSH connection to `/opt/wavs-relay`, run install.sh, wait for HTTPS, set `encoder/config.local.json`); `README.md` (the user's droplet + DNS steps).
+- Tests: `node --test test/relay-ts.test.js` (needs ffmpeg).
 
 ## Encoder files
 

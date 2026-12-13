@@ -1,15 +1,22 @@
-# WAVS Relay: stage 2
+# WAVS Relay (stages 2 and 3)
 
 The relay receives the encoder's stream in confirmed 2-second chunks, holds it for a fixed delay
-(60 s by default), then sends it to YouTube at an even pace, without re-encoding. If the venue's
-internet drops for less than the delay, viewers never notice: the encoder keeps the chunks on disk
-and catches up when the connection returns.
+(60 s by default), then sends it to YouTube at an even pace, without re-encoding.
 
 ```
 Mac (encoder) ── 2 s chunks, each confirmed ──► relay ── 60 s later, steady ──► YouTube
 ```
 
-It will run on a DigitalOcean server at `relay.wavspro.com`. For now, test it on the MacBook, with both ends on one computer.
+- **Outage shorter than the delay:** viewers never notice. The encoder keeps the chunks on disk
+  and catches up when the connection returns.
+- **Outage longer than the delay:** viewers see the **"We'll be right back"** slate (`slate.png`).
+  When the chunks return, the relay rebuilds a little buffer and then continues **exactly where it
+  stopped**. Nothing is lost; viewers are just that much further behind for the rest of the stream.
+- **The relay itself restarts** (update, crash, server reboot): it picks up the chunks it already
+  had and carries on.
+
+It runs on a DigitalOcean server at **relay.wavspro.com**: see [`deploy/README.md`](deploy/README.md)
+to set that up. It can also run on the MacBook for testing (below).
 
 ## Test on the MacBook (one computer, two Terminal windows)
 
@@ -23,17 +30,34 @@ It will run on a DigitalOcean server at `relay.wavspro.com`. For now, test it on
 5. Watch YouTube Studio. The stream appears about **60 seconds after** the encoder starts, and
    keeps going about 60 seconds after the encoder stops.
 
-### Outage test (the important one)
-Same as above, but the encoder pretends the internet is down from 20 s to 50 s (a 30-second outage):
-
+### Outage test 1: invisible (30 s outage, shorter than the 60 s delay)
 `WAVS_SIMULATE_OUTAGE=20-50 npm run encoder:stream -- --relay --input test-pattern-1080 --seconds 120`
 
 - **Encoder window:** `Relay: CAN'T REACH IT … chunks safe on disk`, then `catching up`, then `up to date`.
 - **Relay window:** no "BUFFER RAN DRY" line.
-- **YouTube Studio:** the stream never stalls, and stream health stays Good/Excellent.
+- **YouTube:** the stream never stalls.
+
+### Outage test 2: the slate (90 s outage, longer than the delay)
+`WAVS_SIMULATE_OUTAGE=20-110 npm run encoder:stream -- --relay --input test-pattern-1080 --seconds 180`
+
+- **Relay window:** `BUFFER RAN DRY … Showing the slate`, then `back on programme after … s of slate`.
+- **YouTube:** the test pattern, then "We'll be right back" for about half a minute, then the test
+  pattern again, continuing from the moment it stopped (check the clock in the corner of the pattern).
+
+### Check on it
+`npm run relay:status` shows each stream's state (live / slate), buffer and chunk counts.
 
 ## Settings
-- `relay/config.json`: `delaySeconds` (default 60), port, destinations.
+- `relay/config.json`: `delaySeconds` (default 60), port, destinations, `slateImage`.
+- `relay/config.local.json` (optional, not on GitHub): your own overrides of anything in config.json.
 - `relay/.env`: `RELAY_TOKEN` (must match `encoder/.env`) and `YOUTUBE_STREAM_KEY`. Never on GitHub.
-- On the encoder: `"sendTo": "relay"` in `encoder/config.json` makes the relay the default.
-  `--relay` / `--direct` override it for one run.
+- On the encoder: `"sendTo": "relay"` makes the relay the default (`npm run relay:deploy` sets this in
+  `encoder/config.local.json`). `--relay` / `--direct` override it for one run.
+- The slate: the encoder makes it from `encoder/slate.png` with exactly the stream's own settings and
+  sends it to the relay at the start. If that ever fails, the relay makes one from `relay/slate.png`.
+  To use your own design, replace both PNGs (any size; 3840x2160 recommended).
+
+## For troubleshooting
+- `RELAY_OUTPUT_FILE=/path/test.flv`: write the outgoing stream to a file instead of YouTube.
+- `RELAY_DELAY_SECONDS=10`: override the delay for one run.
+- `RELAY_FFMPEG_LOGLEVEL=warning`: show more of FFmpeg's messages.
