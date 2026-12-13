@@ -37,6 +37,7 @@ The user works in broadcast but is not a developer. Video terms are fine; explai
   - 30 s simulated outage, 60 s delay: relay went live with 62 s buffered, no dry; YouTube "Excellent" throughout.
   - 90 s simulated outage: YouTube showed the encoder-made slate (VideoToolbox) with health still "Excellent / healthy", then the test pattern resumed from ~0:20 (where it cut away). Spliced slate verified on real YouTube for H.264 1080p.
   - Found on the MacBook: port 8090 clash with the dashboard (fixed → 8095); simulated outage froze the encoder's event loop (test-only bug, fixed).
+- **Real-world test passed (2026-12-13, MacBook on Wi-Fi → relay.wavspro.com → YouTube):** Wi-Fi off 30 s: buffer fell 60 → 6 s, never dry, invisible. Wi-Fi off longer: 28 s of slate, then exact resume. All 150 chunks delivered, nothing lost. Finding: a 30 s outage cost ~54 s of buffer, because an upload cut off mid-flight waited for the 30 s fetch timeout → chunk upload timeout cut to 10 s; friendlier error names ("no internet connection").
 - Next (the user):
   1. ~~MacBook one-machine test~~ done.
   2. ~~DigitalOcean droplet~~ done 2026-12-13: droplet `wavs-relay`, $6/mo Regular 1 GB, **TOR1**, IP **165.22.239.189**; DNS A record `relay` added at **Squarespace Domains** (wavspro.com's DNS; Google Workspace email records live there too, don't touch them); `npm run relay:deploy -- 165.22.239.189` succeeded ("relay is live at https://relay.wavspro.com"). The MacBook's `encoder/config.local.json` now sends to the relay by default.

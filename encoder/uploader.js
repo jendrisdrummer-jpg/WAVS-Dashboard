@@ -94,7 +94,9 @@ export class Uploader {
           'X-Chunk-Start': String(chunk.start),
           'X-Chunk-End': String(chunk.end),
         },
-        signal: AbortSignal.timeout(30000),
+        // 10 s is plenty for a 2 s chunk on any link fast enough to stream; when the internet drops
+        // mid-upload, a longer wait just delays the retry (and the catch-up) after it comes back.
+        signal: AbortSignal.timeout(10000),
       });
       if (res.status === 401) throw new Error('relay refused the token (RELAY_TOKEN differs between encoder and relay)');
       if (!res.ok) throw new Error(`relay answered ${res.status}`);
@@ -105,7 +107,12 @@ export class Uploader {
       this.failures = 0;
     } catch (e) {
       this.failures++;
-      this.lastError = e.cause?.code || e.name === 'TimeoutError' ? (e.cause?.code || 'timed out') : e.message;
+      const code = e.cause?.code || (e.name === 'TimeoutError' ? 'TIMEOUT' : '');
+      this.lastError = {
+        ENOTFOUND: 'no internet connection', EAI_AGAIN: 'no internet connection', ENETUNREACH: 'no internet connection',
+        ENETDOWN: 'no internet connection', EHOSTUNREACH: 'no internet connection', TIMEOUT: 'no answer in 10 s',
+        UND_ERR_CONNECT_TIMEOUT: 'no answer', ECONNREFUSED: 'relay not running', ECONNRESET: 'connection dropped',
+      }[code] || code || e.message;
       this.retryAt = Date.now() + Math.min(3000, 250 * 2 ** Math.min(this.failures, 4));
     } finally {
       chunk.busy = false;
