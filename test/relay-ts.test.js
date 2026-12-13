@@ -10,11 +10,16 @@ import { Splicer, firstVideoPts, CLOCK, _internal } from '../relay/ts.js';
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wavs-ts-'));
 
-function makeTs(name, seconds, startAt = 0) {
+// silent = like the real slate: silent audio, whose tiny AAC frames FFmpeg bundles several to a PES.
+// audioLead = the audio starts this much before the first video frame, as it often does in real chunks.
+function makeTs(name, seconds, startAt = 0, silent = false, audioLead = 0) {
   const file = path.join(tmp, name);
   const r = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y',
-    '-f', 'lavfi', '-i', `testsrc2=size=320x180:rate=30000/1001`, '-f', 'lavfi', '-i', 'sine=sample_rate=48000',
-    '-t', String(seconds), '-c:v', 'libx264', '-g', '60', '-pix_fmt', 'yuv420p', '-c:a', 'aac',
+    '-f', 'lavfi', '-i', `testsrc2=size=320x180:rate=30000/1001`,
+    ...(audioLead ? ['-itsoffset', String(-audioLead)] : []),
+    '-f', 'lavfi', '-i', silent ? 'anullsrc=r=48000:cl=stereo' : 'sine=sample_rate=48000',
+    ...(silent ? ['-frames:v', String(Math.round(seconds * 30000 / 1001))] : ['-t', String(seconds)]),
+    '-c:v', 'libx264', '-g', '60', '-pix_fmt', 'yuv420p', '-c:a', 'aac',
     '-output_ts_offset', String(startAt), '-pes_payload_size', '0', '-f', 'mpegts', file]);
   assert.equal(r.status, 0, r.stderr?.toString());
   return fs.readFileSync(file);
@@ -71,4 +76,26 @@ test('splicing two separately made pieces gives continuous, decodable timestamps
   const flv = spawnSync('ffmpeg', ['-hide_banner', '-v', 'error', '-y', '-i', out, '-c', 'copy', '-f', 'flv', path.join(tmp, 'o.flv')]);
   assert.equal(flv.status, 0, flv.stderr.toString());
   assert.equal(flv.stderr.toString().trim(), '');
+});
+
+test('audio never overlaps at a splice, even with a silent slate whose frames are bundled', { skip: !hasFfmpeg }, () => {
+  const a = makeTs('a2.ts', 4, 100);
+  const slate = makeTs('slate2.ts', 2, 0, true);
+  const b = makeTs('b2.ts', 4, 104, false, 0.1);   // its audio reaches 100 ms back into the slate
+  const sp = new Splicer();
+  let clock = firstVideoPts(a);
+  const parts = [];
+  for (const [buf, dur] of [[a, 4], [slate, 2002 / 1000], [slate, 2002 / 1000], [b, 4]]) {
+    parts.push(sp.rewrite(buf, clock - firstVideoPts(buf)));
+    clock += Math.round(dur * CLOCK);
+  }
+  const out = path.join(tmp, 'spliced2.ts');
+  fs.writeFileSync(out, Buffer.concat(parts));
+  const au = probePackets(out).filter((p) => p.s === 1);
+  const half = 1024 / 48000 / 2;
+  for (let i = 1; i < au.length; i++) {
+    assert.ok(au[i].pts - au[i - 1].pts > half, `audio frame ${i} starts ${au[i].pts}, previous ${au[i - 1].pts}`);
+  }
+  const dec = spawnSync('ffmpeg', ['-hide_banner', '-v', 'warning', '-i', out, '-f', 'null', '-']);
+  assert.deepEqual(dec.stderr.toString().split('\n').filter((l) => /non monoton|Invalid/i.test(l)), []);
 });

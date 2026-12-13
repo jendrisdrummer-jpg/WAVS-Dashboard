@@ -21,7 +21,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { Splicer, firstVideoPts, CLOCK } from './ts.js';
+import { Splicer, videoTiming, CLOCK } from './ts.js';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const config = loadConfig();
@@ -236,14 +236,17 @@ class Stream {
     this.feed('slate', this.slate.buf, this.slate.duration, now);
   }
 
-  // Shift the piece onto the output timeline, then send it in ten slices across its duration.
-  feed(kind, buf, duration, now, file = null) {
+  // Shift the piece onto the output timeline (right after the previous one), then send it in ten
+  // slices across its duration. The length is measured from the piece's own video frames, so
+  // consecutive chunks keep exactly their original timing.
+  feed(kind, buf, listed, now, file = null) {
     const at = Math.max(now, this.nextAt);
-    const pts = firstVideoPts(buf);
-    if (pts === null) { log(`${this.id}: a ${kind} piece had no video; skipped.`); return; }
-    if (this.outClock === null) this.outClock = pts;
-    const out = this.splicer.rewrite(buf, this.outClock - pts);
-    this.outClock += Math.round(duration * CLOCK);
+    const t = videoTiming(buf);
+    if (!t) { log(`${this.id}: a ${kind} piece had no video; skipped.`); if (file) fs.rm(file, { force: true }, () => {}); return; }
+    if (this.outClock === null) this.outClock = t.first;
+    const out = this.splicer.rewrite(buf, this.outClock - t.first);
+    this.outClock += t.duration;
+    const duration = t.duration / CLOCK;
     this.current = { kind, buf, duration, file };
     this.schedule(out, at, duration * 1000);
     this.nextAt = at + duration * 1000;
