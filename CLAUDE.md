@@ -11,11 +11,19 @@ The user works in broadcast but is not a developer. Video terms are fine; explai
 
 ## Where we are
 
-**Current stage: 1 (basic YouTube stream). Code written and tested in a cloud container with a test pattern only, so it has NOT yet run on real hardware.**
-Hardware check done on the MacBook Pro (2026-12-13): VideoToolbox works, but **no capture hardware is available on the MacBook**: test there with the `test-pattern-*` and `mac-camera` inputs only (record-only, then the YouTube test with `--input test-pattern-1080`). Elgato/Blackmagic-specific setup (device name, capture mode) waits until a device is connected (possibly first on the Mac Studio).
+**Current stage: 1 (basic YouTube stream). Working on the MacBook Pro (2026-12-13).**
+- Passed on the MacBook:
+  - test patterns at 29.97 and 23.98 (exact frame counts, 2 s GOP);
+  - 4K HEVC via hevc_videotoolbox at real-time speed;
+  - the built-in camera + mic via AVFoundation (900 frames in 30 s, dup=1 at start, drop=0);
+  - a live YouTube test (test pattern, RTMPS): YouTube Studio reported "Excellent / Stream is healthy", with no warnings.
+- Not yet tested:
+  - a real capture card. The MacBook has none; test on the Mac Studio or whenever an Elgato/Blackmagic is available, and set `deviceOptions.framerate`/`video_size` to match the program feed.
+  - Lip sync check in VLC: result pending from the user.
+- Next: stage 2 (cloud relay + SRT + buffer). Needs an FFmpeg with SRT (Homebrew's 9.1 lacks it) and a Linux VPS (provider not chosen yet).
 
 ### Stages
-1. Basic YouTube stream + local recording ← **in progress**
+1. Basic YouTube stream + local recording ← **done on the MacBook (capture card still to test)**
 2. Cloud relay + SRT + buffer
 3. Outage catch-up + "be right back" slate (the Resi-style part, see below)
 4. All platforms (YouTube, Facebook, Instagram) + LUT
