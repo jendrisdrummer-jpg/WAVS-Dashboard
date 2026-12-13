@@ -254,6 +254,94 @@ The service list is the list of scenes in service order, with section headers be
 
 Level: **hardware**. Written for **WAVS Wall 0.2.1** (installed from the release `.dmg`, then updated inside the app). Plan for **60 to 90 minutes** at the wall, then the overnight soak runs by itself.
 
+### If you only have 60 minutes
+
+Do these twelve steps in this order. They settle the event risks. Each one points at the full step below (use its wording, and its **Fail** note). About **56 minutes**, then the soak runs by itself. Do the rest of Stage B another day. Everything here is level **hardware**.
+
+**Before you start:** the `.dmg`, the logo and a real H.264 or HEVC clip with sound (the one you'd use on the day), the ATEM feeding the capture device, ProPresenter open, Companion or the Stream Deck software ready, `soak.mjs` and the test clip on the Desktop. Phone stopwatch in hand. Write the final version (after the update) in the Results log.
+
+**Q1. Install or update, set permissions (B1, B2, B3). About 8 min.**
+- Do: B1 and B2 as written. Update to the latest release. Answer the permission questions (B3).
+- Expect: About shows the latest version; Camera is listed and on; no question twice.
+- [ ] Pass  [ ] Fail  Note: version ________
+
+**Q2. Output on the VX400, 1792 × 512 mapping, test pattern (B6, B7, B9, B10). About 10 min.**
+- Do: B6 and B7 to get fullscreen output on the VX400 display. B9: compare the **Screens** page with the VX400 (output canvas 1792 × 512, main wall 128, 0, 1536 × 512, banners 0, 64 and 1664, 64, both 128 × 384). Then B10: **Test**, and walk to the wall.
+- Expect: all four corner dots on each of the three screens, borders on all edges, circle round, no menu bar, dock or pointer on the wall.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**Q3. Capture shows the ATEM and survives unplug and replug (B15, B16, B17). About 6 min.**
+- Do: B15 and B16, then B17. Unplug the USB for 10 seconds, plug it in.
+- Expect: ATEM picture on the wall within 3 seconds. After the replug it comes back by itself within a few seconds. Write down how it came back.
+- [ ] Pass  [ ] Fail  Note: came back by ________
+
+**Q4. LED display replug (B14). About 3 min.**
+- Do: B14 with a background, the logo and a playing clip. Time it.
+- Expect: fullscreen on the wall again within 10 seconds, same pictures, clip and sound not restarted.
+- [ ] Pass  [ ] Fail  Note: seconds ____ ; clip restarted [ ] yes [ ] no
+
+**Q5. ⌘Q, then Cancel (B35). About 2 min.**
+- Do: with a background playing, press **⌘Q**, leave the question open for 10 seconds, click **Cancel**. Do not click Quit yet (Q6 needs the app running).
+- Expect: the question appears once. The wall does not change or flicker.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**Q6. Force-quit, time to come back (B37, B38). About 4 min.**
+- Do: B37 with a background and the logo on. Time from the force-quit to the wall back. Then B38 if the version is 0.2.2 or newer.
+- Expect: fullscreen on the wall by itself after you reopen, the wall as it was. Decide: if it took more than 20 seconds of your time, or nobody will be at the Mac during the show, leave **Reopen Automatically After a Crash** on (B38 shows it comes back under 20 seconds and stays closed after ⌘Q). Tell the Lead what you chose.
+- [ ] Pass  [ ] Fail  Note: seconds ____ ; Reopen Automatically [ ] on [ ] off
+
+**Q7. A real clip: play, pause, play, reload while paused (B34b). About 5 min.**
+- Do: B34b with your real H.264 or HEVC clip. Play it, pause for 30 seconds, reload the output while paused, then play.
+- Expect: one steady frame while paused, also after the reload. Play continues from that frame.
+- [ ] Pass  [ ] Fail  Note: codec ____________
+
+**Q8. ProPresenter lyrics, one slide (B20, B21). About 3 min.**
+- Do: B20 to connect. Then click one slide in ProPresenter (B21, one slide only).
+- Expect: **Connected**, the light is green, and the wall changes at the same moment as ProPresenter.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**Q9. Stream Deck: Next, Pause/Play, graphic off (B27, B28). About 5 min.**
+- Do: B27 with **Next** once or twice and **Prev** once. Then `/api/pause`, `/api/play` and `/api/graphic/NAME/off` (the logo's name) while a clip and the logo are on.
+- Expect: one scene per press. Pause holds the frame, Play continues. Graphic off removes only that graphic.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**Q10. The + buttons (B31). About 3 min.**
+- Do: on the **Live** page click **+ Section** and **+ Scene**, and **Save wall as scene**. Also click the **+** above the shows list.
+- Expect: each one opens its name box inside the page and creates the item. None does nothing.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**Q11. Deleting live media is refused (B34c). About 2 min.**
+- Do: B34c with a clip live.
+- Expect: "is on the wall now, clear it first". The wall isn't disturbed. After **Clear** the delete works.
+- [ ] Pass  [ ] Fail  Note: ____________________
+
+**Q12. Start the soak with a real clip (B39). About 5 min.**
+- Do: B39 and the **Overnight soak** section. `caffeinate -dimsu &` first. Run the 3 minute check, then the real run with `--hours 8 --media ~/Desktop/test.mp4` (your real clip).
+- Expect: the 3 minute run ends with **RESULT: PASS** and lists main, renderer and gpu processes. The 8 hour run is running when you leave.
+- [ ] Pass  [ ] Fail  Note: how it was started (A / B / C) ____
+
+**Results table for the 60 minutes.** Fill it in at the wall. Send it to the Lead the same evening.
+
+| Q | B steps | Min | Pass / Fail | Number or note | Issue it closes |
+|---|---|---|---|---|---|
+| Q1 | B1, B2, B3 | 8 | | version | none |
+| Q2 | B6, B7, B9, B10 | 10 | | | none |
+| Q3 | B15, B16, B17 | 6 | | came back by | #27 |
+| Q4 | B14 | 3 | | seconds | #28 |
+| Q5 | B35 | 2 | | | #26 (P0) |
+| Q6 | B37, B38 | 4 | | seconds; Reopen on / off | none |
+| Q7 | B34b | 5 | | codec | #37 |
+| Q8 | B20, B21 | 3 | | | none |
+| Q9 | B27, B28 | 5 | | | #31 |
+| Q10 | B31 | 3 | | | #32 |
+| Q11 | B34c | 2 | | | #36 |
+| Q12 | B39 | 5 | | start time | none |
+| | **Total** | **56** | | | |
+
+**Left for another day:** the audio interface (B18, B19, a [MUST] before December 27), B24, B25, B30, and the safety checks B40 to B51. If you get the chance, B18 and B24 come first.
+
+### The full Stage B
+
 **Must-pass.** Steps marked **[MUST]** have to pass before December 27. A failed **[MUST]** step goes to the Lead the same evening, with the details listed at the top. Steps without the mark are worth doing but won't stop the event.
 
 **Words used below.** *Layer 1* is the top layer on the **Live** page (the strip called **Layers** under the service list; open it with its arrow if it is folded). A *cue* is a card in a layer; clicking it puts it on the wall. The *service list* is the **Service** block with your scenes in order. The buttons across the top are **Live, Screens, Lyrics, Cues, Media, Settings**, then the lights **Output / ProPresenter / Camera**, then **Test** and **Blackout**.
