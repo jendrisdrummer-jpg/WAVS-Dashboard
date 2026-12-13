@@ -71,7 +71,7 @@ export class Uploader {
   pump() {
     const want = this.queue.length > 2 && this.failures === 0 ? 3 : 1;
     if (Date.now() < this.retryAt) return;
-    while (this.inFlight < want) {
+    while (this.inFlight < want && Date.now() >= this.retryAt) {
       const next = this.queue.find((c) => !c.busy);
       if (!next) break;
       this.send(next);
@@ -82,7 +82,8 @@ export class Uploader {
     chunk.busy = true;
     this.inFlight++;
     try {
-      if (this.outage && Date.now() >= this.outage[0] && Date.now() < this.outage[1]) throw new Error('simulated outage');
+      // (the simulated failure waits a moment, like a real failed connection, instead of failing instantly)
+      if (this.outage && Date.now() >= this.outage[0] && Date.now() < this.outage[1]) { await sleep(200); throw new Error('simulated outage'); }
       const body = await fs.promises.readFile(chunk.file);
       const res = await fetch(`${this.base}/${chunk.seq}`, {
         method: 'PUT',
