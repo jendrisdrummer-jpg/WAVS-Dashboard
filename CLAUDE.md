@@ -12,7 +12,7 @@ The user works in broadcast but is not a developer. Video terms are fine; explai
 ## Where we are
 
 **Current stage: 1 (basic YouTube stream). Code written and tested in a cloud container with a test pattern only, so it has NOT yet run on real hardware.**
-Next step: the user runs `npm run encoder:check` on their dev computer and pastes `encoder/hardware-report.txt`. Then confirm the Elgato is found, the hardware encoder works, and run the 1-minute test (`encoder/README.md`).
+Hardware check done on the MacBook Pro (2026-12-13): VideoToolbox works, but **the Elgato was not detected** (not plugged in?). Next: a record-only test on the MacBook with `test-pattern-1080` and `mac-camera`, then with the Elgato connected, then the 1-minute YouTube test (`encoder/README.md`).
 
 ### Stages
 1. Basic YouTube stream + local recording ← **in progress**
@@ -26,7 +26,9 @@ Next step: the user runs `npm run encoder:check` on their dev computer and paste
 
 ## Machines
 
-- **Dev machine:** a **MacBook Pro** (macOS, so the same AVFoundation capture and VideoToolbox encoding as the Mac Studio; exact chip unknown, so read it from the hardware report). The Mac Studio model is also unknown; the hardware check on it will report it.
+- **Dev machine:** a **MacBook Pro, M4 Pro, 24 GB, macOS 26.6** (hardware check run 2026-12-13). VideoToolbox H.264 and HEVC both work with true CBR at 1080p and 4K. It uses the same AVFoundation capture and VideoToolbox encoding as the Mac Studio, whose model is still unknown; the hardware check on it will report it.
+- **FFmpeg on the MacBook: 9.1 (Homebrew).** It has RTMPS, HEVC-over-RTMP and lut3d, but **no SRT and no zmq**. Stage 2 needs an FFmpeg with libsrt (e.g. the `homebrew-ffmpeg/ffmpeg` tap with `--with-srt`, or a full static build). Check the hardware report's SRT line on each machine.
+- FFmpeg 8+ prints AVFoundation device names with a `  [uid:...]` suffix; `lib.js` strips it (`-i` needs the bare name).
 - **Final machine:** a **Mac Studio** (VideoToolbox hardware encoding, AVFoundation capture).
 - The same code runs on both. **Everything platform-specific lives in `encoder/config.json`**: `machines.<darwin|win32|linux>` picks the input and video encoder for each OS. The encoder (`videoEncoder: auto`) is auto-detected by really test-encoding: Mac → VideoToolbox; Windows → NVENC, then Quick Sync, then AMD AMF; Linux → NVENC, then Quick Sync. Software (x264) is only a loud last resort for testing.
 - Code moves between machines with git (GitHub: `jendrisdrummer-jpg/WAVS-Dashboard`).
@@ -55,6 +57,8 @@ Never tie the code to one device. Inputs are named entries in `config.json` → 
   - Route B (`blackmagic-native`): FFmpeg's `decklink` input, which gives full format control and up to 16 channels of audio. Standard FFmpeg downloads (Homebrew, gyan.dev) do **not** include it; it needs an FFmpeg built with the Blackmagic SDK (`--enable-decklink --enable-nonfree`). Not built yet.
   - Not yet tested with real Blackmagic hardware.
 - `test-pattern-*` inputs are for testing without hardware.
+- **Elgato is a UVC device: the computer picks a capture mode, and the Elgato scales or converts to that mode.** To honour "never convert the frame rate", set the input's `deviceOptions.framerate` (and `video_size`) to match the program feed (29.97 or 23.976). Blackmagic devices via Desktop Video report the real signal instead. When opening fails, `stream.js` lists the device's modes.
+- `mac-camera` input: the MacBook's own camera and mic, for testing the capture path without a capture card.
 - AVFoundation sometimes needs `deviceOptions.framerate` set to the real input rate before the device will open. That selects the device's mode; it is not a conversion.
 
 ## Resolution / frame rate rules

@@ -224,7 +224,9 @@ export function listDevices(ff, capture) {
       else if (/audio devices:/i.test(line)) section = audio;
       else {
         const m = line.match(/\]\s*\[(\d+)\]\s*(.+?)\s*$/);
-        if (m && section && !/^Capture screen/i.test(m[2])) section.push(m[2]);
+        // Newer FFmpeg (8+) appends "  [uid:...]" to each name; the name alone is what -i needs.
+        const name = m ? m[2].replace(/\s*\[uid:[^\]]*\]\s*$/, '') : '';
+        if (m && section && !/^Capture screen/i.test(name)) section.push(name);
       }
     }
   } else if (capture === 'dshow') {
@@ -266,7 +268,10 @@ export function listFormats(ff, capture, device) {
   if (capture === 'avfoundation') {
     // Asking for an impossible frame rate makes AVFoundation print the supported modes.
     r = run(ff, ['-hide_banner', '-f', 'avfoundation', '-framerate', '1', '-i', `${device}:none`, '-t', '0.1', '-f', 'null', '-']);
-    return uniqLines(r.all, /\d+x\d+@\[|Supported (modes|pixel formats)|^\s+\w+\s*$/);
+    const modes = uniqLines(r.all, /\d+x\d+@\[|Supported (modes|pixel formats)|^\s+\w+\s*$/);
+    if (modes.length) return modes;
+    const errs = uniqLines(r.all, /error|not found|cannot|failed|denied|not supported/i).slice(-2);
+    return errs.map((l) => `(could not open: ${l.trim()})`);
   }
   if (capture === 'decklink') {
     r = run(ff, ['-hide_banner', '-f', 'decklink', '-list_formats', '1', '-i', device]);
@@ -349,7 +354,14 @@ export function probeInput(ffprobe, inputArgs) {
     clean.push(inputArgs[i]);
   }
   const r = run(ffprobe, ['-hide_banner', '-v', 'error', '-show_streams', '-of', 'json', ...clean], { timeout: 30000 });
-  if (!r.ok) throw new Error(`Could not read the input (ffprobe): ${r.err.trim().split('\n').slice(-3).join(' | ') || 'timed out'}`);
+  if (!r.ok) {
+    const modes = uniqLines(r.err, /\d+x\d+@\[/);
+    const hint = modes.length
+      ? `\nThe device offers these modes:\n${modes.map((l) => `   ${l.trim()}`).join('\n')}\n` +
+        'Set deviceOptions.framerate (and video_size) for this input in encoder/config.json to match your program feed, e.g. "29.97" or "23.976".'
+      : '';
+    throw new Error(`Could not read the input (ffprobe): ${r.err.trim().split('\n').slice(-3).join(' | ') || 'timed out'}${hint}`);
+  }
   const streams = JSON.parse(r.out).streams || [];
   const v = streams.find((s) => s.codec_type === 'video');
   if (!v) throw new Error('The input has no video stream.');

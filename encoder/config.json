@@ -50,6 +50,13 @@
       "video": { "match": ["UltraStudio", "DeckLink", "Intensity"] },
       "deviceOptions": { "format_code": "", "channels": "2" }
     },
+    "mac-camera": {
+      "capture": "avfoundation",
+      "_note": "MacBook's own camera + mic: for testing the capture path without a capture card.",
+      "video": { "match": ["MacBook Pro Camera", "FaceTime"] },
+      "audio": { "match": ["MacBook Pro Microphone", "Built-in Microphone"] },
+      "deviceOptions": { "framerate": "30", "video_size": "", "pixel_format": "" }
+    },
     "test-pattern-1080": { "capture": "test", "size": "1920x1080", "rate": "30000/1001" },
     "test-pattern-2398": { "capture": "test", "size": "1920x1080", "rate": "24000/1001" },
     "test-pattern-4k": { "capture": "test", "size": "3840x2160", "rate": "30000/1001" }
