@@ -20,11 +20,12 @@ The user works in broadcast but is not a developer. Video terms are fine; explai
 - Not yet tested:
   - a real capture card. The MacBook has none; test on the Mac Studio or whenever an Elgato/Blackmagic is available, and set `deviceOptions.framerate`/`video_size` to match the program feed.
   - Lip sync check in VLC: result pending from the user.
-- Next: stage 2 (cloud relay + SRT + buffer). Needs an FFmpeg with SRT (Homebrew's 9.1 lacks it) and a Linux VPS (provider not chosen yet).
+- Lip sync in VLC: good.
+- Next: build stage 2 (see "Stage 2 design" below).
 
 ### Stages
 1. Basic YouTube stream + local recording ← **done on the MacBook (capture card still to test)**
-2. Cloud relay + SRT + buffer
+2. Cloud relay + confirmed-chunk transport + delay buffer (decided 2026-12-13: chunks, not SRT)
 3. Outage catch-up + "be right back" slate (the Resi-style part, see below)
 4. All platforms (YouTube, Facebook, Instagram) + LUT
 5. Instagram vertical layout presets
@@ -108,6 +109,42 @@ Never tie the code to one device. Inputs are named entries in `config.json` → 
   - Trade-offs to explain to the user: viewers are behind real time by the delay, and catching up needs spare upload (about 2× the stream bitrate).
 - Web control page with live previews, go-live switches, layouts and alerts.
 - Later: a second location using the same relay.
+
+## Stage 2 design (decided 2026-12-13)
+
+User decisions:
+- **Transport: confirmed 2 s chunks over HTTPS, not SRT** ("our own Resi"). Reasons:
+  - long outages catch up for free;
+  - easy to send over two connections later (stage 8);
+  - works with Homebrew FFmpeg, which has no SRT.
+  - The latency cost (a few seconds) is hidden by the playout delay.
+- **Playout delay: 60 s default**, configurable per event; suggest 90–120 s for high-stakes events at shaky venues.
+- **Relay host: DigitalOcean** droplet, Ubuntu 24.04 LTS, ~$6–12/month (the $6 plan includes 1 TB/month). Region: the nearest of NYC/TOR/SFO.
+- **Build and test the relay locally on the MacBook first** (both ends on one machine), then deploy.
+
+Encoder side:
+- FFmpeg tee gets a `segment` output: 2 s MPEG-TS chunks, aligned to the 2 s keyframes, written to `encoder/outbox/<session>/<seq>.ts`. Use `reset_timestamps=0`, so chunks concatenate into one continuous stream.
+- The local recording output stays as it is.
+- A Node uploader sends chunks oldest-first to the relay (`PUT /ingest/<session>/<seq>`, with a shared-secret token from `.env`) and retries until the relay acknowledges each one.
+  - After an outage the backlog uploads faster than real time (a few parallel uploads), which is the catch-up.
+  - The outbox is capped (e.g. 30 min) so the disk can't fill up.
+- Stream keys move to the relay; the encoder only needs the relay URL and token.
+
+Relay side (Node, no npm dependencies, plus FFmpeg on the VPS):
+- Receives chunks and stores them on disk in sequence.
+- Starts playout once the buffer holds `delay` seconds. Feeds the chunks in order, paced in real time, into FFmpeg via stdin as one continuous MPEG-TS, then `-c copy` to RTMPS for YouTube. No re-encoding.
+- Stage 2 behaviour if the next chunk is missing at its play time: hold and wait. Stage 3 replaces that with the slate (a pre-encoded clip matching the stream's codec, resolution and fps, spliced in with continuous timestamps) and rejoins on the next keyframe chunk.
+- A status endpoint (buffer depth, upload lag, last chunk time) for the stage 6 dashboard.
+- HTTPS: Caddy with automatic Let's Encrypt if the user has a domain (e.g. `relay.<their domain>`). Otherwise a self-signed certificate pinned by fingerprint in the encoder config. Local tests use http://localhost.
+
+Stage 2 build order:
+1. Encoder chunk output + uploader.
+2. Relay ingest + storage.
+3. Relay delayed playout to YouTube.
+4. Local end-to-end test on the MacBook.
+5. Simulated outage test (block the upload for 30 s, confirm catch-up, and confirm YouTube sees no gap).
+6. DigitalOcean droplet + one-time install script + HTTPS. The user does the account and droplet creation by hand, with step-by-step instructions.
+7. Real-world test.
 
 ## Encoder files
 
