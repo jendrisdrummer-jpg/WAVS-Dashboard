@@ -19,7 +19,9 @@
     "encoder:stream": "node encoder/stream.js",
     "encoder:test": "node encoder/stream.js --seconds 60",
     "relay:start": "node relay/server.js",
-    "relay:token": "node relay/make-token.js"
+    "relay:token": "node relay/make-token.js",
+    "relay:status": "node relay/status.js",
+    "relay:deploy": "node relay/deploy/deploy.js"
   },
   "engines": {
     "node": ">=18"
