@@ -458,7 +458,7 @@ function restore() {
 //       PUT /ingest/<session>/<rendition>/slate   the encoder's "be right back" clip (X-Chunk-End = length)
 //       PUT /ingest/<session>/<rendition>/end     the encoder stopped; finish after the last chunk
 //       GET /status                               JSON for the dashboard (needs the token)
-//       GET /health                               "ok" (no token)
+//       GET /health                               "wavs-relay ok" (no token)
 
 const ID = /^[A-Za-z0-9_-]{1,80}$/;
 const MAX_CHUNK = 64 * 1024 * 1024;
@@ -491,7 +491,7 @@ function readBody(req, limit) {
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://relay');
-    if (req.method === 'GET' && url.pathname === '/health') return reply(res, 200, 'ok');
+    if (req.method === 'GET' && url.pathname === '/health') return reply(res, 200, 'wavs-relay ok');
     if (!authorized(req)) return reply(res, 401, { error: 'bad token' });
 
     if (req.method === 'GET' && url.pathname === '/status') {
@@ -545,6 +545,11 @@ const server = http.createServer(async (req, res) => {
 
 fs.mkdirSync(DATA, { recursive: true });
 restore();
+server.on('error', (e) => {
+  if (e.code === 'EADDRINUSE') console.error(`\nSTOPPED: something else on this computer already uses port ${PORT}. Set another "port" in relay/config.json (and the same in the encoder's relay url).\n`);
+  else console.error(`\nSTOPPED: ${e.message}\n`);
+  process.exit(1);
+});
 server.listen(PORT, HOST, () => {
   const missing = Object.entries(config.destinations).filter(([, d]) => !getEnv(d.keyEnv)).map(([n]) => n);
   log(`WAVS relay listening on ${HOST}:${PORT}. Delay ${DELAY_MS / 1000} s. FFmpeg: ${FFMPEG}`);

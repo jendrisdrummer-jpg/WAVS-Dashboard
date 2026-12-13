@@ -182,6 +182,7 @@ Stage 2 build order:
   - A newer session takes over when the older one has run dry.
   - Persistence: chunks stay on disk until fully sent; `index.jsonl` (seq/start/end), `slate.ts`/`slate.json`, `end.json`, `done` per stream folder. On start, sessions newer than `sessionTimeoutMinutes` resume immediately.
   - `RELAY_OUTPUT_FILE` = test mode (writes FLV instead of RTMP). `RELAY_DELAY_SECONDS`, `RELAY_HOST`, `RELAY_PORT`, `RELAY_FFMPEG_LOGLEVEL` overrides. `relay/config.local.json` merges over config.json.
+- Relay port is **8095** (8090 is taken by the WAVS Dashboard's comms remote server, which answered the encoder with 404s on the MacBook). The encoder uses `127.0.0.1`, and `/health` returns `wavs-relay ok` so the encoder can tell the relay apart from anything else.
 - `relay/make-token.js` (`npm run relay:token`): same random `RELAY_TOKEN` in both .env files, and copies the YouTube key into `relay/.env`. For one-machine tests.
 - `relay/status.js` (`npm run relay:status`): the relay's `/status`, readable, using the encoder's relay URL + token.
 - `relay/deploy/` (step 6): `install.sh` (Ubuntu 24.04: apt ffmpeg/nodejs/caddy/ufw, `wavsrelay` user, systemd `wavs-relay` with `RELAY_HOST=127.0.0.1` and `Restart=always`, Caddyfile with `request_body max_size 64MB` + reverse_proxy, ufw 22/80/443); `deploy.js` (`npm run relay:deploy -- <IP> [domain]`: tar over one SSH connection to `/opt/wavs-relay`, run install.sh, wait for HTTPS, set `encoder/config.local.json`); `README.md` (the user's droplet + DNS steps).

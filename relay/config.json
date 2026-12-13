@@ -4,7 +4,7 @@
     "delaySeconds: how far behind real time viewers are. An internet outage at the venue shorter than this is invisible to viewers.",
     "Secrets (RELAY_TOKEN, stream keys) live in relay/.env, never in this file."
   ],
-  "port": 8090,
+  "port": 8095,
   "host": "0.0.0.0",
   "delaySeconds": 60,
   "dataFolder": "data",

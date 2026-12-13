@@ -75,7 +75,7 @@
   "sendTo": "youtube",
   "relay": {
     "_note": "Stage 2. sendTo: youtube = straight to YouTube (stage 1); relay = through the WAVS relay. --relay / --direct override it for one run.",
-    "url": "http://localhost:8090",
+    "url": "http://127.0.0.1:8095",
     "tokenEnv": "RELAY_TOKEN",
     "maxQueueMinutes": 30,
     "drainMinutes": 10

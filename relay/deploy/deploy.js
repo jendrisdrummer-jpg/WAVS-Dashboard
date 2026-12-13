@@ -74,7 +74,7 @@ if (code !== 0) {
 console.log(`\nWaiting for https://${domain} (the first time, getting the certificate can take a minute)...`);
 let ok = false;
 for (let i = 0; i < 40 && !ok; i++) {
-  try { ok = (await fetch(`https://${domain}/health`, { signal: AbortSignal.timeout(5000) })).ok; } catch { /* not yet */ }
+  try { ok = (await (await fetch(`https://${domain}/health`, { signal: AbortSignal.timeout(5000) })).text()).includes('wavs-relay'); } catch { /* not yet */ }
   if (!ok) await new Promise((r) => setTimeout(r, 3000));
 }
 if (!ok) {

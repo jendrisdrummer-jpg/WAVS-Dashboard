@@ -173,6 +173,7 @@ export class Uploader {
 export async function relayHealth(relayUrl) {
   try {
     const res = await fetch(`${relayUrl.replace(/\/$/, '')}/health`, { signal: AbortSignal.timeout(5000) });
-    return res.ok ? null : `answered ${res.status}`;
+    if (!res.ok) return `answered ${res.status}`;
+    return (await res.text()).includes('wavs-relay') ? null : 'something else answered at that address, not the WAVS relay';
   } catch (e) { return e.cause?.code || e.message; }
 }

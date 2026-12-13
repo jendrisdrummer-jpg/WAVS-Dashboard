@@ -56,7 +56,7 @@ $DOMAIN {
 	request_body {
 		max_size 64MB
 	}
-	reverse_proxy 127.0.0.1:8090
+	reverse_proxy 127.0.0.1:8095
 }
 EOF
 
@@ -73,7 +73,7 @@ systemctl enable caddy >/dev/null 2>&1
 systemctl reload-or-restart caddy
 
 sleep 2
-if curl -fsS http://127.0.0.1:8090/health >/dev/null; then
+if curl -fsS http://127.0.0.1:8095/health >/dev/null; then
   echo "== Relay is running."
 else
   echo "!! The relay didn't start. Last lines of its log:"
