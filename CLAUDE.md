@@ -32,9 +32,13 @@ The user works in broadcast but is not a developer. Video terms are fine; explai
   - C: relay killed mid-stream and restarted 8 s later → carried on, nothing lost (the cut-off chunk is resent).
   - install.sh run here with stand-ins for systemctl/ufw (no systemd in containers): relay starts as the `wavsrelay` user on 127.0.0.1; Caddyfile valid; uploads through Caddy work.
   - Bugs found and fixed: a finished session restored after a relay restart blocked the next one; the playing chunk was deleted before it was fully sent; FFmpeg bundles silent AAC frames into one PES (pes_payload_size 0 really means 170 bytes), which hid audio overlaps at splices (ts.js now counts ADTS frames); chunk 0's listed length didn't match its frames (pieces are now measured from their own video); the relay folder needed its own package.json ("type": "module") to run on the server.
-  - Not yet verified on real YouTube: the spliced slate (especially HEVC/4K), and VideoToolbox-made slates.
+  - Not yet verified on real YouTube: the spliced slate in HEVC/4K.
+- **MacBook one-machine test passed (2026-12-13, VideoToolbox H.264 1080p, real YouTube):**
+  - 30 s simulated outage, 60 s delay: relay went live with 62 s buffered, no dry; YouTube "Excellent" throughout.
+  - 90 s simulated outage: YouTube showed the encoder-made slate (VideoToolbox) with health still "Excellent / healthy", then the test pattern resumed from ~0:20 (where it cut away). Spliced slate verified on real YouTube for H.264 1080p.
+  - Found on the MacBook: port 8090 clash with the dashboard (fixed → 8095); simulated outage froze the encoder's event loop (test-only bug, fixed).
 - Next (the user):
-  1. MacBook one-machine test incl. both outage tests (`relay/README.md`).
+  1. ~~MacBook one-machine test~~ done.
   2. DigitalOcean droplet + DNS A record `relay` → droplet IP at wavspro.com's DNS, then `npm run relay:deploy -- <IP>` (`relay/deploy/README.md`).
   3. Real-world test: Wi-Fi off for 30 s (invisible) and 90 s (slate) while streaming.
 - The business website is **wavspro.com**; the relay is **`relay.wavspro.com`**. `wavsevents.com` in docs/HOSTING.md is only an example, NOT the user's domain.
