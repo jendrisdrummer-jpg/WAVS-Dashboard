@@ -1,7 +1,0 @@
-{
-  "name": "wavs-relay",
-  "private": true,
-  "description": "WAVS Relay: runs on the cloud server. No npm dependencies (Node built-ins + FFmpeg).",
-  "type": "module",
-  "engines": { "node": ">=18" }
-}

@@ -48,7 +48,6 @@ You don't need to edit a config file.
 | `/` | **Home**: what's on now and up next, the service clock, your dashboards, gear health and alerts. |
 | `/dashboards` or `/d/<name>` | **Dashboards.** Pick one from the drop-down in the header. Each screen remembers the last one it showed. |
 | `/greenroom` | The **mic board**: one tall column per mic with the person's name, photo, battery and a live RF/audio graph, plus **Picked up / On stage / Returned** buttons (`?handoff=1` keeps them on, `?view=cards` for the older card view). |
-| `/stream` | **Stream**: start and stop the WAVS encoder, watch the program, the venue upload and what viewers see (cloud relay), logs and settings. See `encoder/README.md`. |
 | `/rf` | Every receiver channel, plus a frequency plot that flags carriers spaced too closely. |
 | `/admin` | **Live service**: what's running now: its order of service (Planning Center, the ProPresenter playlist, or typed in) and who has which mic (tap a mic, then a person). |
 | `/people` | **People**: your team, hosts and guests with photos (faces kept in frame) and colours. |
@@ -130,7 +129,7 @@ Lobby TV or Campus 2. On phones, widgets stack into a single column.
 | Switcher | **Program / Preview** for any M/E, **Switcher overview** (every M/E with keyers, DSKs, aux outputs, stream/record), **Camera tally** (red on air, green preview, per M/E or all) |
 | Slides | **ProPresenter** (everything in one tile), or pick pieces: **ProPresenter timers** (all, chosen by name, or one **big timer**; red when over), **Video countdown** (time left on the playing video, e.g. a countdown or walk-in video), **Current slide** / **Next slide** (text, optional notes), **ProPresenter playlist**, **ProPresenter status** (screens, layers, recording, look), **Stage message** |
 | Audio & RF | **Mics & gear** in five looks (see below), **RF & batteries** table, **Frequency plot** |
-| Stream | **Live viewers** (total and per platform, peak, last-hour graph), **Stream comments** (YouTube + Facebook in one feed; questions and prayer requests highlighted; filter to just those), **Pinned comment** (big, for a host or confidence screen) |
+| Stream | **Live viewers** (total and per platform, peak, last-hour graph), **Stream comments** (YouTube + Facebook in one feed; questions and prayer requests highlighted; filter to just those), **Pinned comment** (big, for a host or confidence screen), **Stream (WAVS Encoder)** (read-only: on air / slate / going live, the program picture, the safety buffer, venue internet. Needs the separate WAVS Encoder app; set its computer's name in ⚙ if it runs on another Mac) |
 | Team | **Alerts**, **Notes** (shared live), **Checklist** (shared live, with sections and progress), **Text**, **Web page** (stream analytics, Resi, encoder status, Companion…) |
 
 **Sizing what's inside a widget.** Widgets that show one big thing fit their box: drag the corner and the contents grow or shrink with it. These are the clock, service clock, current item, timers, video countdown, current/next slide, live viewers, pinned comment, text and the service timeline. When small, they switch to a compact look (for example, a tiny timer shows only the time). Lists, feeds and tables (service plan, comments, playlist, RF, mic boards, notes) keep readable text and show more as they get bigger.

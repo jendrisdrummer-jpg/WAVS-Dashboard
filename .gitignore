@@ -4,13 +4,7 @@ data/*
 config/config.yaml
 .DS_Store
 
-# Encoder: secrets, recordings and machine reports never go to GitHub
-.env
-!.env.example
-encoder/recordings/
-encoder/hardware-report.txt
-encoder/outbox/
-encoder/run/
-relay/data/
-encoder/config.local.json
-relay/config.local.json
+# Left over on computers from when the streaming encoder lived in this repo (now the separate
+# WAVS Encoder app). Never commit them: .env files hold stream keys.
+encoder/
+relay/
