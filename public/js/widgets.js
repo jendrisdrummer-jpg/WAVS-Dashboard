@@ -610,6 +610,8 @@ export const WIDGETS = {
           const viewers = opts.viewers !== false && live.length ? `<div class="enc-line"><b class="mono">${live.reduce((n, s) => n + (s.viewers || 0), 0).toLocaleString()}</b> watching</div>` : '';
           setHTML(info, `
             ${buf != null && ['buffering', 'live', 'slate', 'stalled'].includes(r.state) ? `<div class="enc-bar ${r.bufferedSeconds < 10 && e.running ? 'warn' : ''}"><i style="width:${buf}%"></i></div><div class="enc-line muted">${Math.floor(r.bufferedSeconds)} s safety buffer of ${r.delaySeconds} s${r.slateSecondsTotal ? ` · slate shown ${Math.round(r.slateSecondsTotal)} s` : ''}</div>` : ''}
+            ${(r.platforms || []).length > 1 ? `<div class="enc-line">${r.platforms.map((x) => `<span class="${x.problem ? 'bad' : x.state === 'live' ? 'good' : x.state === 'slate' ? 'warn' : 'muted'}">${esc(x.label)} ${x.problem ? '✕' : x.state === 'live' ? '●' : x.state === 'slate' ? '◐' : '○'}</span>`).join(' &nbsp; ')}</div>` : ''}
+            ${(r.platforms || []).filter((x) => x.problem).map((x) => `<div class="enc-line bad">${esc(x.problem)}</div>`).join('')}
             ${net}${viewers}
             ${e.problem ? `<div class="enc-line bad">${esc(e.problem)}</div>` : ''}
             ${e.running && e.video ? `<div class="enc-line muted">${esc(e.video)} · ${esc(e.codec || '')}${e.kbps ? ` ${(e.kbps / 1000).toFixed(1)} Mb/s` : ''}${e.dropped ? ` · ${e.dropped} frames dropped` : ''}</div>` : ''}

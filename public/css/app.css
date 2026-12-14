@@ -1226,3 +1226,6 @@ body.as-lead .lead-only-hide { display: none !important; }
 .enc-line.good { color: var(--good); }
 .enc-line.warn { color: var(--serious); }
 .enc-line.bad { color: var(--critical); font-weight: 600; }
+.enc-line .good { color: var(--good); }
+.enc-line .warn { color: var(--serious); }
+.enc-line .bad { color: var(--critical); font-weight: 600; }
