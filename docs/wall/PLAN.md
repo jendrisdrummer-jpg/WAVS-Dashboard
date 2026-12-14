@@ -25,6 +25,18 @@
 | Dec 26 | **Go/no-go** | release-gatekeeper GO; `wall-v1.0.0` tagged; previous .dmg kept for rollback | final review |
 | Dec 27 | **Event** | | debrief Dec 28 |
 
+## Go / fallback decision points (added Dec 14, hardware test not yet done)
+M1 slipped: on Dec 14 nothing has run on the Mac Studio yet. To keep Dec 27 safe whatever happens:
+
+| By | Must have happened | If not |
+|---|---|---|
+| **Dec 18** | 60-minute Mac Studio list (HARDWARE-TESTS Stage B, "If you only have 60 minutes") done on the latest release; overnight soak started | Fixes for what it finds can't be tested before the freeze. Start preparing the fallback show in Resolume/ProVideoPlayer as the **main** plan |
+| **Dec 21** | P0 #26 and P1s #27, #28 closed on hardware; 8-hour soak passed with a real H.264 clip | WAVS Wall runs only as a backup at the event; Resolume/ProVideoPlayer is the main system |
+| **Dec 23** | Dress rehearsal on the real wall, including the timed switch to the fallback (Stage C) | Fallback is the main system |
+| **Dec 26** | release-gatekeeper GO | Fallback is the main system |
+
+The fallback show (background, logo, lyrics method, same VX400 output) should be built and saved on the Mac Studio regardless, by Dec 21.
+
 ## Work queue (Lead keeps this current)
 ### Now (M1)
 - [x] release-manager: get the GitHub .dmg build green (Dec 8, first run)
