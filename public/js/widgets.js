@@ -561,6 +561,74 @@ export const WIDGETS = {
     },
   },
 
+  encoder: {
+    title: 'Stream (WAVS Encoder)', icon: '🔴', category: 'Stream', size: { w: 3, h: 4 },
+    options: [
+      { key: 'host', label: 'Encoder computer (empty = this computer; or its name/IP, e.g. mac-studio.local)', type: 'text', placeholder: 'this computer' },
+      { key: 'preview', label: 'Show the program picture', type: 'checkbox', default: true },
+      { key: 'viewers', label: 'Show viewers watching now', type: 'checkbox', default: true },
+    ],
+    mount(body, opts) {
+      if (store.config.hosted) { setHTML(body, empty('Shows the WAVS Encoder at your venue: open this dashboard on the venue computer.')); return { update() {} }; }
+      const q = `host=${encodeURIComponent(opts.host || '')}`;
+      body.innerHTML = '<div class="enc"><div class="enc-top"></div><img class="enc-pic" alt="" hidden><div class="enc-info"></div></div>';
+      const top = body.querySelector('.enc-top');
+      const pic = body.querySelector('.enc-pic');
+      const info = body.querySelector('.enc-info');
+      let picOk = false;
+      pic.onload = () => { picOk = true; pic.hidden = false; };
+      pic.onerror = () => { picOk = false; pic.hidden = true; };
+      let data = null;
+      let picAt = 0;
+      let alive = true;
+      const inst = {
+        destroy() { alive = false; },
+        update() {
+          if (!data || data.error) {
+            pic.hidden = true;
+            setHTML(top, '');
+            return setHTML(info, empty(data ? `Can't see WAVS Encoder: ${esc(data.error)}` : 'Looking for WAVS Encoder…'));
+          }
+          const e = data.encoder || {};
+          const r = data.relay || {};
+          const up = data.upload;
+          const [cls, word] = r.state === 'slate' ? ['slate', 'BE RIGHT BACK slate']
+            : r.state === 'live' ? ['onair', e.running ? 'ON AIR' : 'ON AIR · ending']
+              : r.state === 'stalled' ? ['bad', 'STALLED']
+                : r.state === 'buffering' ? ['going', 'GOING LIVE']
+                  : e.phase === 'failed' ? ['bad', 'ENCODER PROBLEM']
+                    : e.running && e.sendTo === 'youtube' ? ['onair', 'LIVE (direct)']
+                      : e.running ? ['going', e.phase === 'draining' ? 'FINISHING' : 'RUNNING'] : ['off', 'OFF'];
+          setHTML(top, `<div class="enc-state ${cls}">${word}${e.running && e.startedAt ? `<small class="mono">${fmtDuration((Date.now() - e.startedAt) / 1000)}</small>` : ''}</div>`);
+          const showPic = opts.preview !== false && !!data.preview && e.running;
+          pic.hidden = !showPic || !picOk;
+          if (showPic && Date.now() - picAt > 2000) { picAt = Date.now(); pic.src = `/api/encoder-status/preview.jpg?${q}&t=${picAt}`; }
+          const buf = r.bufferedSeconds != null && r.delaySeconds ? Math.max(0, Math.min(100, (r.bufferedSeconds / r.delaySeconds) * 100)) : null;
+          const net = !up || !e.running ? '' : up.state === 'down' ? `<div class="enc-line bad">Venue internet DOWN (${esc(up.lastError || 'no connection')}) · ${up.waitingSeconds || 0} s saved</div>`
+            : up.state === 'catching-up' ? `<div class="enc-line warn">Catching up: ${up.waitingSeconds || 0} s to send</div>` : '<div class="enc-line good">Venue internet OK</div>';
+          const live = Object.values(store.state.streams || {}).filter((s) => s.live);
+          const viewers = opts.viewers !== false && live.length ? `<div class="enc-line"><b class="mono">${live.reduce((n, s) => n + (s.viewers || 0), 0).toLocaleString()}</b> watching</div>` : '';
+          setHTML(info, `
+            ${buf != null && ['buffering', 'live', 'slate', 'stalled'].includes(r.state) ? `<div class="enc-bar ${r.bufferedSeconds < 10 && e.running ? 'warn' : ''}"><i style="width:${buf}%"></i></div><div class="enc-line muted">${Math.floor(r.bufferedSeconds)} s safety buffer of ${r.delaySeconds} s${r.slateSecondsTotal ? ` · slate shown ${Math.round(r.slateSecondsTotal)} s` : ''}</div>` : ''}
+            ${(r.platforms || []).length > 1 ? `<div class="enc-line">${r.platforms.map((x) => `<span class="${x.problem ? 'bad' : x.state === 'live' ? 'good' : x.state === 'slate' ? 'warn' : 'muted'}">${esc(x.label)} ${x.problem ? '✕' : x.state === 'live' ? '●' : x.state === 'slate' ? '◐' : '○'}</span>`).join(' &nbsp; ')}</div>` : ''}
+            ${(r.platforms || []).filter((x) => x.problem).map((x) => `<div class="enc-line bad">${esc(x.problem)}</div>`).join('')}
+            ${net}${viewers}
+            ${e.problem ? `<div class="enc-line bad">${esc(e.problem)}</div>` : ''}
+            ${e.running && e.video ? `<div class="enc-line muted">${esc(e.video)} · ${esc(e.codec || '')}${e.kbps ? ` ${(e.kbps / 1000).toFixed(1)} Mb/s` : ''}${e.dropped ? ` · ${e.dropped} frames dropped` : ''}</div>` : ''}
+            ${r.reachable === false && r.error && e.running ? `<div class="enc-line warn">Relay: ${esc(r.error)}</div>` : ''}`);
+        },
+      };
+      const poll = async () => {
+        try { data = await (await fetch(`/api/encoder-status?${q}`)).json(); } catch { data = { error: 'the dashboard is reconnecting' }; }
+        if (!alive) return;
+        inst.update();
+        setTimeout(poll, 2000);
+      };
+      poll();
+      return inst;
+    },
+  },
+
   comments: {
     title: 'Stream comments', icon: '💬', category: 'Stream', size: { w: 4, h: 6 },
     fit: (o) => o.filter === 'pinned', // the big pinned comment fills its box; the feed shows more comments instead

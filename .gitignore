@@ -3,3 +3,8 @@ data/*
 !data/.gitkeep
 config/config.yaml
 .DS_Store
+
+# Left over on computers from when the streaming encoder lived in this repo (now the separate
+# WAVS Encoder app). Never commit them: .env files hold stream keys.
+encoder/
+relay/

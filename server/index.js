@@ -306,7 +306,7 @@ app.use((req, res, next) => {
 app.use((req, res, next) => (STATION && req.method === 'POST' && req.path === '/api/orgs' ? res.status(400).json({ error: `Create organizations on the website (${STATION.url}); they show up here by themselves.` }) : next()));
 
 // The website: things that only make sense on a computer at the venue.
-const HOST_ONLY = /^\/api\/(system|remote|comms\/remote|auth\/require-login|pin\/check)(\/|$)/;
+const HOST_ONLY = /^\/api\/(system|encoder-status|remote|comms\/remote|auth\/require-login|pin\/check)(\/|$)/;
 app.use((req, res, next) => (HOSTED && HOST_ONLY.test(req.path) ? res.status(404).json({ error: 'Not available on the website' }) : next()));
 
 const images = /^image\/(jpeg|png|webp|gif|heic|heif|svg\+xml)$/;
@@ -964,6 +964,39 @@ app.get('/api/comms/qr.svg', wrap(async (req, res) => {
   if (!/^https?:\/\/[^\s]{1,200}$/.test(url)) throw new Error('Bad URL');
   res.type('image/svg+xml').send(await QRCode.toString(url, { type: 'svg', margin: 1, color: { dark: '#000000', light: '#ffffff' } }));
 }));
+
+// ---- WAVS Encoder (the separate encoder app): its status, read-only, for the Stream widget.
+// The browser can't ask the encoder directly (another address), so this computer asks for it.
+// Only GET /api/status and /api/preview.jpg on port 8097 are ever requested: nothing can be changed.
+const encoderCache = new Map();
+const encoderAddr = (q) => {
+  const host = String(q || '').trim() || '127.0.0.1';
+  if (!/^[A-Za-z0-9.-]{1,100}$/.test(host)) throw new Error('Bad encoder address');
+  return `http://${host}:8097`;
+};
+app.get('/api/encoder-status', need('open'), wrap(async (req, res) => {
+  const base = encoderAddr(req.query.host);
+  const hit = encoderCache.get(base);
+  if (hit && Date.now() - hit.at < 1500) return res.json(hit.data);
+  let data;
+  try {
+    const r = await fetch(`${base}/api/status`, { signal: AbortSignal.timeout(3000) });
+    data = r.ok ? await r.json() : { error: `it answered ${r.status}` };
+    if (!data.error && data.app !== 'wavs-encoder') data = { error: 'something else answered at that address' };
+  } catch (e) {
+    const code = e.cause?.code || (e.name === 'TimeoutError' ? 'TIMEOUT' : '');
+    data = { error: { ECONNREFUSED: 'WAVS Encoder is not open on that computer', ENOTFOUND: 'no computer with that name', TIMEOUT: 'no answer', EHOSTUNREACH: 'that computer is not reachable' }[code] || e.message };
+  }
+  encoderCache.set(base, { at: Date.now(), data });
+  res.json(data);
+}));
+app.get('/api/encoder-status/preview.jpg', need('open'), async (req, res) => {
+  try {
+    const r = await fetch(`${encoderAddr(req.query.host)}/api/preview.jpg`, { signal: AbortSignal.timeout(3000) });
+    if (!r.ok) return res.status(404).end();
+    res.set('cache-control', 'no-store').type('image/jpeg').send(Buffer.from(await r.arrayBuffer()));
+  } catch { res.status(404).end(); }
+});
 
 // ---- pages & static files
 const pub = path.join(ROOT, 'public');
