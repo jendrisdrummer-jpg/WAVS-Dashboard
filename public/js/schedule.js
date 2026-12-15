@@ -217,7 +217,7 @@ function editService(item, { template = false, eventId = null, fromServiceId = n
     </div>
     <div class="sch-dlg-btns">
       ${!template && item ? '<button type="button" class="btn small" data-repeat>↻ Repeat weekly</button>' : '<span></span>'}
-      <span><button value="cancel" class="btn" formnovalidate>Cancel</button> <button value="save" class="btn primary">Save</button></span>
+      <span><button type="button" value="cancel" class="btn">Cancel</button> <button value="save" class="btn primary">Save</button></span>
     </div>
   </form>`;
   document.body.append(dlg);
@@ -289,5 +289,7 @@ function editService(item, { template = false, eventId = null, fromServiceId = n
     } catch (err) { toast(err.message, true); }
   });
   dlg.onclose = () => dlg.remove();
+  // Cancel isn't a submit button, so Enter in a field saves (like the other dialogs).
+  dlg.querySelector('button[value=cancel]').onclick = () => dlg.close('cancel');
   dlg.showModal();
 }

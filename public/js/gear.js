@@ -128,6 +128,8 @@ function openDialog(kind, index) {
   dlg.showModal();
 }
 
+// Cancel isn't a submit button, so Enter in a field saves (like the other dialogs).
+dlg.querySelector('button[value=cancel]').onclick = () => dlg.close('cancel');
 document.getElementById('dev-testbtn').onclick = () => runTest(editing.kind, readForm(editing.kind, fields, editing.existing), testOut);
 
 dlg.addEventListener('close', async () => {
