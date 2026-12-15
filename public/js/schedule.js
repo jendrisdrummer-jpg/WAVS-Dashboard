@@ -46,7 +46,7 @@ function render() {
       <div class="sch-when"><b>${fmtTime(s.start)}</b>${s.state === 'live' ? '<span class="chip live">LIVE</span>' : s.state === 'done' ? '<span class="chip">Done</span>' : ''}</div>
       <div class="sch-what">
         <b>${esc(s.name)}</b>
-        <small class="muted">${s.eventId ? `<span class="chip on">${esc(eventName(s.eventId))}</span> ` : ''}${s.templateId ? '<span class="chip" title="From a repeating service">↻</span> ' : ''}${s.noAuto && s.state === 'planned' ? '<span class="chip" title="It won\'t go live by itself (it was undone, or added after its start time). Use Go live or Next service.">manual</span> ' : ''}${micCount(s.mics)} mics · ${planLabel(s.plan)}</small>
+        <small class="muted">${s.eventId ? `<span class="chip on">${esc(eventName(s.eventId))}</span> ` : ''}${s.templateId ? '<span class="chip" title="From a repeating service">↻</span> ' : ''}${s.noAuto && s.state === 'planned' ? '<span class="chip" title="It won\'t go live by itself (it was undone, or added after its start time). Use Go live or Next service.">manual</span> ' : ''}${micCount(s.mics)} mics · ${planLabel(s.plan, store.service.missingPlans || [])}</small>
         ${prev && s.state === 'planned' && changes.length ? `<details class="sch-chg"><summary>${changes.length} mic change${changes.length === 1 ? '' : 's'} from ${esc(prev.name)}</summary>${changesHtml(changes)}</details>` : ''}
       </div>
       <div class="sch-btns">
@@ -196,7 +196,7 @@ function editService(item, { template = false, eventId = null, fromServiceId = n
           <option value="pco" ${plan.source === 'pco' ? 'selected' : ''} ${upcomingPco.length || plan.source === 'pco' ? '' : 'disabled'}>Planning Center plan${upcomingPco.length ? '' : ' (connect it in Settings)'}</option>
         </select>
         <textarea name="text" rows="7" placeholder="# Pre-service&#10;10:00 Walk-in loop&#10;# Worship&#10;song 4:30 Goodness Of God&#10;35m Message" data-for="manual">${esc(plan.text || '')}</textarea>
-        <select name="pco" data-for="pco">${plan.source === 'pco' && !upcomingPco.some((u) => u.id === plan.planId) ? `<option value="${esc(plan.serviceTypeId)}|${esc(plan.planId)}" selected>${esc(plan.pcoTitle || 'Chosen plan')}</option>` : ''}
+        <select name="pco" data-for="pco">${plan.source === 'pco' && !upcomingPco.some((u) => u.id === plan.planId) ? `<option value="${esc(plan.serviceTypeId)}|${esc(plan.planId)}" selected>${esc(plan.pcoTitle || 'Chosen plan')}${(store.service.missingPlans || []).includes(String(plan.planId)) ? ' (deleted in Planning Center: pick its new plan)' : ''}</option>` : ''}
           ${upcomingPco.map((u) => `<option value="${esc(u.serviceTypeId)}|${esc(u.id)}" data-title="${esc(u.title)}" ${u.id === plan.planId ? 'selected' : ''}>${esc(u.serviceTypeName)}: ${esc(u.title)} (${esc(u.dates || '')})</option>`).join('')}</select>
         <label>ProPresenter playlist for this service <small class="muted">(optional)</small>
           <input type="text" name="playlist" maxlength="120" value="${esc(plan.playlist || '')}" placeholder="Leave empty to follow whichever playlist is open">

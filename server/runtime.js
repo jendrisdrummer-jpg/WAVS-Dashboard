@@ -54,6 +54,10 @@ export class Runtime extends EventEmitter {
     this.comms = new Comms(place, { checkPin: (pin) => !accounts() && checkPin(settings.security.adminPin, pin), orgName: settings.org.name });
     this.streams = new Streams(settings.streams || [], this.hub);
     this.schedule = new Schedule(place);
+    // Planning Center plans that scheduled services (not yet done) use, to warn when one is deleted.
+    this.service.scheduledPlans = () => this.schedule.data.services
+      .filter((s) => s.state !== 'done' && s.plan?.source === 'pco' && s.plan.planId)
+      .map((s) => ({ serviceTypeId: s.plan.serviceTypeId, planId: s.plan.planId }));
     this.alerts = [];
     this.buildDevices();
   }

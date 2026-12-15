@@ -29,6 +29,10 @@ export class ServiceManager extends EventEmitter {
     this.saved = { ...this.saved, ...(this.docs.get(this.key) || {}) };
     this.plan = null;
     this.upcoming = [];
+    // Planning Center plans found deleted (or moved), by id; the Schedule page warns about them.
+    this.missingPlans = new Set();
+    // The plans scheduled services use ([{ serviceTypeId, planId }]); Runtime sets it.
+    this.scheduledPlans = () => [];
     this.pcoStatus = { configured: Boolean(pco), ok: null, error: null, lastSync: null };
   }
 
@@ -67,6 +71,7 @@ export class ServiceManager extends EventEmitter {
       current: this.saved.current,
       actuals: this.saved.actuals,
       upcoming: this.upcoming,
+      missingPlans: [...this.missingPlans],
       pco: this.pcoStatus,
       followProPresenter: this.cfg.followProPresenter,
       links: this.saved.links?.[this.planKey()] || {},
@@ -203,18 +208,54 @@ export class ServiceManager extends EventEmitter {
   async refreshUpcoming() {
     try {
       this.upcoming = await this.pco.upcomingPlans();
+      await this.checkScheduledPlans();
+      if (this.pcoStatus.error && this.saved.source === 'pco' && this.isMissing(this.saved.planId)) return this.emitState(); // keep "plan deleted"
       this.pcoStatus = { ...this.pcoStatus, ok: true, error: null, lastSync: new Date().toISOString() };
       this.emitState();
     } catch (e) { this.pcoError(e); }
   }
 
+  isMissing(planId) { return Boolean(planId) && this.missingPlans.has(String(planId)); }
+
+  /**
+   * Are the plans the schedule uses still there? Plans in the upcoming list are; the rest are
+   * asked about one by one (a handful at most), so a deleted plan shows up on the Schedule page
+   * before its service goes live.
+   */
+  async checkScheduledPlans() {
+    const listed = new Set(this.upcoming.map((u) => String(u.id)));
+    const seen = new Set();
+    const missing = new Set();
+    for (const { serviceTypeId, planId } of this.scheduledPlans()) {
+      const id = String(planId || '');
+      if (!id || !serviceTypeId || listed.has(id) || seen.has(id)) continue;
+      seen.add(id);
+      if (!(await this.pco.planExists(serviceTypeId, id))) missing.add(id);
+    }
+    // The plan in use is checked by reloadPco; keep what it found.
+    if (this.saved.source === 'pco' && this.isMissing(this.saved.planId) && !listed.has(String(this.saved.planId))) missing.add(String(this.saved.planId));
+    this.missingPlans = missing;
+  }
+
   async reloadPco() {
     if (this.saved.source !== 'pco' || !this.pco) return;
+    const { planId } = this.saved;
     try {
-      this.plan = await this.pco.loadPlan(this.saved.serviceTypeId, this.saved.planId);
+      const plan = await this.pco.loadPlan(this.saved.serviceTypeId, planId);
+      if (this.saved.planId !== planId) return; // another plan was chosen meanwhile
+      this.plan = plan;
+      this.missingPlans.delete(String(planId));
       this.pcoStatus = { ...this.pcoStatus, ok: true, error: null, lastSync: new Date().toISOString() };
       this.emitState();
-    } catch (e) { this.pcoError(e); }
+    } catch (e) {
+      if (this.saved.planId !== planId) return;
+      if (e.gone) {
+        // Don't keep showing whatever plan was loaded before as if it were this one.
+        this.plan = null;
+        this.missingPlans.add(String(planId));
+      }
+      this.pcoError(e);
+    }
   }
 
   async selectPco(serviceTypeId, planId, { keepProgress = false } = {}) {
@@ -250,7 +291,7 @@ export class ServiceManager extends EventEmitter {
   }
 
   async pollLive() {
-    if (this.saved.source !== 'pco' || !this.saved.planId) return;
+    if (this.saved.source !== 'pco' || !this.saved.planId || this.isMissing(this.saved.planId)) return;
     try {
       const live = await this.pco.live(this.saved.serviceTypeId, this.saved.planId);
       if (!live) return;

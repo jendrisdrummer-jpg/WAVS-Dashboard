@@ -15,6 +15,12 @@
  */
 const BASE = 'https://api.planningcenteronline.com/services/v2';
 
+/** The plan was deleted in Planning Center (or moved to another service type). */
+export const planGone = () => Object.assign(
+  new Error('This Planning Center plan was deleted or moved. Click Use on its new plan below, and on the Schedule page pick the new plan for each service that still uses the old one.'),
+  { gone: true },
+);
+
 export class PlanningCenter {
   constructor(cfg) {
     this.cfg = { serviceTypes: [], ...cfg };
@@ -37,7 +43,7 @@ export class PlanningCenter {
         continue;
       }
       if (res.status === 401) throw new Error('Planning Center rejected the token (check appId / secret)');
-      if (!res.ok) throw new Error(`Planning Center ${res.status} on ${path.split('?')[0]}`);
+      if (!res.ok) throw Object.assign(new Error(`Planning Center ${res.status} on ${path.split('?')[0]}`), { status: res.status });
       return res.json();
     }
     throw new Error('Planning Center rate limit');
@@ -81,7 +87,12 @@ export class PlanningCenter {
       this.get(base),
       this.get(`${base}/items?per_page=200`),
       this.get(`${base}/plan_times?per_page=50`),
-    ]);
+    ]).catch(async (e) => {
+      // Any part missing: say whether the plan itself is gone (deleted, or moved to another
+      // service type), rather than "404 on /…/plan_times".
+      if (e.status === 404 && !(await this.planExists(serviceTypeId, planId))) throw planGone();
+      throw e;
+    });
     return {
       title: plan.data.attributes.title || null,
       seriesTitle: plan.data.attributes.series_title || null,
@@ -104,6 +115,17 @@ export class PlanningCenter {
   }
 
   /** Current item according to Services LIVE, or null when nobody is running LIVE. */
+  /** Does this plan still exist? (false: deleted, or moved to another service type) */
+  async planExists(serviceTypeId, planId) {
+    try {
+      await this.get(`/service_types/${serviceTypeId}/plans/${planId}`);
+      return true;
+    } catch (e) {
+      if (e.status === 404) return false;
+      throw e;
+    }
+  }
+
   async live(serviceTypeId, planId) {
     const r = await this.get(`/service_types/${serviceTypeId}/plans/${planId}/live?include=items,current_item_time`);
     const timeId = r.data?.relationships?.current_item_time?.data?.id;

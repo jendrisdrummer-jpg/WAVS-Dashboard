@@ -58,10 +58,14 @@ export function changesHtml(changes, { max = 12 } = {}) {
   return `<div class="chgs">${rows}${changes.length > max ? `<div class="muted small">+${changes.length - max} more</div>` : ''}</div>`;
 }
 
-export function planLabel(plan = {}) {
+/** missing: ids of Planning Center plans found deleted (store.service.missingPlans). */
+export function planLabel(plan = {}, missing = []) {
   const pl = plan.playlist ? ` · ProPresenter playlist “${esc(plan.playlist)}”` : '';
   if (plan.source === 'manual') return `Typed order of service (${(plan.text || '').split('\n').filter((l) => l.trim()).length} lines)${pl}`;
   if (plan.source === 'propresenter') return `Follows the ProPresenter playlist${plan.playlist ? ` “${esc(plan.playlist)}”` : ''}`;
+  if (plan.source === 'pco' && missing.includes(String(plan.planId))) {
+    return `<span class="chip bad" title="This plan was deleted or moved in Planning Center. Edit the service and pick its new plan.">⚠ Planning Center plan deleted</span> ${esc(plan.pcoTitle || 'plan')}: edit and pick its new plan${pl}`;
+  }
   if (plan.source === 'pco') return `Planning Center: ${esc(plan.pcoTitle || 'plan')}${pl}`;
   return `Keeps the order of service that's loaded${pl}`;
 }
