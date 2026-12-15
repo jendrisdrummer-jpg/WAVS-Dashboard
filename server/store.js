@@ -50,6 +50,7 @@ export class GreenroomStore extends EventEmitter {
   updatePerson(id, fields) {
     const p = this.person(id);
     if (!p) throw new Error('Person not found');
+    if (typeof fields.name === 'string' && !fields.name.trim()) throw new Error('Name is required');
     for (const k of ['name', 'role', 'notes']) if (typeof fields[k] === 'string') p[k] = fields[k].trim();
     if (typeof fields.color === 'string') p.color = cleanColor(fields.color);
     if (fields.photo !== undefined) {
