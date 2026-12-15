@@ -50,14 +50,16 @@ export async function start({ page }) {
     location.replace(store.config.auth?.user ? '/' : `/login?next=${encodeURIComponent(location.pathname)}`);
     await new Promise(() => {});
   }
-  // A new organization goes through the setup wizard first (only admins can run it).
-  if (!store.config.setupComplete && can('admin') && !['welcome', 'settings', 'gear'].includes(page) && !location.pathname.startsWith('/tv/')) {
+  // A new organization goes through the setup wizard first (only admins can run it). Not TVs and
+  // kiosk screens: they keep showing their dashboard (and stay in kiosk mode).
+  const kiosk = new URLSearchParams(location.search).get('kiosk') === '1' || location.pathname.startsWith('/tv/');
+  if (!store.config.setupComplete && can('admin') && !['welcome', 'settings', 'gear'].includes(page) && !kiosk) {
     location.replace('/welcome');
     await new Promise(() => {});
   }
   applyTheme(store.config);
   // ?kiosk=1 (and TV links, /tv/...) hide the header (TVs, confidence monitors); alerts stay visible.
-  if (new URLSearchParams(location.search).get('kiosk') === '1' || location.pathname.startsWith('/tv/')) document.body.classList.add('kiosk');
+  if (kiosk) document.body.classList.add('kiosk');
   renderHeader(page);
   watchFaces();
   connect();
@@ -310,6 +312,7 @@ function renderHeader(page) {
     if (e.target.closest('[data-org-add]')) {
       const name = await askText('Name', '', { title: 'New organization', ok: 'Add' });
       if (!name?.trim()) return;
+      if (!cfg.hosted && !await confirmBox(`Every screen will change to ${name.trim()}, which starts with no gear or people and needs setting up. You can switch back from this menu.`, { title: `Add and switch to ${name.trim()}?`, ok: 'Add and switch', danger: false })) return;
       try { await api('POST', '/api/orgs', { name: name.trim() }); if (cfg.hosted) location.replace('/welcome'); } catch (err) { toast(err.message, true); }
     }
   });
@@ -574,16 +577,13 @@ export function applyMeters(root = document) {
 
 // ---------------------------------------------------------------- API (with optional admin PIN)
 
-export async function api(method, url, body) {
-  const headers = {};
+/**
+ * fetch() with the admin PIN (asks for it when needed) and the sign-in redirect. Resolves to the
+ * raw response, for calls that don't send or get JSON (backup files).
+ */
+export async function apiFetch(url, { method = 'GET', headers = {}, body } = {}) {
   const pin = localStorage.getItem('wavs-pin');
-  if (pin) headers['x-admin-pin'] = pin;
-  let payload = body;
-  if (body && !(body instanceof FormData)) {
-    headers['content-type'] = 'application/json';
-    payload = JSON.stringify(body);
-  }
-  const res = await fetch(url, { method, headers, body: payload });
+  const res = await fetch(url, { method, headers: pin ? { ...headers, 'x-admin-pin': pin } : headers, body });
   if (res.status === 401 && store.config?.auth?.enabled) {
     location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`;
     await new Promise(() => {});
@@ -592,8 +592,14 @@ export async function api(method, url, body) {
     const entered = await askText('Admin PIN', '', { title: 'This needs the admin PIN', type: 'password' });
     if (entered == null) throw new Error('PIN required');
     localStorage.setItem('wavs-pin', entered);
-    return api(method, url, body);
+    return apiFetch(url, { method, headers, body });
   }
+  return res;
+}
+
+export async function api(method, url, body) {
+  const json = body && !(body instanceof FormData);
+  const res = await apiFetch(url, { method, headers: json ? { 'content-type': 'application/json' } : {}, body: json ? JSON.stringify(body) : body });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
   return data;
@@ -622,11 +628,13 @@ export function ask({ title, message = '', fields = [], ok = 'Save', danger = fa
       ${title ? `<h3>${esc(title)}</h3>` : ''}
       ${message ? `<p class="ask-msg">${esc(message)}</p>` : ''}
       ${fields.length ? `<div class="dlg-fields">${fields.map(field).join('')}</div>` : ''}
-      <div class="ask-btns"><button value="cancel" class="btn" formnovalidate>Cancel</button><button value="ok" class="btn ${danger ? 'danger-fill' : 'primary'}">${esc(ok)}</button></div>
+      <div class="ask-btns"><button type="button" value="cancel" class="btn">Cancel</button><button value="ok" class="btn ${danger ? 'danger-fill' : 'primary'}">${esc(ok)}</button></div>
     </form>`;
     document.body.append(dlg);
     const form = dlg.querySelector('form');
     let result = null;
+    // Cancel isn't a submit button, so Enter in a field submits with OK (the form's first submit button).
+    form.querySelector('[value=cancel]').onclick = () => dlg.close('cancel');
     form.addEventListener('submit', (e) => {
       if (e.submitter?.value !== 'ok') return;
       result = Object.fromEntries(fields.map((f) => [f.name, form.elements[f.name].value]));

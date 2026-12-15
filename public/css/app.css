@@ -454,6 +454,11 @@ body.editing .wbody { pointer-events: none; }
   .palette { position: fixed; inset: auto 0 0 0; width: auto; height: 40vh; z-index: 30; border-right: 0; border-top: 1px solid var(--line); }
   .db-main { display: block; overflow: auto; }
 }
+/* Phones: the edit controls wrap onto more lines, and the palette sits above the bottom bar. */
+@media (max-width: 700px) {
+  .slot { flex-wrap: wrap; }
+  .palette { bottom: calc(62px + env(safe-area-inset-bottom)); }
+}
 
 /* setup: service plan */
 .plan-setup { display: grid; gap: 18px; }

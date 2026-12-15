@@ -141,7 +141,7 @@ function render() {
     </div>`);
 
   setHTML(document.getElementById('dashes'), store.dashboards.map((d) => `<a class="htile" href="/d/${encodeURIComponent(d.slug)}">${icon('grid', 'ic htile-ic')}<b>${esc(d.name)}</b><small>${d.widgets.length} widgets</small></a>`).join('')
-    + `<a class="htile add" href="/dashboards?new=1">${icon('plus', 'ic htile-ic')}<b>New dashboard</b><small>Build one for a role or screen</small></a>`);
+    + (can('producer') ? `<a class="htile add" href="/dashboards?new=1">${icon('plus', 'ic htile-ic')}<b>New dashboard</b><small>Build one for a role or screen</small></a>` : ''));
 
   setHTML(document.getElementById('gear'), gearSummary());
   setHTML(document.getElementById('alerts'), alertChips(store.alerts, { empty: '<div class="w-empty ok">✓ All clear</div>' }));

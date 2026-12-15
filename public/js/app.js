@@ -1,5 +1,5 @@
 // Dashboard page: shows one saved dashboard (a grid of widgets) and lets you build / edit them.
-import { start, store, onRender, onMeters, esc, api, toast, uid, confirmBox, askText } from './common.js';
+import { start, store, onRender, onMeters, esc, api, toast, uid, confirmBox, askText, can } from './common.js';
 import { WIDGETS, CATEGORIES } from './widgets.js';
 
 await start({ page: 'dash' });
@@ -13,6 +13,8 @@ const narrow = () => window.innerWidth < 800;
 let current = null; // the dashboard object being shown
 let builtFrom = ''; // JSON of the layout currently on screen (to spot remote changes)
 let editing = false;
+let editBase = ''; // when editing: the saved dashboard the edit started from
+let editLayout = ''; // ... and the layout on screen then (to spot unsaved changes)
 const live = new Map(); // widget id -> { def, widget, el, inst }
 
 // ---------------------------------------------------------------- choose a dashboard
@@ -25,6 +27,7 @@ const tvDash = tv && decodeURIComponent(tv[2]);
 
 /** Full-screen note on a TV when its dashboard can't be shown right now. */
 function tvNotice(title, detail) {
+  for (const w of live.values()) w.inst?.destroy?.();
   live.clear();
   document.querySelector('.db-main').innerHTML = `<div class="tv-wait"><div><h1>${esc(title)}</h1><p>${esc(detail)}</p></div></div>`;
 }
@@ -206,6 +209,8 @@ gridEl.addEventListener('click', (e) => {
 
 const dlg = document.getElementById('settings');
 const fieldsEl = document.getElementById('settings-fields');
+// Cancel isn't a submit button, so Enter in a field applies (like the Apply button).
+document.getElementById('settings-cancel').onclick = () => dlg.close('cancel');
 
 function field(f, v) {
   const id = `f-${f.key}`;
@@ -282,6 +287,12 @@ palette.addEventListener('click', (e) => {
 });
 
 function setEditing(on) {
+  // Edit a copy, so Rename / Rows / Content size are undone by Cancel (the saved one stays as it was).
+  if (on && !editing) {
+    editBase = JSON.stringify(current);
+    current = structuredClone(current);
+    editLayout = JSON.stringify(layout());
+  }
   editing = on;
   document.body.classList.toggle('editing', on);
   palette.classList.toggle('hidden', !on);
@@ -290,14 +301,25 @@ function setEditing(on) {
   setTimeout(fitRows);
 }
 
-async function save() {
+/** What Save stores: the widgets where they are now, plus the dashboard's name, rows and size. */
+function layout() {
   const pos = new Map(grid.save(false).map((n) => [String(n.id), n]));
   const widgets = [...live.values()].map(({ def }) => {
     const n = pos.get(def.id) || {};
     return { ...def, x: n.x ?? 0, y: n.y ?? 0, w: n.w ?? def.w, h: n.h ?? def.h };
   });
+  return { widgets, rows: current.rows, scale: current.scale || 100, name: current.name };
+}
+
+const unsaved = () => editing && JSON.stringify(layout()) !== editLayout;
+
+async function save() {
+  // Someone else saved this dashboard while we were editing: Save replaces their version.
+  const fresh = store.dashboards.find((d) => d.id === current.id);
+  if (fresh && JSON.stringify(fresh) !== editBase
+    && !await confirmBox(`Someone else saved “${fresh.name}” while you were editing. Saving replaces their changes with yours.`, { title: 'Save anyway?', ok: 'Save anyway', danger: true })) return;
   try {
-    current = await api('PUT', `/api/dashboards/${current.id}`, { widgets, rows: current.rows, scale: current.scale || 100, name: current.name });
+    current = await api('PUT', `/api/dashboards/${current.id}`, layout());
     builtFrom = JSON.stringify(current);
     setEditing(false);
     toast('Dashboard saved');
@@ -308,7 +330,7 @@ async function save() {
 
 function renderHeader() {
   slot.innerHTML = `<select id="dash-pick" class="dash-pick" aria-label="Dashboard" ${editing ? 'disabled' : ''}>
-      ${store.dashboards.map((d) => `<option value="${d.id}" ${d.id === current?.id ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}
+      ${store.dashboards.map((d) => `<option value="${d.id}" ${d.id === current?.id ? 'selected' : ''}>${esc(d.id === current?.id ? current.name : d.name)}</option>`).join('')}
     </select>`;
   slotRight.innerHTML = editing
     ? `<label class="small muted">Rows <input id="rows" type="number" min="4" max="40" value="${current.rows || 12}" style="width:56px"></label>
@@ -320,8 +342,9 @@ function renderHeader() {
        <button class="btn small danger" id="del">Delete</button>
        <button class="btn small" id="cancel">Cancel</button>
        <button class="btn small primary" id="save">Save</button>`
-    : `<button class="btn small" id="edit" title="Add, move and resize widgets">✎ Edit</button>
-       <button class="btn small" id="tvlink" title="Copy a link for a TV or sign player (e.g. AbleSign on a Fire TV) that always shows this dashboard">📺 TV link</button>
+    // Changing dashboards (and TV links, which carry a key on the website) needs producer access.
+    : `${can('producer') ? `<button class="btn small" id="edit" title="Add, move and resize widgets">✎ Edit</button>
+       <button class="btn small" id="tvlink" title="Copy a link for a TV or sign player (e.g. AbleSign on a Fire TV) that always shows this dashboard">📺 TV link</button>` : ''}
        <button class="btn small" id="kiosk" title="Full screen without the header (for TVs)">⛶</button>`;
   slot.querySelector('#dash-pick').onchange = (e) => go(store.dashboards.find((d) => d.id === e.target.value));
   const on = (id, fn) => { const el = slotRight.querySelector(`#${id}`); if (el) el.onclick = fn; };
@@ -332,7 +355,7 @@ function renderHeader() {
   });
   on('kiosk', () => { const u = new URL(location.href); u.searchParams.set('kiosk', '1'); location.href = u; });
   on('save', save);
-  on('cancel', () => { setEditing(false); current = store.dashboards.find((d) => d.id === current.id) || current; build(); });
+  on('cancel', () => { current = store.dashboards.find((d) => d.id === current.id) || current; setEditing(false); build(); });
   on('rename', async () => {
     const name = await askText('Dashboard name', current.name);
     if (name?.trim()) { current.name = name.trim(); renderHeader(); toast('Name changes when you Save'); }
@@ -354,6 +377,7 @@ function renderHeader() {
 }
 
 async function createDashboard(name, copyFrom) {
+  if (unsaved() && !await confirmBox(`Your changes to “${current.name}” aren't saved yet. They'll be lost.`, { title: 'Discard your changes?', ok: 'Discard', danger: true })) return;
   const n = await askText('Name for the new dashboard (e.g. "Camera Ops", "Lobby TV")', name);
   if (!n?.trim()) return;
   try {
@@ -393,5 +417,12 @@ if (tv && store.config.orgId !== tvOrg) {
 } else if (tv && !pickDashboard()) {
   tvNotice('This dashboard was deleted', 'Copy a new TV link from the dashboard you want on this screen.');
 } else go(pickDashboard());
-// From Home → "New dashboard"
-if (new URLSearchParams(location.search).has('new')) createDashboard('New dashboard');
+// From Home → "New dashboard". Take ?new=1 out of the address first, so a reload (or a bookmark)
+// doesn't ask again.
+const params = new URLSearchParams(location.search);
+if (params.has('new')) {
+  params.delete('new');
+  const q = params.toString();
+  history.replaceState(null, '', `${location.pathname}${q ? `?${q}` : ''}`);
+  if (can('producer')) createDashboard('New dashboard');
+}
