@@ -64,10 +64,15 @@ export function buildTile(cfg) {
   return tile;
 }
 
-function setStatus(el, html) {
+/**
+ * The note over a tile with no picture. Dashboards and TVs show a plain message; the technical
+ * reason (device error, stream address) is only a tooltip for whoever is setting it up.
+ */
+function setStatus(el, html, detail = '') {
   const s = el.querySelector('.status');
   s.classList.toggle('hidden', !html);
   if (html) s.innerHTML = html;
+  s.title = detail;
 }
 
 function toggleFullscreen(el) {
@@ -102,7 +107,7 @@ const TYPES = {
 
     async function open() {
       if (!navigator.mediaDevices?.getUserMedia) {
-        setStatus(el, 'Capture needs http://localhost or https<small>Open the dashboard on the computer with the capture card, or serve over HTTPS.</small>');
+        setStatus(el, 'Camera feed not available on this screen', 'Capture needs http://localhost or https. Open the dashboard on the computer with the capture card, or serve over HTTPS.');
         return;
       }
       try {
@@ -116,7 +121,7 @@ const TYPES = {
           || null;
         picker.innerHTML = `<option value="">Select device…</option>${devices.map((d) => `<option value="${esc(d.deviceId)}" ${want?.deviceId === d.deviceId ? 'selected' : ''}>${esc(d.label || 'Camera')}</option>`).join('')}`;
         stream.getTracks().forEach((t) => t.stop());
-        if (!want) { setStatus(el, `No device matching “${esc(cfg.device || '')}”<small>Hover and pick one from the list.</small>`); stream = null; return; }
+        if (!want) { setStatus(el, `Camera feed not connected${cfg.readonly ? '' : '<small>Hover and pick the capture device from the list.</small>'}`, `No device matching “${cfg.device || ''}”`); stream = null; return; }
         stream = await navigator.mediaDevices.getUserMedia({
           video: { deviceId: { exact: want.deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } },
           // `audio: true` in config also opens the default audio input, e.g. the capture card's embedded audio.
@@ -124,9 +129,9 @@ const TYPES = {
         });
         if (life.stopped()) { stream.getTracks().forEach((t) => t.stop()); return; }
         v.srcObject = stream;
-        stream.getVideoTracks()[0].onended = () => { setStatus(el, 'Device disconnected'); life.later(open, 3000); };
+        stream.getVideoTracks()[0].onended = () => { setStatus(el, 'Camera feed lost – reconnecting…', 'Capture device disconnected'); life.later(open, 3000); };
       } catch (e) {
-        setStatus(el, `Can't open capture device<small>${esc(e.message)}</small>`);
+        setStatus(el, 'Camera feed not connected', `Can't open capture device: ${e.message}`);
         life.later(open, 5000);
       }
     }
@@ -162,7 +167,7 @@ const TYPES = {
       pc.ontrack = (e) => { if (v.srcObject !== e.streams[0]) v.srcObject = e.streams[0]; };
       pc.onconnectionstatechange = () => {
         if (me === pc && ['failed', 'disconnected', 'closed'].includes(me.connectionState)) {
-          setStatus(el, 'Stream lost – retrying…');
+          setStatus(el, 'Video feed lost – reconnecting…');
           retry(3000);
         }
       };
@@ -180,7 +185,7 @@ const TYPES = {
         await pc.setRemoteDescription({ type: 'answer', sdp });
       } catch (e) {
         if (me !== pc || life.stopped()) return;
-        setStatus(el, `No stream<small>${esc(cfg.url)}<br>${esc(e.message)}</small>`);
+        setStatus(el, 'Video feed not connected', `${cfg.url}: ${e.message}`);
         retry(5000);
       }
     }
@@ -200,7 +205,7 @@ const TYPES = {
       hls.loadSource(cfg.url);
       hls.attachMedia(v);
       hls.on(window.Hls.Events.ERROR, (_e, d) => {
-        if (d.fatal) { setStatus(el, `HLS error<small>${esc(d.details)}</small>`); life.later(() => hls.loadSource(cfg.url), 5000); }
+        if (d.fatal) { setStatus(el, 'Video feed not connected', `HLS error: ${d.details}`); life.later(() => hls.loadSource(cfg.url), 5000); }
       });
     };
     document.head.append(s);
@@ -211,7 +216,7 @@ const TYPES = {
     img.className = 'feed';
     img.alt = cfg.label || '';
     img.onload = () => setStatus(el, null);
-    img.onerror = () => { setStatus(el, `No image<small>${esc(cfg.url)}</small>`); life.later(load, 3000); };
+    img.onerror = () => { setStatus(el, 'Video feed not connected', `No image from ${cfg.url}`); life.later(load, 3000); };
     const load = () => { img.src = cfg.refreshMs ? `${cfg.url}${cfg.url.includes('?') ? '&' : '?'}t=${Date.now()}` : cfg.url; };
     // Stop the (endless) MJPEG download too, not just the refresh.
     life.onStop(() => { img.onerror = null; img.removeAttribute('src'); });
@@ -241,7 +246,7 @@ const TYPES = {
         last = pp;
         if (!pp) { setStatus(el, `ProPresenter "${esc(cfg.propresenter)}" not configured`); return; }
         if (!pp.online) {
-          setStatus(el, `ProPresenter not responding<small>${esc(pp.host || '')} ${esc(pp.error || '')}</small>`);
+          setStatus(el, 'ProPresenter not connected', `${pp.host || ''} ${pp.error || ''}`.trim());
           box.classList.add('hidden');
           return;
         }

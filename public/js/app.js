@@ -24,6 +24,9 @@ const live = new Map(); // widget id -> { def, widget, el, inst }
 const tv = location.pathname.match(/^\/tv\/([^/]+)\/([^/]+)/);
 const tvOrg = tv && decodeURIComponent(tv[1]);
 const tvDash = tv && decodeURIComponent(tv[2]);
+// TV links are view-only: widgets leave out anything that changes the service, notes or
+// checklists (a tap on a touchscreen TV must not move the live plan for everyone).
+if (tv) document.body.classList.add('tv-view');
 
 /** Full-screen note on a TV when its dashboard can't be shown right now. */
 function tvNotice(title, detail) {
@@ -153,7 +156,9 @@ function mount(entry, content) {
   const actions = content.querySelector('.wactions');
   const ctx = {
     editing: () => editing,
+    readonly: Boolean(tv),
     addAction(label, title, fn) {
+      if (tv) return;
       const b = document.createElement('button');
       b.textContent = label;
       b.title = title;
@@ -168,7 +173,7 @@ function mount(entry, content) {
     entry.inst?.update?.();
   } catch (err) {
     console.error(err);
-    body.innerHTML = `<div class="w-empty">This widget failed to load<br><small>${esc(err.message)}</small></div>`;
+    body.innerHTML = `<div class="w-empty" title="${esc(err.message)}">This widget failed to load</div>`;
   }
 }
 
