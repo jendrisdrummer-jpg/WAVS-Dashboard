@@ -303,6 +303,35 @@ export class Runtime extends EventEmitter {
     };
   }
 
+  /** Write names to the receivers (when that's turned on): the given mics, or all of them. */
+  pushNames(micIds = this.micSlots.map((m) => m.id)) {
+    if (this.settings.control?.pushNamesToReceivers) for (const id of micIds) this.pushName(id);
+  }
+
+  /** The mics a person has. */
+  micsOf(personId) {
+    return Object.entries(this.store.data.assignments).filter(([, a]) => a.personId === personId).map(([mic]) => mic);
+  }
+
+  // People and assignment changes that also change the names on the receivers' displays.
+  updatePerson(id, fields) {
+    const before = this.store.person(id)?.name;
+    const p = this.store.updatePerson(id, fields);
+    if (p.name !== before) this.pushNames(this.micsOf(id));
+    return p;
+  }
+
+  removePerson(id) {
+    const mics = this.micsOf(id);
+    this.store.removePerson(id);
+    this.pushNames(mics);
+  }
+
+  clearAssignments() {
+    this.store.clearAssignments();
+    this.pushNames();
+  }
+
   pushName(micId) {
     const slot = this.micSlots.find((m) => m.id === micId);
     const a = this.store.data.assignments[micId];

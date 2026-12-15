@@ -75,3 +75,29 @@ test('weak RF alert text does not change with every meter reading', () => {
   assert.equal(a[0].key, 'rf:rx.1');
   assert.deepEqual(at(-91), a);
 });
+
+test('receiver names follow clearing mics, removing and renaming people', (t) => {
+  const rt = fresh(t);
+  const name = (mic) => rt.hub.state.mics[mic].chanName;
+  const alice = rt.store.addPerson({ name: 'Alice Smith' });
+  const bob = rt.store.addPerson({ name: 'Bob' });
+  rt.store.assign('rx.1', { personId: alice.id });
+  rt.store.assign('rx.2', { personId: bob.id });
+  rt.pushNames();
+  assert.equal(name('rx.1'), 'Alice');
+  assert.equal(name('rx.2'), 'Bob');
+
+  rt.updatePerson(alice.id, { name: 'Alicia Smith' });
+  assert.equal(name('rx.1'), 'Alicia');
+  rt.removePerson(bob.id);
+  assert.equal(name('rx.2'), 'HH 2');
+  rt.clearAssignments();
+  assert.equal(name('rx.1'), 'HH 1');
+  assert.deepEqual(rt.store.data.assignments, {});
+
+  // Turned off: the receivers are left alone.
+  rt.settings.control.pushNamesToReceivers = false;
+  rt.store.assign('rx.1', { personId: alice.id });
+  rt.updatePerson(alice.id, { name: 'Al' });
+  assert.equal(name('rx.1'), 'HH 1');
+});
