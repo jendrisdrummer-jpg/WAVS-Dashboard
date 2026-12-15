@@ -31,6 +31,13 @@ export function fmtIn(iso) {
   return `in ${Math.round(min / 1440)} days`;
 }
 
+/** " · goes live by itself in 2 h" after Up next, if it's the one that will (see view() on the server). */
+export function autoNote(sc, next) {
+  if (!sc.auto) return '';
+  if (sc.switchAt && sc.autoNextId === next.id) return ` · goes live by itself ${fmtIn(sc.switchAt)}`;
+  return next.noAuto ? ' · won\'t go live by itself' : '';
+}
+
 const personName = (id) => store.greenroom.people.find((p) => p.id === id)?.name || null;
 
 /** Mic by mic, who changes between two services: [{ label, from, to }]. */

@@ -1,7 +1,7 @@
 // Schedule: services planned ahead (events with several sessions, repeating Sundays), which one
 // is live, and when the next one goes live by itself.
 import { start, store, onRender, esc, setHTML, api, toast, confirmBox, askText } from './common.js';
-import { WEEKDAYS, fmtDay, fmtTime, fmtWhen, fmtIn, micChanges, changesHtml, planLabel, scheduleAction } from './schedulekit.js';
+import { WEEKDAYS, fmtDay, fmtTime, fmtWhen, micChanges, changesHtml, planLabel, scheduleAction, autoNote } from './schedulekit.js';
 
 await start({ page: 'schedule' });
 
@@ -20,7 +20,7 @@ function render() {
   setHTML(document.getElementById('top'), `
     <div class="sch-now">
       <div><small class="muted">Live now</small><b>${live ? esc(live.name) : '—'}</b>${live ? `<span class="muted">${fmtWhen(live.start)}</span>` : '<span class="muted">No scheduled service is live</span>'}</div>
-      <div><small class="muted">Up next</small><b>${next ? esc(next.name) : '—'}</b>${next ? `<span class="muted">${fmtWhen(next.start)}${sc.auto && sc.switchAt ? ` · goes live by itself ${fmtIn(sc.switchAt)}` : ''}</span>` : '<span class="muted">Nothing else scheduled</span>'}</div>
+      <div><small class="muted">Up next</small><b>${next ? esc(next.name) : '—'}</b>${next ? `<span class="muted">${fmtWhen(next.start)}${autoNote(sc, next)}</span>` : '<span class="muted">Nothing else scheduled</span>'}</div>
       <div class="sch-now-btns">${next ? '<button class="btn primary" data-next>Next service ▶</button>' : ''}
         ${sc.canUndo ? `<button class="btn small" data-undo title="${live ? `Put everything back to how it was before ${esc(live.name)} went live` : 'Bring back what was ended or cleared'}">↶ Undo</button>` : ''}
         ${live ? '<button class="btn small" data-end>End service</button>' : store.service.plan ? '<button class="btn small" data-clear title="Nothing is live, but an order of service is still loaded, so dashboards still show it">Clear loaded plan</button>' : ''}</div>
@@ -46,7 +46,7 @@ function render() {
       <div class="sch-when"><b>${fmtTime(s.start)}</b>${s.state === 'live' ? '<span class="chip live">LIVE</span>' : s.state === 'done' ? '<span class="chip">Done</span>' : ''}</div>
       <div class="sch-what">
         <b>${esc(s.name)}</b>
-        <small class="muted">${s.eventId ? `<span class="chip on">${esc(eventName(s.eventId))}</span> ` : ''}${s.templateId ? '<span class="chip" title="From a repeating service">↻</span> ' : ''}${s.noAuto && s.state === 'planned' ? '<span class="chip" title="Undone: it won\'t go live by itself. Use Go live or Next service.">manual</span> ' : ''}${micCount(s.mics)} mics · ${planLabel(s.plan)}</small>
+        <small class="muted">${s.eventId ? `<span class="chip on">${esc(eventName(s.eventId))}</span> ` : ''}${s.templateId ? '<span class="chip" title="From a repeating service">↻</span> ' : ''}${s.noAuto && s.state === 'planned' ? '<span class="chip" title="It won\'t go live by itself (it was undone, or added after its start time). Use Go live or Next service.">manual</span> ' : ''}${micCount(s.mics)} mics · ${planLabel(s.plan)}</small>
         ${prev && s.state === 'planned' && changes.length ? `<details class="sch-chg"><summary>${changes.length} mic change${changes.length === 1 ? '' : 's'} from ${esc(prev.name)}</summary>${changesHtml(changes)}</details>` : ''}
       </div>
       <div class="sch-btns">
@@ -82,9 +82,13 @@ setInterval(render, 30000);
 
 const call = async (fn, ok) => { try { await fn(); if (ok) toast(ok); } catch (err) { toast(err.message, true); } };
 
-document.getElementById('top').addEventListener('click', (e) => {
+document.getElementById('top').addEventListener('click', async (e) => {
   if (scheduleAction(e)) return;
-  if (e.target.closest('[data-next]')) call(() => api('POST', '/api/schedule/next'), 'Next service is live');
+  const b = e.target.closest('[data-next]');
+  if (!b || b.disabled) return;
+  // Say which service this click is for, so a double click (or two people) can't skip one.
+  b.disabled = true;
+  try { await call(() => api('POST', '/api/schedule/next', { expectId: sched().nextId }), 'Next service is live'); } finally { b.disabled = false; }
 });
 document.getElementById('top').addEventListener('change', (e) => {
   if (e.target.matches('[data-auto]')) call(() => api('PUT', '/api/schedule/options', { auto: e.target.checked }));
@@ -150,7 +154,7 @@ function defaultStart(eventId) {
  * Add or change a service (or a repeating service: template). Name, when, event, order of
  * service, ProPresenter playlist, who has which mic, notes.
  */
-function editService(item, { template = false, eventId = null } = {}) {
+function editService(item, { template = false, eventId = null, fromServiceId = null } = {}) {
   const sc = sched();
   const s = item || { name: '', start: defaultStart(eventId), eventId, plan: { source: '' }, mics: {}, notes: '', weekday: 0, time: '09:00', every: 1, weeksAhead: 8 };
   const plan = s.plan || {};
@@ -240,11 +244,26 @@ function editService(item, { template = false, eventId = null } = {}) {
     return body;
   };
 
+  const initial = collect();
+  // Editing a service: send only what was changed here. The live one's mics change in the green
+  // room meanwhile, and a full copy from when the dialog opened would put the old ones back.
+  const changesOnly = (body) => {
+    const out = {};
+    for (const [k, v] of Object.entries(body)) if (k !== 'mics' && JSON.stringify(v) !== JSON.stringify(initial[k])) out[k] = v;
+    const changed = [...new Set([...Object.keys(body.mics), ...Object.keys(initial.mics)])].filter((m) => JSON.stringify(body.mics[m]) !== JSON.stringify(initial.mics[m]));
+    if (changed.length) {
+      const mics = { ...(sched().services.find((x) => x.id === item.id)?.mics || {}) };
+      for (const m of changed) { if (body.mics[m]) mics[m] = body.mics[m]; else delete mics[m]; }
+      out.mics = mics;
+    }
+    return out;
+  };
+
   dlg.querySelector('[data-repeat]')?.addEventListener('click', () => {
     const body = collect();
     const day = new Date(body.start).getDay();
     dlg.close('cancel');
-    editService({ ...body, weekday: day, time: body.start.slice(11, 16), every: 1, weeksAhead: 8, from: body.start.slice(0, 10), name: body.name }, { template: true, fromService: true });
+    editService({ ...body, weekday: day, time: body.start.slice(11, 16), every: 1, weeksAhead: 8, from: body.start.slice(0, 10), name: body.name }, { template: true, fromServiceId: item.id });
   });
 
   f.addEventListener('submit', async (e) => {
@@ -252,9 +271,11 @@ function editService(item, { template = false, eventId = null } = {}) {
     e.preventDefault();
     const body = collect();
     try {
-      if (template) await api('POST', '/api/schedule/templates', item?.id ? { ...body, id: item.id } : body);
-      else if (item?.id) await api('PUT', `/api/schedule/services/${item.id}`, body);
-      else await api('POST', '/api/schedule/services', body);
+      if (template) await api('POST', '/api/schedule/templates', item?.id ? { ...body, id: item.id } : { ...body, ...(fromServiceId ? { fromServiceId } : {}) });
+      else if (item?.id) {
+        const changes = changesOnly(body);
+        if (Object.keys(changes).length) await api('PUT', `/api/schedule/services/${item.id}`, changes);
+      } else await api('POST', '/api/schedule/services', body);
       toast('Saved');
       dlg.close('save');
     } catch (err) { toast(err.message, true); }

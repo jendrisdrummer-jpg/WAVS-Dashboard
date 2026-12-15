@@ -1,7 +1,7 @@
 // Home: what's happening now, where to go, and whether the gear is healthy.
 import { start, store, onRender, esc, setHTML, icon, fmtDuration, can, api, toast, confirmBox, alertChips } from './common.js';
 import { currentInfo, serviceClock, planSource } from './plan.js';
-import { fmtWhen, fmtIn, micChanges, changesHtml, scheduleAction } from './schedulekit.js';
+import { fmtWhen, micChanges, changesHtml, scheduleAction, autoNote } from './schedulekit.js';
 
 await start({ page: 'home' });
 
@@ -57,7 +57,7 @@ function scheduleCard() {
       ${stale ? `<span class="sched-warn">An order of service is still loaded (${esc(store.service.plan.title || 'plan')}), so dashboards still show it. <button class="btn small" data-clear>Clear it</button></span>` : ''}
       ${wrongPlaylist ? `<span class="sched-warn">⚠ ProPresenter has “${esc(pl.active)}” open; this service uses “${esc(pl.expected)}”.</span>` : ''}</div>
     <div class="sched-col"><small class="muted">Up next</small><b>${next ? esc(next.name) : '—'}</b>
-      <span class="muted">${next ? `${fmtWhen(next.start)}${sc.auto && sc.switchAt ? ` · goes live by itself ${fmtIn(sc.switchAt)}` : ''}` : 'Nothing else scheduled'}</span></div>
+      <span class="muted">${next ? `${fmtWhen(next.start)}${autoNote(sc, next)}` : 'Nothing else scheduled'}</span></div>
     ${live && next ? `<div class="sched-col sched-chg"><small class="muted">Mic changes for ${esc(next.name)}</small>${changesHtml(changes, { max: 6 })}</div>` : ''}
     <div class="sched-btns">${next && can('producer') ? '<button class="btn primary" data-next>Next service ▶</button>' : ''}
       ${can('producer') && (live || undoBtn) ? `<span class="sched-row">${undoBtn}${live ? '<button class="btn small" data-end>End service</button>' : ''}</span>` : ''}
@@ -70,7 +70,7 @@ document.getElementById('sched').addEventListener('click', async (e) => {
   if (!e.target.closest('[data-next]')) return;
   const next = store.schedule.services.find((s) => s.id === store.schedule.nextId);
   if (!next || !await confirmBox(`Go to “${next.name}” now? Its mic plan and order of service are loaded, and everyone's mic goes back to “Assigned”.`)) return;
-  try { await api('POST', '/api/schedule/next'); toast(`${next.name} is live`); } catch (err) { toast(err.message, true); }
+  try { await api('POST', '/api/schedule/next', { expectId: next.id }); toast(`${next.name} is live`); } catch (err) { toast(err.message, true); }
 });
 
 // ---------------------------------------------------------------- setup checklist
