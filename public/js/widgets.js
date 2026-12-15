@@ -347,9 +347,9 @@ export const WIDGETS = {
             const over = actual != null && it.length && actual > it.length + 15;
             // On a TV the rows are plain text, not buttons.
             return `<${tag} class="pl-i ${isCur ? 'cur' : ''} ${t.done ? 'done' : ''}" ${ctx.readonly ? '' : `data-item="${esc(it.id)}"`}>
-              ${opts.compact ? '' : `<span class="pl-t mono">${t.start ? t.start : ''}</span>`}
-              <span class="pl-n">${esc(it.title)}${it.key ? ` <span class="chip">${esc(it.key)}</span>` : ''}</span>
-              <span class="pl-l mono">${isCur ? `<b class="${it.length && t.remaining < 0 ? 'over' : ''}">${fmtDuration(it.length ? t.remaining : -t.remaining)}</b>` : actual != null ? `<span class="${over ? 'over' : 'ok'}" title="Actual (planned ${fmtDuration(it.length)})">${fmtDuration(actual)}</span>` : it.length ? fmtDuration(it.length) : ''}</span>
+              ${opts.compact ? '' : `<span class="pl-t mono">${t.start ? t.start : ''}${it.length ? `<small>${fmtDuration(it.length)}</small>` : ''}</span>`}
+              <span class="pl-n">${esc(it.title)}${it.key ? ` <span class="chip key">${esc(it.key)}</span>` : ''}</span>
+              <span class="pl-l mono">${isCur ? `<b class="${it.length && t.remaining < 0 ? 'over' : ''}">${fmtDuration(it.length ? t.remaining : -t.remaining)}</b>` : actual != null ? `<span class="${over ? 'over' : 'ok'}" title="Actual (planned ${fmtDuration(it.length)})">${fmtDuration(actual)}</span>` : opts.compact && it.length ? fmtDuration(it.length) : ''}</span>
             </${tag}>`;
           }).join('');
           setHTML(body, `<div class="plan ${opts.compact ? 'compact' : ''}">
@@ -414,7 +414,7 @@ export const WIDGETS = {
             const grow = opts.sizing === 'length' ? `flex-grow:${Math.max(0.6, (it.length || 60) / longest * 3).toFixed(2)};` : '';
             const tag = ctx.readonly ? 'div' : 'button';
             blocks.push(`<${tag} class="tl-i ${isCur ? 'cur' : ''} ${t.done ? 'done' : ''} ${over ? 'over' : ''}" style="${grow}" ${ctx.readonly ? '' : `data-item="${esc(it.id)}"`}>
-              <span class="tl-top">${opts.times !== false && t.start ? `<span class="mono">${t.start}</span>` : ''}${it.key ? `<span class="chip">${esc(it.key)}</span>` : ''}</span>
+              <span class="tl-top">${opts.times !== false && t.start ? `<span class="mono">${t.start}</span>` : ''}${it.key ? `<span class="chip key">${esc(it.key)}</span>` : ''}</span>
               <span class="tl-n">${esc(it.title)}</span>
               <span class="tl-l mono">${isCur ? (it.length ? fmtDuration(t.remaining) : fmtDuration(-t.remaining || 0)) : t.done && actual != null ? fmtDuration(actual) : it.length ? fmtDuration(it.length) : '—'}</span>
               ${isCur ? `<span class="tl-bar"><i style="width:${pct}%"></i></span>` : ''}
@@ -448,7 +448,7 @@ export const WIDGETS = {
           if (!info) return setHTML(body, store.service.plan ? notStarted(store.service, opts.controls && !ctx.readonly, !ctx.readonly) : empty(noServiceText('No service plan')));
           const pct = info.item.length ? Math.min(100, (info.elapsed / info.item.length) * 100) : 0;
           setHTML(body, `<div class="ci ${info.item.length && info.remaining < 0 ? 'overrun' : info.remaining < 30 && info.item.length ? 'soon' : ''}">
-            <div class="ci-title">${esc(info.item.title)}${info.item.key ? ` <span class="chip">${esc(info.item.key)}</span>` : ''}</div>
+            <div class="ci-title">${esc(info.item.title)}${info.item.key ? ` <span class="chip key">${esc(info.item.key)}</span>` : ''}</div>
             <div class="ci-time mono">${info.item.length ? fmtDuration(info.remaining) : fmtDuration(info.elapsed)}</div>
             <div class="ci-sub muted">${info.item.length ? (info.remaining < 0 ? 'over time' : 'remaining') : 'elapsed'}</div>
             ${info.item.length ? `<div class="bar ci-bar"><i style="width:${pct}%"></i></div>` : ''}

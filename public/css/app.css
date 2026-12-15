@@ -1261,3 +1261,84 @@ body.kiosk .cm-head b { font-size: max(12px, 1.5vh); }
 body.kiosk .mv-board .mv-photo .mv-mic { font-size: max(16px, 2.2vh); }
 body.kiosk .mv-strip .mv-first, body.kiosk .mv-rows .mv-first, body.kiosk .mv-cards .mv-first { font-size: max(16px, 2.2vh); }
 body.kiosk .note-view, body.kiosk .ck-i, body.kiosk .cm-text { font-size: max(14px, 1.9vh); }
+
+/* ---------------------------------------------------------------- refresh (Dec 2026)
+   Softer cards with more room, headers without rules, one strong colour for "live".
+   Kept to tokens and overrides so org theme colours (accent, background, panel) still apply. */
+:root {
+  --edge: rgba(255, 255, 255, .07);
+  --edge-2: rgba(255, 255, 255, .12);
+  --sep: rgba(255, 255, 255, .06);
+  --radius-w: 14px;
+  --shadow: 0 1px 0 rgba(255, 255, 255, .04) inset, 0 10px 30px rgba(0, 0, 0, .28);
+}
+body { background: radial-gradient(1200px 600px at 20% -10%, color-mix(in srgb, var(--accent) 7%, transparent), transparent 60%), var(--bg); background-attachment: fixed; }
+
+/* Widgets */
+.w {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--panel) 94%, #fff 6%) 0, var(--panel) 120px);
+  border: 1px solid var(--edge); border-radius: var(--radius-w); box-shadow: var(--shadow);
+}
+.whead { border-bottom: 0; padding: 10px 14px 2px; min-height: 32px; font-size: 11px; font-weight: 700; letter-spacing: .1em; color: var(--muted); }
+.wbody { padding: 8px 14px 14px; }
+.wbody.flush { padding: 6px; }
+.w.nochrome .tile { border-radius: var(--radius-w); }
+body.editing .whead { border-radius: var(--radius-w) var(--radius-w) 0 0; }
+
+/* Panels on the other pages follow the same look */
+.panel { border-color: var(--edge); border-radius: var(--radius-w); box-shadow: var(--shadow); }
+.panel > h2, .panel-title { border-bottom-color: var(--sep); color: var(--muted); }
+
+/* Buttons and chips: quieter edges, clear hover */
+.btn { border-color: var(--edge-2); border-radius: 10px; }
+.btn.small { border-radius: 8px; }
+.chip { border-color: var(--edge-2); }
+.chip.key { min-width: 20px; justify-content: center; padding: 1px 6px; font-weight: 800; color: var(--text); background: rgba(255, 255, 255, .06); }
+
+/* Video tiles: rounded, thin tally edge, LIVE-style labels */
+.tile { border: 1px solid var(--edge); border-radius: var(--radius-w); }
+.tile.on-air { border: 2px solid var(--live); box-shadow: 0 0 0 1px rgba(220, 38, 38, .25), 0 0 24px rgba(220, 38, 38, .18); }
+.tile .label span { background: rgba(0, 0, 0, .55); backdrop-filter: blur(6px); border: 1px solid var(--edge-2); border-radius: 999px; padding: 3px 10px; }
+.tile .tally .chip { backdrop-filter: blur(6px); }
+
+/* Top bar: floats on the background, controls as pills */
+.topbar { background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(12px); border-bottom-color: var(--sep); }
+.org-btn { border: 1px solid var(--edge-2); border-left: 4px solid var(--accent); border-radius: 12px; background: var(--panel); }
+.dash-pick { background: var(--panel); border: 1px solid var(--edge-2); border-radius: 12px; padding: 8px 12px; min-height: 42px; }
+.top-pills { display: flex; gap: 8px; align-items: stretch; min-width: 0; }
+.top-pill { display: flex; flex-direction: column; justify-content: center; gap: 1px; padding: 4px 12px; min-height: 42px; border-radius: 12px; background: var(--panel); border: 1px solid var(--edge-2); line-height: 1.15; min-width: 0; max-width: 280px; }
+.top-pill small { font-size: 11px; color: var(--muted); }
+.top-pill b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.top-pill.live { flex-direction: row; align-items: center; gap: 8px; color: var(--good); border-color: color-mix(in srgb, var(--good) 45%, transparent); background: color-mix(in srgb, var(--good) 10%, var(--panel)); }
+.top-pill.live b { font: 700 16px var(--mono); font-variant-numeric: tabular-nums; }
+.top-pill.live::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--good); box-shadow: 0 0 0 4px color-mix(in srgb, var(--good) 22%, transparent); }
+.top-pill.idle { color: var(--text-2); }
+@media (max-width: 1100px) { .top-pill.cur-item { display: none; } }
+@media (max-width: 700px) { .top-pills { display: none; } }
+
+/* Service plan: time with its length underneath, thin separators, current item as a tinted card */
+.pl-list { gap: 0; }
+.pl-i { grid-template-columns: 62px 1fr auto; border-radius: 10px; padding: 8px 8px; border-bottom: 1px solid var(--sep); }
+.pl-i:last-child { border-bottom-color: transparent; }
+.pl-t { display: grid; font-size: 11px; line-height: 1.25; color: var(--text-2); }
+.pl-t small { color: var(--muted); font-size: 11px; }
+.pl-h { margin: 14px 0 2px; padding-left: 8px; letter-spacing: .12em; }
+.pl-h:first-child { margin-top: 4px; }
+.pl-i.cur { background: color-mix(in srgb, var(--good) 13%, transparent); border: 1px solid color-mix(in srgb, var(--good) 55%, transparent); box-shadow: inset 3px 0 0 var(--good); }
+.pl-i.cur .pl-n { font-weight: 800; }
+.pl-l b { font-size: 16px; }
+
+/* Current item: big, calm countdown */
+.ci-title { letter-spacing: -.01em; }
+.ci-time { letter-spacing: -.02em; }
+.ci-bar { border-radius: 999px; overflow: hidden; }
+
+/* Timeline blocks match the cards */
+.tl-i { border-color: var(--edge); border-radius: 12px; background: color-mix(in srgb, var(--panel) 85%, #fff 4%); }
+.tl-i.cur { border: 1px solid color-mix(in srgb, var(--good) 60%, transparent); background: color-mix(in srgb, var(--good) 14%, var(--panel)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--good) 30%, transparent); }
+.tl-i.cur .tl-l { color: var(--good); }
+.tl-bar i { background: var(--good); }
+.tl-h span { border-left-color: var(--edge-2); }
+
+/* Kiosk / TV: no floating shadows needed on a wall screen, keep edges crisp */
+body.kiosk .w { box-shadow: none; }
