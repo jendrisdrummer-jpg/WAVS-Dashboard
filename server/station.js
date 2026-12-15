@@ -198,9 +198,18 @@ export class StationHub extends EventEmitter {
         return null;
       }
       case 'login': {
-        // People signing in at the event: checked against their website account.
-        const ip = `station:${conn.station.id}`;
-        const u = this.auth.check(msg.username, msg.password, ip);
+        // People signing in at the event: checked against their website account. "Too many wrong
+        // tries" counts per device at the venue (the station sends its address), so one person's
+        // typos don't lock everyone out; a higher limit for the whole station still stops guessing.
+        const all = `station:${conn.station.id}`;
+        const f = this.loginTries.get(all);
+        const fresh = f && Date.now() - f.at < 10 * 60000;
+        if (fresh && f.n >= 100) throw new Error('Too many wrong tries. Wait 10 minutes and try again.');
+        let u;
+        try { u = this.auth.check(msg.username, msg.password, `${all}:${String(msg.ip || '').slice(0, 64)}`); } catch (e) {
+          if (!/Too many/.test(e.message)) this.loginTries.set(all, fresh ? { n: f.n + 1, at: f.at } : { n: 1, at: Date.now() });
+          throw e;
+        }
         const roles = Object.fromEntries(Object.entries(u.roles || {}).filter(([id]) => conn.orgs.has(id)));
         if (!Object.keys(roles).length && !u.owner) throw new Error('This account isn\'t on the team of the organization this base station runs');
         if (u.owner) for (const id of conn.orgs) roles[id] ||= 'admin';
@@ -230,12 +239,31 @@ export class StationHub extends EventEmitter {
     for (const [, c] of this.conns) if (c !== this.applying && c.orgs.has(org)) c.send({ t: 'fileChanged', key, info });
   }
 
+  /**
+   * Accounts or organizations changed: a station stops getting an organization as soon as its
+   * account may no longer run it (removed from the team, or the organization deleted).
+   * Returns true if it lost one (it's told the new list, and forgets the rest).
+   */
+  recheck(c) {
+    const user = this.auth.user(c.station.userId);
+    const mine = new Set(user ? this.orgsFor(user).map((o) => o.id) : []);
+    const kept = [...c.orgs].filter((id) => mine.has(id));
+    if (kept.length === c.orgs.size) return false;
+    c.orgs = new Set(kept);
+    if (user) c.send({ t: 'orgs', orgs: this.orgsFor(user) });
+    return true;
+  }
+
   sendTeams() {
-    for (const [, c] of this.conns) c.send({ t: 'team', users: this.team([...c.orgs]) });
+    for (const [, c] of this.conns) {
+      this.recheck(c);
+      c.send({ t: 'team', users: this.team([...c.orgs]) });
+    }
   }
 
   sendOrgs() {
     for (const [, c] of this.conns) {
+      if (this.recheck(c)) continue;
       const user = this.auth.user(c.station.userId);
       if (user) c.send({ t: 'orgs', orgs: this.orgsFor(user) });
     }
@@ -349,6 +377,8 @@ export class StationDocs extends EventEmitter {
   load() {
     try {
       const c = JSON.parse(fs.readFileSync(this.copyFile, 'utf8'));
+      // A copy from a link to another website: its changes are not for this one.
+      if (c.url && c.url !== this.link.url) throw new Error('another website');
       this.orgList = c.orgs || [];
       this.cache = new Map(Object.entries(c.docs || {}));
       this.fileIndex = new Map(Object.entries(c.files || {}));
@@ -610,7 +640,7 @@ export class StationAuth extends Auth {
     if (this.tooMany(ip)) throw new Error('Too many wrong tries. Wait 10 minutes and try again.');
     if (this.link.online) {
       let w;
-      try { w = await this.link.call('login', { username, password }); } catch (e) {
+      try { w = await this.link.call('login', { username, password, ip }); } catch (e) {
         if (!e.remote) return this.offlineLogin(username, password, ip);
         this.failed(ip);
         throw e;
@@ -639,6 +669,19 @@ export class StationAuth extends Auth {
 export function stationConfig(dataDir) {
   const c = FileDocs.at(dataDir).get('station.json');
   return c?.url && c?.token ? c : null;
+}
+
+/**
+ * Linking again: start from the website, not from what an earlier link left behind (its copy
+ * and changes that never went out would otherwise be sent over newer data). The old folder is
+ * kept, renamed, in case anything in it is needed. Returns the new name, or null.
+ */
+export function setAsideStationCopy(dataDir) {
+  const dir = path.join(dataDir, 'station');
+  if (!fs.existsSync(dir)) return null;
+  const to = path.join(dataDir, `station-unlinked-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+  fs.renameSync(dir, to);
+  return to;
 }
 
 export function saveStationConfig(dataDir, conf) {
