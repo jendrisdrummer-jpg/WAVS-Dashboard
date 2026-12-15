@@ -15,6 +15,10 @@ toggle.onchange = () => { handoff = toggle.checked; last = ''; mountBoard(); ren
 const filterSel = document.getElementById('filter');
 filterSel.value = params.get('show') || 'assigned';
 filterSel.onchange = () => { last = ''; render(); };
+// What the board says when the filter leaves no mics.
+const emptyText = () => (filterSel.value === 'all' ? 'No mics configured'
+  : filterSel.value === 'out' ? 'Nobody has a mic out right now.'
+    : 'Nobody to show yet. Assign people to mics on the <a href="/admin">Live service</a> page.');
 
 // ?view=cards for the photo cards; the board (tall columns, like an RF board) is the default.
 const viewSel = document.getElementById('view');
@@ -30,7 +34,7 @@ function mountBoard() {
   fresh.className = 'gr-board';
   boardEl.replaceWith(fresh);
   boardEl = fresh;
-  board = mountMicView(boardEl, { layout: 'board', handoff }, { getSlots: () => shown() });
+  board = mountMicView(boardEl, { layout: 'board', handoff }, { getSlots: () => shown(), emptyText });
 }
 mountBoard();
 let last = '';

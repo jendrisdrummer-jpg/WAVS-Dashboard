@@ -161,7 +161,8 @@ function setAlerts(alerts) {
   active.filter((a) => a.level === 'critical').forEach((a) => seenCritical.add(a.key));
   store.alerts = alerts;
   const bar = document.querySelector('.alertbar');
-  if (bar) bar.innerHTML = alertChips(alerts);
+  // Only touch the bar when it changes, so a Snooze button isn't replaced mid-tap.
+  if (bar) setHTML(bar, alertChips(alerts));
 }
 
 /**
@@ -181,7 +182,7 @@ export function alertChips(alerts = store.alerts, { empty = '' } = {}) {
 }
 
 // Keep "back in N min" current in the alert bar.
-setInterval(() => { const bar = document.querySelector('.alertbar'); if (bar && store.alerts.some((a) => a.snoozedUntil)) bar.innerHTML = alertChips(store.alerts); }, 30000);
+setInterval(() => { const bar = document.querySelector('.alertbar'); if (bar && store.alerts.some((a) => a.snoozedUntil)) setHTML(bar, alertChips(store.alerts)); }, 30000);
 
 document.addEventListener('click', async (e) => {
   const s = e.target.closest('[data-snooze]');

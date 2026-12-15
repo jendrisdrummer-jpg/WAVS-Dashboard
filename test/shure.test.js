@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseMessage, splitMessages, familyOf } from '../server/drivers/shure.js';
+import net from 'node:net';
+import { parseMessage, splitMessages, familyOf, ShureReceiver } from '../server/drivers/shure.js';
+import { Hub } from '../server/hub.js';
 import { parseVmix } from '../server/drivers/switchers.js';
 import { computeAlerts } from '../server/alerts.js';
 
@@ -73,4 +75,33 @@ test('alerts: on-stage mic with transmitter off is critical; low battery flagged
   assert.equal(alerts[0].level, 'critical');
   assert.match(alerts[0].text, /Sam \(HH 1\): transmitter off/);
   assert.ok(alerts.some((a) => a.key === 'batt:rx.2' && a.level === 'warning'));
+});
+
+test('a receiver that goes quiet without closing the connection is marked offline', async () => {
+  // Answers for a moment, then stops sending but keeps the socket open (hung receiver, pulled cable).
+  let talking = true;
+  const server = net.createServer((sock) => {
+    sock.on('error', () => {});
+    sock.resume(); // read (and ignore) our polls, so it sees the driver hang up
+    const t = setInterval(() => { if (talking) sock.write('< SAMPLE 1 ALL 102 090 085 >'); }, 50);
+    sock.on('close', () => clearInterval(t));
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const hub = new Hub();
+  const rx = new ShureReceiver({ id: 'rx', host: '127.0.0.1', port: server.address().port, channels: 1, model: 'SLXD4D', pollMs: 50, timeoutMs: 400 }, hub, (id, ch) => `${id}.${ch}`);
+  const waitFor = async (ok) => { for (let i = 0; i < 100 && !ok(); i++) await new Promise((r) => setTimeout(r, 20)); return ok(); };
+  try {
+    rx.start();
+    assert.ok(await waitFor(() => hub.state.receivers.rx.online && hub.state.mics['rx.1'].rfDbm === -35));
+    await new Promise((r) => setTimeout(r, 600)); // still sending: stays online
+    assert.equal(hub.state.receivers.rx.online, true);
+    talking = false;
+    assert.ok(await waitFor(() => !hub.state.receivers.rx.online), 'goes offline once data stops (even though we keep polling)');
+    assert.match(hub.state.receivers.rx.error, /No data from receiver/);
+    assert.equal(hub.state.mics['rx.1'].online, false);
+  } finally {
+    rx.stop();
+    hub.stop();
+    server.close();
+  }
 });

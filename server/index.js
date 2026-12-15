@@ -825,12 +825,12 @@ app.put('/api/people/:id', need('producer'), photoUpload, wrap((req, res) => {
   const fields = { ...req.body };
   if (req.file) fields.photo = req.file.filename;
   else if (req.body.removePhoto === 'true') fields.photo = null;
-  res.json(req.rt.store.updatePerson(req.params.id, fields));
+  res.json(req.rt.updatePerson(req.params.id, fields));
 }));
 app.put('/api/people/:id/face', need('producer'), wrap((req, res) => {
   res.json(req.rt.store.setFace(req.params.id, { photo: req.body?.photo, face: req.body?.face, manual: Boolean(req.body?.manual) }));
 }));
-app.delete('/api/people/:id', need('producer'), wrap((req, res) => { req.rt.store.removePerson(req.params.id); res.json({ ok: true }); }));
+app.delete('/api/people/:id', need('producer'), wrap((req, res) => { req.rt.removePerson(req.params.id); res.json({ ok: true }); }));
 
 // Alerts: snooze one for everyone for a few minutes (it comes back by itself), or wake it.
 app.post('/api/alerts/snooze', need('crew'), wrap((req, res) => { req.rt.snooze(String(req.body?.key || ''), req.body?.minutes ?? 10); res.json({ ok: true }); }));
@@ -840,7 +840,7 @@ app.put('/api/assignments/:micId', need('crew'), wrap((req, res) => {
   if (req.rt.settings.control.pushNamesToReceivers && req.body?.personId !== undefined) req.rt.pushName(req.params.micId);
   res.json(result);
 }));
-app.post('/api/assignments/clear', need('producer'), wrap((req, res) => { req.rt.store.clearAssignments(); res.json({ ok: true }); }));
+app.post('/api/assignments/clear', need('producer'), wrap((req, res) => { req.rt.clearAssignments(); res.json({ ok: true }); }));
 app.put('/api/service', need('producer'), wrap((req, res) => { req.rt.store.setService({ name: req.body?.name ?? null, notes: req.body?.notes ?? '' }); res.json(req.rt.store.data.service); }));
 app.post('/api/mics/:micId/push-name', need('producer'), wrap((req, res) => {
   if (!req.rt.pushName(req.params.micId)) throw new Error('Receiver does not support naming or nobody is assigned');

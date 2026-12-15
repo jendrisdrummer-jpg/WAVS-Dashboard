@@ -261,7 +261,8 @@ input:focus, select:focus, textarea:focus, .btn:focus-visible { outline: 2px sol
 .gcard .actions .btn.sel.on-stage { background: var(--live); border-color: var(--live); }
 
 /* ---------------------------------------------------------------- tables (rf/admin) */
-.page { padding: 16px; display: grid; gap: 16px; max-width: 1500px; margin: 0 auto; }
+/* minmax(0, 1fr): a wide table scrolls inside its .table-wrap instead of widening the page. */
+.page { padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; max-width: 1500px; margin: 0 auto; }
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }

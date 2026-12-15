@@ -118,20 +118,22 @@ pickEl.addEventListener('click', async (e) => {
   }
   if (st && selected) { await assign(selected, { status: st.dataset.status }); return; }
   if (!who || !selected) return;
+  const mic = selected;
   const personId = who.dataset.person || null;
-  const elsewhere = personId && Object.entries(store.greenroom.assignments).find(([mic, a]) => a.personId === personId && mic !== selected);
+  const elsewhere = personId && Object.entries(store.greenroom.assignments).find(([m, a]) => a.personId === personId && m !== mic);
   if (elsewhere) {
     const other = store.slots.find((x) => x.id === elsewhere[0])?.label || elsewhere[0];
     const name = store.greenroom.people.find((x) => x.id === personId)?.name;
-    if (!await confirmBox(`${name} already has ${other}. Give them ${store.slots.find((x) => x.id === selected)?.label} as well?`, { ok: 'Yes, both', danger: false })) return;
+    if (!await confirmBox(`${name} already has ${other}. Give them ${store.slots.find((x) => x.id === mic)?.label} as well?`, { ok: 'Yes, both', danger: false })) return;
   }
-  await assign(selected, { personId });
-  // On to the next mic (a changeover is one tap per mic).
+  // On to the next mic before the save finishes (a changeover is one tap per mic, and the
+  // next tap can come before the server answers).
   const list = visible();
-  const i = list.findIndex((x) => x.id === selected);
+  const i = list.findIndex((x) => x.id === mic);
   selected = list[i + 1]?.id || null;
   pickQuery = '';
   render(true);
+  await assign(mic, { personId });
 });
 
 function renderPeople() {
