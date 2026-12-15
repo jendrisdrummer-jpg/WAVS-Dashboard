@@ -1,5 +1,6 @@
 // Dashboard page: shows one saved dashboard (a grid of widgets) and lets you build / edit them.
-import { start, store, onRender, onMeters, esc, api, toast, uid, confirmBox, askText, can } from './common.js';
+import { start, store, onRender, onMeters, esc, api, toast, uid, confirmBox, askText, can, fmtDuration } from './common.js';
+import { currentInfo, firstUp } from './plan.js';
 import { WIDGETS, CATEGORIES } from './widgets.js';
 
 await start({ page: 'dash' });
@@ -333,10 +334,32 @@ async function save() {
 
 // ---------------------------------------------------------------- header controls
 
+// Live service and current item, next to the dashboard picker (updated every second).
+let pillsHtml = '';
+function updatePills() {
+  const el = document.getElementById('top-pills');
+  if (!el) return;
+  const sc = store.schedule || {};
+  const live = sc.liveId && sc.services?.find((s) => s.id === sc.liveId);
+  const svc = store.service || {};
+  const info = svc.plan ? currentInfo(svc) : null;
+  const item = info?.item || (svc.plan ? firstUp(svc) : null);
+  const since = live?.liveAt ? Math.max(0, (Date.now() - new Date(live.liveAt)) / 1000) : null;
+  const html = `${live
+    ? `<div class="top-pill live" title="${esc(live.name)} has been live for this long"><b>LIVE ${since != null ? fmtDuration(since) : ''}</b></div>`
+    : '<div class="top-pill idle"><small>Service</small><b>Not live</b></div>'}
+    ${item ? `<div class="top-pill cur-item"><small>${info ? 'Current item' : 'Up next'}</small><b>${esc(item.title)}${item.key ? ` <span class="chip key">${esc(item.key)}</span>` : ''}</b></div>` : ''}`;
+  if (html !== pillsHtml) { pillsHtml = html; el.innerHTML = html; }
+}
+setInterval(updatePills, 1000);
+onRender(updatePills);
+
 function renderHeader() {
   slot.innerHTML = `<select id="dash-pick" class="dash-pick" aria-label="Dashboard" ${editing ? 'disabled' : ''}>
       ${store.dashboards.map((d) => `<option value="${d.id}" ${d.id === current?.id ? 'selected' : ''}>${esc(d.id === current?.id ? current.name : d.name)}</option>`).join('')}
-    </select>`;
+    </select>${editing ? '' : '<div class="top-pills" id="top-pills"></div>'}`;
+  pillsHtml = '';
+  updatePills();
   slotRight.innerHTML = editing
     ? `<label class="small muted">Rows <input id="rows" type="number" min="4" max="40" value="${current.rows || 12}" style="width:56px"></label>
        <label class="small muted" title="Size of the contents of every widget (each widget can override it with A− / A+)">Content

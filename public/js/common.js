@@ -321,7 +321,7 @@ function renderHeader(page) {
   onRender(() => {
     const conn = header.querySelector('[data-conn]');
     conn.classList.toggle('ok', store.connected);
-    conn.textContent = store.connected ? 'Live' : 'Reconnecting…';
+    conn.textContent = store.connected ? 'Connected' : 'Reconnecting…';
     const st = header.querySelector('[data-station]');
     if (st) {
       st.classList.toggle('good', cfg.station.online);
