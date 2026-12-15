@@ -1342,3 +1342,10 @@ body.editing .whead { border-radius: var(--radius-w) var(--radius-w) 0 0; }
 
 /* Kiosk / TV: no floating shadows needed on a wall screen, keep edges crisp */
 body.kiosk .w { box-shadow: none; }
+
+/* Home: "Update available" (admins on this computer) */
+.home-update { display: flex; align-items: center; gap: 16px; padding: 14px 18px; border-radius: var(--radius-w); border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); box-shadow: var(--shadow); }
+.home-update .upd-main { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.home-update .upd-main b { font-size: 15px; }
+.home-update .upd-main small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 700px) { .home-update { flex-direction: column; align-items: stretch; } }

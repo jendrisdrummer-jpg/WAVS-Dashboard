@@ -1,6 +1,7 @@
 // Settings for the active organization: branding, PIN, Planning Center, alerts, organizations.
 import { start, store, esc, api, apiFetch, toast, icon, confirmBox, askText, ask } from './common.js';
 import { deviceForm, readForm, runTest } from './forms.js';
+import { installUpdate } from './updates.js';
 
 await start({ page: 'settings' });
 
@@ -256,11 +257,14 @@ acct.addEventListener('click', async (e) => {
 const comp = document.getElementById('computer-body');
 let sys = null;
 let upd = null;
+let autoUpd = null; // automatic updates: { auto, canRestart, waitingFor, … }
 
 async function drawComputer() {
   try { sys = await api('GET', '/api/system'); } catch (err) { comp.innerHTML = `<p class="muted">${esc(err.message)}</p>`; return; }
   try { db = await api('GET', '/api/system/database'); } catch { db = null; }
   try { station = await api('GET', '/api/station'); } catch { station = null; }
+  try { autoUpd = await api('GET', '/api/system/updates'); } catch { autoUpd = null; }
+  if (!upd && autoUpd?.checkedAt && !autoUpd.error) upd = { behind: autoUpd.behind, changes: autoUpd.changes };
   const svc = sys.service;
   const mac = svc.platform === 'darwin';
   comp.innerHTML = `
@@ -287,7 +291,10 @@ async function drawComputer() {
       ${!sys.git ? `<p class="muted small">This copy was downloaded as a ZIP, so it can't update itself. Install it with git (see the README) to get the <b>Update now</b> button.</p>`
         : `<div class="row-btns"><button class="btn" id="check-upd" type="button">Check for updates</button>
             ${upd?.behind ? `<button class="btn primary" id="do-upd" type="button">Update now (${upd.behind} change${upd.behind > 1 ? 's' : ''})</button>` : ''}</div>
-          <div id="upd-out" class="small">${updText()}</div>`}
+          <div id="upd-out" class="small">${updText()}</div>
+          <label class="small" style="margin-top:10px;display:flex;gap:8px;align-items:center"><input type="checkbox" id="auto-upd" ${autoUpd?.auto !== false ? 'checked' : ''}>
+            Install updates automatically, while no service is live or starting within 3 hours</label>
+          ${autoUpd && !autoUpd.canRestart ? '<p class="muted small">This only works when the dashboard runs in the background (above), because it has to restart itself. Started from Terminal, the Home page tells you when an update is ready instead.</p>' : ''}`}
     </div>
     <p class="muted small">${sys.storage?.kind === 'mongodb' ? 'This computer\'s own files (and its copy of the cloud database) are' : 'Your setup is saved'} in <span class="mono">${esc(sys.dataDir)}</span>. Updating never touches it.</p>`;
 }
@@ -549,6 +556,14 @@ function updText() {
     ${sys.service.running ? '' : '<span class="muted">After updating, restart the dashboard (in Terminal: Control + C, then npm start).</span>'}`;
 }
 
+comp.addEventListener('change', async (e) => {
+  if (e.target.id !== 'auto-upd') return;
+  try {
+    autoUpd = await api('PUT', '/api/system/updates', { auto: e.target.checked });
+    toast(autoUpd.auto ? 'Updates install by themselves while no service is live' : 'Automatic updates off. The Home page says when one is ready.');
+  } catch (err) { toast(err.message, true); }
+});
+
 comp.addEventListener('submit', async (e) => {
   if (e.target.id !== 'name-form') return;
   e.preventDefault();
@@ -567,24 +582,9 @@ comp.addEventListener('click', async (e) => {
     drawComputer();
   }
   if (e.target.id === 'do-upd') {
-    if (!await confirmBox('Update now? Screens showing the dashboard will reload by themselves when it is back (about 30 seconds). Avoid doing this during a live event.')) return;
-    upd = { ...upd, busy: 'Updating… downloading the new version and installing it.' };
-    store.holdReload = true;
-    drawComputer();
-    try {
-      const r = await api('POST', '/api/system/update');
-      if (!r.restart) { upd = { behind: 0, changes: [] }; store.holdReload = false; toast('Updated. Restart the dashboard to finish.'); drawComputer(); return; }
-      upd.busy = 'Restarting…';
-      document.getElementById('upd-out').textContent = upd.busy;
-      // Wait for it to come back, then load the new version.
-      await new Promise((r2) => setTimeout(r2, 2500));
-      for (let i = 0; i < 60; i++) {
-        try { if ((await fetch('/api/auth/status', { cache: 'no-store' })).ok) { location.reload(); return; } } catch { /* still restarting */ }
-        await new Promise((r2) => setTimeout(r2, 1000));
-      }
-      upd = { error: 'It is taking longer than expected. Reload this page in a minute.' };
-    } catch (err) { upd = { error: err.message }; store.holdReload = false; }
-    drawComputer();
+    const before = upd;
+    const ok = await installUpdate((t) => { upd = { ...before, busy: t }; const out = document.getElementById('upd-out'); if (out) out.textContent = t; }, { live: Boolean(autoUpd?.waitingFor) });
+    if (!store.holdReload) { upd = ok ? { behind: 0, changes: [] } : before; drawComputer(); }
   }
 });
 if (!cfg.hosted) { drawComputer(); loadRemote(); }

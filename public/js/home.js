@@ -1,5 +1,6 @@
 // Home: what's happening now, where to go, and whether the gear is healthy.
 import { start, store, onRender, esc, setHTML, icon, fmtDuration, can, api, toast, confirmBox, alertChips } from './common.js';
+import { installUpdate } from './updates.js';
 import { currentInfo, serviceClock, planSource, firstUp } from './plan.js';
 import { fmtWhen, micChanges, changesHtml, scheduleAction, autoNote } from './schedulekit.js';
 
@@ -150,3 +151,32 @@ function render() {
 
 onRender(render);
 setInterval(render, 1000);
+
+// ---------------------------------------------------------------- "Update available" (admins, this computer)
+let upd = null;
+let updBusy = '';
+async function loadUpdate() {
+  if (!can('admin') || cfg.hosted) return;
+  try { upd = await api('GET', '/api/system/updates'); } catch { upd = null; }
+  drawUpdate();
+}
+function drawUpdate() {
+  const el = document.getElementById('update');
+  const show = upd?.git && (upd.behind > 0 || updBusy);
+  el.classList.toggle('hidden', !show);
+  if (!show) return;
+  const n = upd.behind;
+  const when = upd.autoActive
+    ? (upd.waitingFor ? `It installs by itself after the service (${esc(upd.waitingFor)}).` : 'It installs by itself within half an hour, while no service is live.')
+    : upd.canRestart ? 'Automatic updates are off (Settings → This computer).' : '';
+  setHTML(el, `<div class="upd-main"><b>${updBusy ? esc(updBusy) : `Update available: ${n} change${n > 1 ? 's' : ''}`}</b>
+      ${updBusy ? '' : `<small>${esc(upd.changes.slice(0, 3).join(' · '))}${upd.changes.length > 3 ? ' …' : ''}</small><small class="muted">${when}</small>`}</div>
+    ${updBusy ? '' : '<button class="btn primary" data-update type="button">Update now</button>'}`);
+}
+document.getElementById('update').addEventListener('click', async (e) => {
+  if (!e.target.closest('[data-update]')) return;
+  await installUpdate((t) => { updBusy = t; drawUpdate(); }, { live: Boolean(upd?.waitingFor) });
+  if (!store.holdReload) { updBusy = ''; loadUpdate(); }
+});
+loadUpdate();
+setInterval(loadUpdate, 5 * 60000);

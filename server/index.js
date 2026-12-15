@@ -21,6 +21,7 @@ import { localName, startLocalName, setLocalName, stopLocalName, listenPort80 } 
 import { createBackup, readBackup, importBackup, isEncrypted } from './backup.js';
 import { openDocs, FileDocs, MongoDocs, databaseConfig, saveDatabaseConfig, copyAll, hasSetup, mongoHost } from './docs.js';
 import { System } from './system.js';
+import { AutoUpdater } from './updates.js';
 import { Site } from './site.js';
 import { Mailer, resetEmail } from './mail.js';
 import { StationHub, StationLink, StationDocs, StationAuth, stationConfig, saveStationConfig, setAsideStationCopy } from './station.js';
@@ -733,12 +734,25 @@ app.post('/api/backup/import', need('admin'), wrap(async (req, res) => {
   res.json({ ...result, signInNeeded: accountsOn() && !req.user });
 }));
 
-app.post('/api/system/check', need('admin'), wrap(async (req, res) => res.json(await system.check())));
-app.post('/api/system/update', need('admin'), wrap(async (req, res) => {
-  const r = await system.update();
-  res.json(r);
-  if (r.restart) system.restartSoon(); // screens reload by themselves when they reconnect (new boot id)
+// Checks every half hour; installs by itself when no service is live or starting soon (updates.js).
+const updater = new AutoUpdater({
+  system,
+  dataDir,
+  schedules: () => [...runtimes.values()].map((r) => ({ org: r.settings.org.name, services: r.schedule.data.services })),
+});
+if (!HOSTED) updater.start();
+app.get('/api/system/updates', need('admin'), (req, res) => res.json({ git: system.isGit && !HOSTED, ...updater.view() }));
+app.put('/api/system/updates', need('admin'), wrap((req, res) => {
+  if (HOSTED) throw new Error('The website updates itself');
+  res.json(updater.setAuto(req.body?.auto));
 }));
+app.post('/api/system/check', need('admin'), wrap(async (req, res) => {
+  const r = await system.check();
+  updater.remember(r);
+  res.json(r);
+}));
+// Screens reload by themselves when it's back (new boot id).
+app.post('/api/system/update', need('admin'), wrap(async (req, res) => res.json(await updater.install('by hand'))));
 
 // ---- organizations
 const orgList = (user) => myOrgs(user).map((o) => ({ id: o.id, name: o.name, color: orgs.read(o.id).org.theme.accent }));
