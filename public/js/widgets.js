@@ -567,6 +567,7 @@ export const WIDGETS = {
       { key: 'host', label: 'Encoder computer (empty = this computer; or its name/IP, e.g. mac-studio.local)', type: 'text', placeholder: 'this computer' },
       { key: 'preview', label: 'Show the program picture', type: 'checkbox', default: true },
       { key: 'viewers', label: 'Show viewers watching now', type: 'checkbox', default: true },
+      { key: 'meters', label: 'Show the audio meters', type: 'checkbox', default: true },
     ],
     mount(body, opts) {
       if (store.config.hosted) { setHTML(body, empty('Shows the WAVS Encoder at your venue: open this dashboard on the venue computer.')); return { update() {} }; }
@@ -606,9 +607,20 @@ export const WIDGETS = {
           const buf = r.bufferedSeconds != null && r.delaySeconds ? Math.max(0, Math.min(100, (r.bufferedSeconds / r.delaySeconds) * 100)) : null;
           const net = !up || !e.running ? '' : up.state === 'down' ? `<div class="enc-line bad">Venue internet DOWN (${esc(up.lastError || 'no connection')}) · ${up.waitingSeconds || 0} s saved</div>`
             : up.state === 'catching-up' ? `<div class="enc-line warn">Catching up: ${up.waitingSeconds || 0} s to send</div>` : '<div class="enc-line good">Venue internet OK</div>';
+          // Audio: two thin bars, -60..0 dB (updates every 2 s here; the encoder's own window has the fast meters).
+          const lvl = (db) => Math.max(0, Math.min(100, ((db ?? -120) + 60) / 60 * 100));
+          const peak = data.audio?.peak || [];
+          const meters = opts.meters !== false && e.running && peak.length ? `<div class="enc-meters" title="Audio level">${[0, 1].map((ch) => {
+            const db = peak[ch] ?? peak[0];
+            return `<div class="enc-meter ${db >= -0.5 ? 'clip' : db > -6 ? 'hot' : ''}"><i style="width:${lvl(db)}%"></i></div>`;
+          }).join('')}<small class="mono">${Math.max(...peak) > -100 ? `${Math.round(Math.max(...peak))} dB` : 'silent'}</small></div>` : '';
+          // Alerts from WAVS Encoder (the ones not already said by the lines below).
+          const alerts = (data.alerts || []).filter((a) => !/^(failed|internet|catching-up|push-|relay|slate-|stalled-)/.test(a.id))
+            .map((a) => `<div class="enc-line ${a.level === 'critical' ? 'bad' : 'warn'}">${a.level === 'critical' ? '⛔' : '⚠️'} ${esc(a.text)}</div>`).join('');
           const live = Object.values(store.state.streams || {}).filter((s) => s.live);
           const viewers = opts.viewers !== false && live.length ? `<div class="enc-line"><b class="mono">${live.reduce((n, s) => n + (s.viewers || 0), 0).toLocaleString()}</b> watching</div>` : '';
           setHTML(info, `
+            ${meters}${alerts}
             ${buf != null && ['buffering', 'live', 'slate', 'stalled'].includes(r.state) ? `<div class="enc-bar ${r.bufferedSeconds < 10 && e.running ? 'warn' : ''}"><i style="width:${buf}%"></i></div><div class="enc-line muted">${Math.floor(r.bufferedSeconds)} s safety buffer of ${r.delaySeconds} s${r.slateSecondsTotal ? ` · slate shown ${Math.round(r.slateSecondsTotal)} s` : ''}</div>` : ''}
             ${(r.platforms || []).length > 1 ? `<div class="enc-line">${r.platforms.map((x) => `<span class="${x.problem ? 'bad' : x.state === 'live' ? 'good' : x.state === 'slate' ? 'warn' : 'muted'}">${esc(x.label)} ${x.problem ? '✕' : x.state === 'live' ? '●' : x.state === 'slate' ? '◐' : '○'}</span>`).join(' &nbsp; ')}</div>` : ''}
             ${(r.platforms || []).filter((x) => x.problem).map((x) => `<div class="enc-line bad">${esc(x.problem)}</div>`).join('')}

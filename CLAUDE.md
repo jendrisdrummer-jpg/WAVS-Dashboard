@@ -12,7 +12,7 @@ The streaming encoder (the self-built Resi: encoder, chunk uploader, cloud relay
 
 What the dashboard has:
 - **Stream (WAVS Encoder) widget** (`encoder` in `public/js/widgets.js`, category Stream): read-only.
-  - Shows the state (OFF / GOING LIVE / ON AIR / BE RIGHT BACK slate / STALLED / ENCODER PROBLEM), the program picture (1 fps), the relay's safety buffer, the venue internet state, the format and the live viewer total.
+  - Shows the state (OFF / GOING LIVE / ON AIR / BE RIGHT BACK slate / STALLED / ENCODER PROBLEM), the program picture (1 fps), small L/R audio meters (`audio` in the summary, every 2 s), WAVS Encoder's alerts (`alerts`, minus the ones the widget already says), the relay's safety buffer, the venue internet state, the format and the live viewer total.
   - Option `host`: empty = this computer, or the encoder computer's name/IP (e.g. `mac-studio.local`).
 - **`GET /api/encoder-status?host=`** and **`/api/encoder-status/preview.jpg?host=`** (`server/index.js`, host-only): the server asks `http://<host>:8097/api/status` and `/api/preview.jpg`.
   - These are the only two things WAVS Encoder serves to other computers; its controls answer only on its own computer.
