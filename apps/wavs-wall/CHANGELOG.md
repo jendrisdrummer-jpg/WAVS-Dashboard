@@ -2,13 +2,31 @@
 
 Newest first. Each version below becomes the notes on its GitHub Release, so write them for the church tech director, not for developers.
 
+## Unreleased (planned 0.2.5)
+
+Fixes from the December review. Nothing new to learn: the wall is harder to blank by accident, and pause behaves the way you expect.
+
+Fixes:
+- Media that is on the wall can't be removed or deleted.
+- A missing video shows nothing on the wall. The red "missing media" panel only shows in the preview.
+- Firing a paused loop again, or its scene, resumes it.
+- The transport bar shows paused layers, with one Play button.
+- Deleting a cue that is live now warns you first.
+- Stream Deck pause skips a clip that has already finished and is being held.
+- OSC pause and play accept a layer number.
+- Folders, move and copy are saved crash-safe, so a power cut can't leave a half-written file.
+- If deleting from the library fails, it now says so instead of saying ok.
+
+Good to know:
+- Verified with browser and engine tests, plus a 60-minute browser soak. Not yet checked in the Mac app or on the Mac Studio.
+
 ## 0.2.4
 
 A calmer, ProPresenter-style control page, one media library for every show, and a real pause button.
 
 What's new:
 - Shared media library. Media is available in every show: add it once, then drag it into any show or onto a layer. A file can only be deleted from the library when no show uses it.
-- Check show. One button looks through the open show and tells you about missing media, empty layers and other problems before the event.
+- Check show. One button looks through the open show and tells you about missing media, empty scenes and other problems before the event.
 - The control page now looks and works like ProPresenter 7. What is live on the wall has an orange outline.
 - Transparent parts of a picture or video are shown as a checkerboard in the thumbnails, so you can see what is see-through.
 - Pause and play. There are buttons in the transport bar and on the Layers tab. A paused layer freezes on its current frame and shows PAUSED. It also works from Companion (HTTP and OSC), and Stream Deck key 8 is now Pause/Play. A paused clip stays paused if the output page is reloaded.
