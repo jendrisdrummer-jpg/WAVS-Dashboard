@@ -107,3 +107,57 @@ test('ProPresenter links: a link beats names, "don\'t move" holds the plan, and 
   assert.equal(svc.resolve(pl2.items[2], pl2).how, null);
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'service.json'), 'utf8')).aliases['countdown loop'], 'pre service');
 });
+
+test('Planning Center: a deleted plan says so in plain words (not "404 on …/plan_times")', async () => {
+  const { PlanningCenter } = await import('../server/drivers/planningcenter.js');
+  const realFetch = globalThis.fetch;
+  const ok = (body) => ({ ok: true, status: 200, json: async () => body, headers: new Map() });
+  const gone = { ok: false, status: 404, json: async () => ({}), headers: new Map() };
+  try {
+    globalThis.fetch = async () => gone;
+    const pco = new PlanningCenter({ appId: 'a', secret: 'b' });
+    await assert.rejects(pco.loadPlan('1', '92547581'), (e) => e.gone && /deleted or moved/.test(e.message));
+    assert.equal(await pco.planExists('1', '92547581'), false);
+
+    // The plan is there but one part 404s: the real error, not "deleted".
+    globalThis.fetch = async (url) => (String(url).includes('plan_times') ? gone : ok({ data: { attributes: {} } }));
+    await assert.rejects(pco.loadPlan('1', '2'), (e) => !e.gone && /404 on .*plan_times/.test(e.message));
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test('a deleted Planning Center plan is cleared, flagged, and found for scheduled services too', async () => {
+  const { planGone } = await import('../server/drivers/planningcenter.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wavs-'));
+  const plans = { new1: { title: 'Dec 28', items: [{ id: 'i1', title: 'Opening Song' }], times: [] } };
+  let liveCalls = 0;
+  const pco = {
+    upcomingPlans: async () => [{ id: 'new1', serviceTypeId: 'st', title: 'Dec 28' }],
+    loadPlan: async (st, id) => { if (!plans[id]) throw planGone(); return plans[id]; },
+    planExists: async (st, id) => Boolean(plans[id]) || id === 'far-future',
+    live: async () => { liveCalls++; return null; },
+  };
+  const svc = new ServiceManager({ dataDir: dir, pco, cfg: {} });
+  svc.scheduledPlans = () => [
+    { serviceTypeId: 'st', planId: 'old' }, // deleted
+    { serviceTypeId: 'st', planId: 'new1' }, // in the upcoming list
+    { serviceTypeId: 'st', planId: 'far-future' }, // not listed yet, but exists
+  ];
+
+  await svc.selectPco('st', 'new1');
+  assert.equal(svc.plan.title, 'Dec 28');
+  await svc.selectPco('st', 'old');
+  assert.equal(svc.plan, null, 'the previous plan is not shown as if it were this one');
+  assert.match(svc.state().pco.error, /deleted or moved/);
+  await svc.pollLive();
+  assert.equal(liveCalls, 0, 'no polling Services LIVE for a plan that is gone');
+
+  await svc.refreshUpcoming();
+  assert.deepEqual(svc.state().missingPlans, ['old']);
+  assert.match(svc.state().pco.error, /deleted or moved/, 'the warning stays while that plan is in use');
+
+  await svc.selectPco('st', 'new1');
+  assert.equal(svc.state().pco.error, null);
+  svc.scheduledPlans = () => [{ serviceTypeId: 'st', planId: 'new1' }];
+  await svc.refreshUpcoming();
+  assert.deepEqual(svc.state().missingPlans, []);
+});

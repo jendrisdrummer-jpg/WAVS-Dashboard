@@ -527,6 +527,8 @@ body.editing .wbody { pointer-events: none; }
 .mv-board .mv-photo { flex: 1; min-height: 70px; }
 .mv-board .mv-nophoto { background: radial-gradient(circle at 50% 45%, var(--c), transparent 80%); }
 .mv-board .mv-photo .mv-mic { position: absolute; left: 8px; bottom: 8px; background: rgba(0, 0, 0, .75); padding: 3px 8px; border-radius: 6px; font-size: clamp(12px, 1.1vw, 16px); }
+/* A long mic name ("Worship Leader") in a narrow column wraps inside the tile instead of being cut off. */
+.mv-board .mv-photo .mv-mic, .mv-tiles .mv-photo > .mv-mic { white-space: normal; overflow-wrap: anywhere; line-height: 1.2; max-width: calc(100% - 16px); }
 .mv-board .mv-nophoto .mv-mic { position: static; font-size: clamp(18px, 2vw, 30px); }
 .mv-board .mv-photo .mv-status { position: absolute; left: 8px; top: 8px; }
 .mv-board .mv-photo .mv-flag { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); border-radius: 0; padding: 6px 0; }
