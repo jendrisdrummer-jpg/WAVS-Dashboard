@@ -56,3 +56,50 @@ test('simulated streams: viewers, comments, pin and hide', async () => {
     hub.stop();
   }
 });
+
+test('hidden comments stay hidden when the platform sends them again', () => {
+  const hub = new Hub();
+  const yt = { id: 'yt', name: 'YouTube', platform: 'youtube' };
+  const s = new Streams([], hub);
+  try {
+    s.addComments(yt, [{ pid: '1', author: 'Spam', text: 'buy now' }, { pid: '2', author: 'Ann', text: 'Amen' }]);
+    s.hide('yt:1');
+    s.addComments(yt, [{ pid: '1', author: 'Spam', text: 'buy now' }, { pid: '3', author: 'Bob', text: 'Hello' }]);
+    assert.deepEqual(s.comments.map((c) => c.id), ['yt:2', 'yt:3']);
+  } finally {
+    s.stop();
+    hub.stop();
+  }
+});
+
+test('a restart (settings saved mid-service) keeps comments, the pin, hidden ones and the viewer graph', () => {
+  const hub = new Hub();
+  const list = [{ id: 'yt', name: 'YouTube', platform: 'youtube' }];
+  const old = new Streams(list, hub);
+  const gone = { id: 'fb', name: 'Facebook', platform: 'facebook' }; // removed in the new settings
+  old.addComments(list[0], [{ pid: '1', author: 'Ann', text: 'Please pray for my dad' }, { pid: '2', author: 'Spam', text: 'buy now' }, { pid: '3', author: 'Bob', text: 'Hi' }]);
+  old.addComments(gone, [{ pid: '9', author: 'Cy', text: 'Hello from Facebook' }]);
+  old.pin('yt:1');
+  old.hide('yt:2');
+  old.history = [{ t: 1, v: 40 }, { t: 2, v: 55 }];
+  old.peak = 55;
+  const kept = old.keep();
+  old.stop();
+
+  const next = new Streams(list, hub);
+  try {
+    next.addComments(list[0], [{ pid: '4', author: 'Dee', text: 'Good morning' }]); // arrived while starting
+    next.restore(kept);
+    assert.deepEqual(next.comments.map((c) => c.id), ['yt:1', 'yt:3', 'yt:4'], 'oldest first; hidden and removed streams left out');
+    assert.equal(next.snapshot().pinned.id, 'yt:1');
+    assert.deepEqual(next.snapshot().history, [{ t: 1, v: 40 }, { t: 2, v: 55 }]);
+    assert.equal(next.snapshot().peak, 55);
+    next.addComments(list[0], [{ pid: '2', author: 'Spam', text: 'buy now' }]);
+    assert.ok(!next.comments.some((c) => c.id === 'yt:2'), 'a hidden comment does not come back after the restart');
+    next.restore(undefined); // first start: nothing to carry over
+    assert.equal(next.comments.length, 3);
+  } finally {
+    next.stop();
+    hub.stop();
+  }
+});

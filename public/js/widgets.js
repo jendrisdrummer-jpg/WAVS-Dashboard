@@ -11,7 +11,7 @@
 import { store, esc, setHTML, api, toast, fmtDuration, micView, applyMeters, confirmBox, alertChips } from './common.js';
 import { buildTile } from './video.js';
 import { spacingConflicts, drawSpectrum, rfRows } from './views.js';
-import { planTiming, currentInfo, serviceClock, planSource, noServiceText } from './plan.js';
+import { planTiming, currentInfo, serviceClock, planSource, noServiceText, firstUp, activeServiceTime } from './plan.js';
 import { mountMicView, MIC_OPTIONS } from './micviews.js';
 
 const switcherChoices = () => [['', '— none —'], ...store.config.switchers.map((s) => [s.id, s.name])];
@@ -26,8 +26,14 @@ const meOf = (sw, me) => {
   return sw.mes?.[def - 1] || sw.mes?.[0] || sw;
 };
 const empty = (text) => `<div class="w-empty">${text}</div>`;
+/** A calm "offline" note; the technical reason only as a tooltip (the Gear page shows it in full). */
+const offline = (text, detail) => `<div class="w-empty"${detail ? ` title="${esc(detail)}"` : ''}>${text}</div>`;
 const PLATFORM = { youtube: ['YT', 'YouTube'], facebook: ['f', 'Facebook'] };
 const platformBadge = (p) => `<span class="pf pf-${esc(p || 'other')}" title="${esc(PLATFORM[p]?.[1] || p || '')}">${esc(PLATFORM[p]?.[0] || '•')}</span>`;
+
+// The server stores shared notes and checklists under a cleaned-up name (server/collab.js key()),
+// so "Band Notes" is saved as "bandnotes": look them up the same way.
+const boardKey = (name) => String(name || '').toLowerCase().replace(/[^a-z0-9-_]/g, '').slice(0, 40);
 
 export const WIDGETS = {
   // ------------------------------------------------------------------ video
@@ -38,12 +44,12 @@ export const WIDGETS = {
       { key: 'switcher', label: 'Show tally from', type: 'select', choices: switcherChoices },
       { key: 'me', label: 'M/E', type: 'select', choices: meChoices() },
     ],
-    mount(body, opts) {
+    mount(body, opts, ctx) {
       const src = store.config.video.sources.find((s) => s.id === opts.source);
       if (!src) { body.innerHTML = empty('Choose a video source in this widget’s settings.<br><small>Sources are defined under <code>video.sources</code> in the config.</small>'); return { update() {} }; }
-      const tile = buildTile({ ...src, label: opts.title || src.label, switcher: opts.switcher ?? src.switcher, me: Number(opts.me) || null });
+      const tile = buildTile({ ...src, label: opts.title || src.label, switcher: opts.switcher ?? src.switcher, me: Number(opts.me) || null, readonly: ctx.readonly });
       body.append(tile.el);
-      return { update: () => tile.update(), destroy: () => tile.el.querySelectorAll('video').forEach((v) => v.srcObject?.getTracks?.().forEach((t) => t.stop())) };
+      return { update: () => tile.update(), destroy: () => tile.destroy() };
     },
   },
 
@@ -58,7 +64,7 @@ export const WIDGETS = {
       const tile = buildTile({ id: `pp-${opts.pp}`, type: 'propresenter', propresenter: opts.pp || ppChoices()[0]?.[0], label: opts.title || 'ProPresenter' });
       if (opts.showStatus === false) tile.el.classList.add('pp-nostatus');
       body.append(tile.el);
-      return { update: () => tile.update() };
+      return { update: () => tile.update(), destroy: () => tile.destroy() };
     },
   },
 
@@ -183,7 +189,7 @@ export const WIDGETS = {
       return {
         update() {
           const pp = store.state.propresenter[opts.pp || ppChoices()[0]?.[0]];
-          if (!pp?.online) return setHTML(body, empty(pp?.error ? `ProPresenter offline<br><small>${esc(pp.error)}</small>` : 'ProPresenter offline'));
+          if (!pp?.online) return setHTML(body, offline('ProPresenter not connected', pp?.error));
           const chip = (on, label) => `<span class="chip ${on ? 'on' : ''}">${label}</span>`;
           setHTML(body, `<div class="pps">
             <div class="chips">${chip(pp.screens?.audience, 'Audience screen')}${chip(pp.screens?.stage, 'Stage screen')}${pp.capture ? chip(pp.capture.status === 'active', `Recording${pp.capture.destination ? ` · ${esc(pp.capture.destination)}` : ''}`) : ''}</div>
@@ -197,16 +203,19 @@ export const WIDGETS = {
   'stage-message': {
     title: 'Stage message', icon: '💬', category: 'Slides', size: { w: 3, h: 2 },
     options: [{ key: 'pp', label: 'ProPresenter', type: 'select', choices: ppChoices }],
-    mount(body, opts) {
+    mount(body, opts, ctx) {
       if (!store.config.control.propresenterStageMessage) {
         body.innerHTML = empty('Stage messages are turned off.<br><small>Set <code>control.propresenterStageMessage: true</code> in the config.</small>');
         return { update() {} };
+      }
+      const ppId = () => opts.pp || ppChoices()[0]?.[0];
+      if (ctx.readonly) {
+        return { update: () => setHTML(body, empty(store.state.propresenter[ppId()]?.stageMessage ? `On stage display: <b>${esc(store.state.propresenter[ppId()].stageMessage)}</b>` : 'No stage message showing')) };
       }
       body.innerHTML = `<form class="stage-form"><input type="text" maxlength="300" placeholder="e.g. 5 minutes – wrap up" aria-label="Message">
         <div class="row-btns"><button class="btn primary">Send</button><button class="btn" data-clear type="submit">Clear</button></div>
         <div class="muted small" data-cur></div></form>`;
       const form = body.querySelector('form');
-      const ppId = () => opts.pp || ppChoices()[0]?.[0];
       form.onsubmit = async (e) => {
         e.preventDefault();
         const text = e.submitter?.hasAttribute('data-clear') ? '' : form.querySelector('input').value.trim();
@@ -237,7 +246,7 @@ export const WIDGETS = {
         update() {
           const sw = store.state.switchers[opts.switcher || store.config.switchers[0]?.id];
           if (!sw) return setHTML(body, empty('Choose a switcher in settings'));
-          if (!sw.online) return setHTML(body, empty(`${esc(sw.name)} offline${sw.error ? `<br><small>${esc(sw.error)}</small>` : ''}`));
+          if (!sw.online) return setHTML(body, offline(`${esc(sw.name)} not connected`, sw.error));
           const me = meOf(sw, opts.me);
           setHTML(body, `<div class="pp-tally">
             <div class="tb pgm"><small>PROGRAM${me.name ? ` · ${esc(me.name)}` : ''}</small><b>${esc(me.program?.name || '—')}</b></div>
@@ -316,7 +325,7 @@ export const WIDGETS = {
     mount(body, opts, ctx) {
       body.addEventListener('click', async (e) => {
         const b = e.target.closest('[data-item],[data-step]');
-        if (!b || ctx.editing()) return;
+        if (!b || ctx.editing() || ctx.readonly) return;
         try {
           if (b.dataset.step) await api('POST', `/api/service/${b.dataset.step}`);
           else await api('POST', '/api/service/current', { itemId: b.dataset.item });
@@ -329,23 +338,25 @@ export const WIDGETS = {
           if (!svc.plan) return setHTML(body, empty(noServiceText(store.config.planningCenter && !svc.idle ? 'Loading Planning Center…' : 'No service plan yet.<br><small>Add one on the <a href="/admin#plan">Live service</a> page or plan ahead on <a href="/schedule">Schedule</a>.</small>')));
           const timing = planTiming(svc);
           const cur = svc.current?.itemId;
+          const tag = ctx.readonly ? 'div' : 'button';
           const rows = svc.plan.items.map((it) => {
             if (it.type === 'header') return `<div class="pl-h">${esc(it.title)}</div>`;
             const t = timing.items[it.id] || {};
             const isCur = it.id === cur;
             const actual = svc.actuals?.[it.id];
             const over = actual != null && it.length && actual > it.length + 15;
-            return `<button class="pl-i ${isCur ? 'cur' : ''} ${t.done ? 'done' : ''}" data-item="${esc(it.id)}">
+            // On a TV the rows are plain text, not buttons.
+            return `<${tag} class="pl-i ${isCur ? 'cur' : ''} ${t.done ? 'done' : ''}" ${ctx.readonly ? '' : `data-item="${esc(it.id)}"`}>
               ${opts.compact ? '' : `<span class="pl-t mono">${t.start ? t.start : ''}</span>`}
               <span class="pl-n">${esc(it.title)}${it.key ? ` <span class="chip">${esc(it.key)}</span>` : ''}</span>
               <span class="pl-l mono">${isCur ? `<b class="${it.length && t.remaining < 0 ? 'over' : ''}">${fmtDuration(it.length ? t.remaining : -t.remaining)}</b>` : actual != null ? `<span class="${over ? 'over' : 'ok'}" title="Actual (planned ${fmtDuration(it.length)})">${fmtDuration(actual)}</span>` : it.length ? fmtDuration(it.length) : ''}</span>
-            </button>`;
+            </${tag}>`;
           }).join('');
           setHTML(body, `<div class="plan ${opts.compact ? 'compact' : ''}">
             <div class="pl-top">
               <div><b>${esc(svc.plan.title || 'Service')}</b>${svc.plan.seriesTitle ? ` <span class="muted">· ${esc(svc.plan.seriesTitle)}</span>` : ''}
                 <div class="muted small">${svc.plan.dates ? `${esc(svc.plan.dates)} · ` : ''}${planSource(svc)}${svc.current?.by ? ` · following ${esc({ 'pco-live': 'Services LIVE', propresenter: 'ProPresenter', manual: 'operator' }[svc.current.by] || svc.current.by)}` : ''}</div></div>
-              ${opts.controls === false ? '' : '<div class="row-btns"><button class="btn small" data-step="previous" title="Previous item">◀</button><button class="btn small" data-step="next" title="Next item">▶</button></div>'}
+              ${opts.controls === false || ctx.readonly ? '' : '<div class="row-btns"><button class="btn small" data-step="previous" title="Previous item">◀</button><button class="btn small" data-step="next" title="Next item">▶</button></div>'}
             </div>
             <div class="pl-list">${rows}</div></div>`);
           if (cur !== lastCur) { lastCur = cur; body.querySelector('.pl-i.cur')?.scrollIntoView({ block: 'nearest' }); }
@@ -372,7 +383,7 @@ export const WIDGETS = {
       body.classList.add('flush');
       body.addEventListener('click', (e) => {
         const b = e.target.closest('[data-item]');
-        if (!b || ctx.editing() || !opts.click) return;
+        if (!b || ctx.editing() || !opts.click || ctx.readonly) return;
         api('POST', '/api/service/current', { itemId: b.dataset.item }).catch((err) => toast(err.message, true));
       });
       let lastCur = null;
@@ -401,12 +412,13 @@ export const WIDGETS = {
             const over = isCur ? it.length && t.remaining < 0 : actual != null && it.length && actual > it.length + 15;
             const pct = isCur && it.length ? Math.min(100, Math.max(0, 100 - (t.remaining / it.length) * 100)) : 0;
             const grow = opts.sizing === 'length' ? `flex-grow:${Math.max(0.6, (it.length || 60) / longest * 3).toFixed(2)};` : '';
-            blocks.push(`<button class="tl-i ${isCur ? 'cur' : ''} ${t.done ? 'done' : ''} ${over ? 'over' : ''}" style="${grow}" data-item="${esc(it.id)}">
+            const tag = ctx.readonly ? 'div' : 'button';
+            blocks.push(`<${tag} class="tl-i ${isCur ? 'cur' : ''} ${t.done ? 'done' : ''} ${over ? 'over' : ''}" style="${grow}" ${ctx.readonly ? '' : `data-item="${esc(it.id)}"`}>
               <span class="tl-top">${opts.times !== false && t.start ? `<span class="mono">${t.start}</span>` : ''}${it.key ? `<span class="chip">${esc(it.key)}</span>` : ''}</span>
               <span class="tl-n">${esc(it.title)}</span>
               <span class="tl-l mono">${isCur ? (it.length ? fmtDuration(t.remaining) : fmtDuration(-t.remaining || 0)) : t.done && actual != null ? fmtDuration(actual) : it.length ? fmtDuration(it.length) : '—'}</span>
               ${isCur ? `<span class="tl-bar"><i style="width:${pct}%"></i></span>` : ''}
-            </button>`);
+            </${tag}>`);
           }
           setHTML(body, `<div class="tl ${opts.sizing === 'length' ? 'by-length' : ''}">${blocks.join('') || empty('The service is finished')}</div>`);
           const cur = svc.current?.itemId;
@@ -428,12 +440,12 @@ export const WIDGETS = {
     mount(body, opts, ctx) {
       body.addEventListener('click', (e) => {
         const b = e.target.closest('[data-step]');
-        if (b && !ctx.editing()) api('POST', `/api/service/${b.dataset.step}`).catch((err) => toast(err.message, true));
+        if (b && !ctx.editing() && !ctx.readonly) api('POST', `/api/service/${b.dataset.step}`).catch((err) => toast(err.message, true));
       });
       return {
         update() {
           const info = currentInfo(store.service);
-          if (!info) return setHTML(body, empty(store.service.plan ? 'Service not started.<br><small>Pick an item in the plan, advance ProPresenter, or start Services LIVE.</small>' : noServiceText('No service plan')));
+          if (!info) return setHTML(body, store.service.plan ? notStarted(store.service, opts.controls && !ctx.readonly, !ctx.readonly) : empty(noServiceText('No service plan')));
           const pct = info.item.length ? Math.min(100, (info.elapsed / info.item.length) * 100) : 0;
           setHTML(body, `<div class="ci ${info.item.length && info.remaining < 0 ? 'overrun' : info.remaining < 30 && info.item.length ? 'soon' : ''}">
             <div class="ci-title">${esc(info.item.title)}${info.item.key ? ` <span class="chip">${esc(info.item.key)}</span>` : ''}</div>
@@ -441,7 +453,7 @@ export const WIDGETS = {
             <div class="ci-sub muted">${info.item.length ? (info.remaining < 0 ? 'over time' : 'remaining') : 'elapsed'}</div>
             ${info.item.length ? `<div class="bar ci-bar"><i style="width:${pct}%"></i></div>` : ''}
             <div class="ci-next">${info.next ? `Up next: <b>${esc(info.next.title)}</b>${info.next.length ? ` <span class="muted mono">${fmtDuration(info.next.length)}</span>` : ''}` : '<span class="muted">Last item</span>'}</div>
-            ${opts.controls ? '<div class="row-btns"><button class="btn small" data-step="previous">◀ Previous</button><button class="btn small" data-step="next">Next ▶</button></div>' : ''}
+            ${opts.controls && !ctx.readonly ? '<div class="row-btns"><button class="btn small" data-step="previous">◀ Previous</button><button class="btn small" data-step="next">Next ▶</button></div>' : ''}
           </div>`);
         },
       };
@@ -491,9 +503,9 @@ export const WIDGETS = {
       { name: 'Mic strip (bottom bar)', icon: '➖', size: { w: 12, h: 3 }, options: { layout: 'strip', levels: 'meters' } },
       { name: 'Mics in use', icon: '🔴', size: { w: 6, h: 5 }, options: { layout: 'tiles', show: 'in-use', sort: 'status', levels: 'graph', graph: 'rf' } },
     ],
-    mount(body, opts) {
+    mount(body, opts, ctx) {
       body.classList.add('flush');
-      return mountMicView(body, opts);
+      return mountMicView(body, ctx.readonly ? { ...opts, handoff: false } : opts);
     },
   },
 
@@ -583,7 +595,7 @@ export const WIDGETS = {
     mount(body, opts, ctx) {
       body.addEventListener('click', async (e) => {
         const b = e.target.closest('[data-pin],[data-hide],[data-unpin]');
-        if (!b || ctx.editing()) return;
+        if (!b || ctx.editing() || ctx.readonly) return;
         try {
           if (b.dataset.pin) await api('POST', '/api/streams/pin', { id: b.dataset.pin });
           if (b.dataset.unpin != null) await api('POST', '/api/streams/pin', { id: null });
@@ -600,7 +612,7 @@ export const WIDGETS = {
           const p = store.streams.pinned;
           if (opts.filter === 'pinned') {
             return setHTML(body, p ? `<div class="cm-pinned-big">${platformBadge(p.platform)}<div class="cm-pb-text">${esc(p.text)}</div><div class="cm-pb-author">— ${esc(p.author)}</div></div>`
-              : empty('No comment pinned.<br><small>Pin one from a comments widget.</small>'));
+              : empty(ctx.readonly ? 'No comment pinned' : 'No comment pinned.<br><small>Pin one from a comments widget.</small>'));
           }
           let list = store.streams.comments;
           if (opts.platforms && opts.platforms !== 'all') list = list.filter((c) => c.platform === opts.platforms);
@@ -609,13 +621,13 @@ export const WIDGETS = {
           list = list.slice(-120);
           if (opts.newestTop) list = [...list].reverse();
           const anySource = Object.keys(store.state.streams || {}).length;
-          const html = `${p ? `<div class="cm-pin">${platformBadge(p.platform)}<b>${esc(p.author)}</b> ${esc(p.text)}<button class="btn small" data-unpin title="Unpin">✕</button></div>` : ''}
+          const html = `${p ? `<div class="cm-pin">${platformBadge(p.platform)}<b>${esc(p.author)}</b> ${esc(p.text)}${ctx.readonly ? '' : '<button class="btn small" data-unpin title="Unpin">✕</button>'}</div>` : ''}
             <div class="cm-list">${list.map((c) => `<div class="cm ${opts.highlight !== false && c.kind ? `k-${c.kind}` : ''} ${p?.id === c.id ? 'pinned' : ''}">
               ${platformBadge(c.platform)}
               <div class="cm-body"><div class="cm-head"><b>${esc(c.author)}</b><small class="muted">${new Date(c.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</small>
                 ${opts.highlight !== false && c.kind ? `<span class="chip">${c.kind === 'question' ? 'Question' : 'Prayer'}</span>` : ''}</div>
                 <div class="cm-text">${esc(c.text)}</div></div>
-              <span class="cm-acts"><button class="btn small" data-pin="${esc(c.id)}" title="Pin (shows on 'pinned' widgets)">📌</button><button class="btn small" data-hide="${esc(c.id)}" title="Hide">✕</button></span>
+              ${ctx.readonly ? '' : `<span class="cm-acts"><button class="btn small" data-pin="${esc(c.id)}" title="Pin (shows on 'pinned' widgets)">📌</button><button class="btn small" data-hide="${esc(c.id)}" title="Hide">✕</button></span>`}
             </div>`).join('') || empty(anySource ? 'No comments yet' : 'No streams set up.<br><small>Add YouTube or Facebook on the <a href="/gear">Gear</a> page.</small>')}</div>`;
           if (setHTML(body, html) && stick) body.scrollTop = opts.newestTop ? 0 : body.scrollHeight;
         },
@@ -663,6 +675,7 @@ export const WIDGETS = {
     options: [{ key: 'name', label: 'Shared note name (same name = same note everywhere)', type: 'text', default: 'main' }],
     mount(body, opts, ctx) {
       const name = opts.name || 'main';
+      const k = boardKey(name);
       let editing = false;
       body.innerHTML = '<div class="note-view"></div><textarea class="note-edit hidden" aria-label="Note"></textarea>';
       const view = body.querySelector('.note-view');
@@ -670,7 +683,7 @@ export const WIDGETS = {
       ctx.addAction('✎', 'Edit note', async () => {
         if (!editing) {
           editing = true;
-          ta.value = store.board.notes[name]?.text || '';
+          ta.value = store.board.notes[k]?.text || '';
           view.classList.add('hidden'); ta.classList.remove('hidden'); ta.focus();
         } else {
           editing = false;
@@ -681,8 +694,8 @@ export const WIDGETS = {
       return {
         update() {
           if (editing) return;
-          const text = store.board.notes[name]?.text;
-          setHTML(view, text ? formatNote(text) : '<span class="muted">Empty note. Click ✎ to write. Everyone sees changes live.</span>');
+          const text = store.board.notes[k]?.text;
+          setHTML(view, text ? formatNote(text) : `<span class="muted">${ctx.readonly ? 'No notes yet.' : 'Empty note. Click ✎ to write. Everyone sees changes live.'}</span>`);
         },
       };
     },
@@ -693,6 +706,7 @@ export const WIDGETS = {
     options: [{ key: 'name', label: 'Shared checklist name', type: 'text', default: 'main' }],
     mount(body, opts, ctx) {
       const name = opts.name || 'main';
+      const k = boardKey(name);
       let editing = false;
       body.innerHTML = '<div class="ck-view"></div><div class="ck-edit hidden"><textarea aria-label="Checklist items"></textarea><small class="muted">One item per line. Start a line with # for a section, e.g. “# Audio”.</small></div>';
       const view = body.querySelector('.ck-view');
@@ -700,7 +714,7 @@ export const WIDGETS = {
       const ta = editBox.querySelector('textarea');
       view.addEventListener('change', (e) => {
         const cb = e.target.closest('input[data-id]');
-        if (cb) api('POST', `/api/checklists/${encodeURIComponent(name)}/toggle`, { itemId: cb.dataset.id, done: cb.checked }).catch((err) => toast(err.message, true));
+        if (cb && !ctx.readonly) api('POST', `/api/checklists/${encodeURIComponent(name)}/toggle`, { itemId: cb.dataset.id, done: cb.checked }).catch((err) => toast(err.message, true));
       });
       ctx.addAction('↺', 'Untick everything', async () => {
         if (await confirmBox('Untick every item on this checklist?')) api('POST', `/api/checklists/${encodeURIComponent(name)}/reset`).catch((err) => toast(err.message, true));
@@ -708,7 +722,7 @@ export const WIDGETS = {
       ctx.addAction('✎', 'Edit items', async () => {
         if (!editing) {
           editing = true;
-          const items = store.board.checklists[name]?.items || [];
+          const items = store.board.checklists[k]?.items || [];
           let sec = '';
           ta.value = items.map((i) => { const pre = i.section !== sec ? `${i.section ? `# ${i.section}\n` : ''}` : ''; sec = i.section; return pre + i.text; }).join('\n');
           view.classList.add('hidden'); editBox.classList.remove('hidden'); ta.focus();
@@ -721,15 +735,15 @@ export const WIDGETS = {
       return {
         update() {
           if (editing) return;
-          const items = store.board.checklists[name]?.items || [];
-          if (!items.length) return setHTML(view, '<span class="muted">No items. Click ✎ to add some.</span>');
+          const items = store.board.checklists[k]?.items || [];
+          if (!items.length) return setHTML(view, `<span class="muted">${ctx.readonly ? 'No items yet.' : 'No items. Click ✎ to add some.'}</span>`);
           const done = items.filter((i) => i.done).length;
           let sec = null;
           setHTML(view, `<div class="ck-prog"><span>${done} / ${items.length} completed</span><div class="bar"><i style="width:${(done / items.length) * 100}%"></i></div></div>
             ${items.map((i) => {
               const head = i.section !== sec ? `<div class="ck-sec">${esc(i.section || '')}</div>` : '';
               sec = i.section;
-              return `${head}<label class="ck-i ${i.done ? 'done' : ''}"><input type="checkbox" data-id="${esc(i.id)}" ${i.done ? 'checked' : ''}><span>${esc(i.text)}</span></label>`;
+              return `${head}<label class="ck-i ${i.done ? 'done' : ''}"><input type="checkbox" data-id="${esc(i.id)}" ${i.done ? 'checked' : ''} ${ctx.readonly ? 'disabled' : ''}><span>${esc(i.text)}</span></label>`;
             }).join('')}`);
         },
       };
@@ -761,6 +775,23 @@ export const WIDGETS = {
 };
 
 export const CATEGORIES = ['Service', 'Video', 'Switcher', 'Slides', 'Audio & RF', 'Stream', 'Team'];
+
+/**
+ * Current item before the first cue: the service name, the countdown if it has a start time, and
+ * the plan's first item as Up next.
+ */
+function notStarted(svc, controls, hint) {
+  const first = firstUp(svc);
+  const time = activeServiceTime(svc);
+  const starts = time && Date.now() < time.start ? serviceClock(svc) : null;
+  return `<div class="ci ci-pre">
+    <div class="ci-title">${esc(svc.plan.title || 'Service')}</div>
+    ${starts ? `<div class="ci-time mono">${fmtDuration(starts.seconds)}</div><div class="ci-sub muted">until it starts · ${esc(starts.sub)}</div>` : '<div class="ci-sub muted">Not started yet</div>'}
+    ${first ? `<div class="ci-next">Up next: <b>${esc(first.title)}</b>${first.length ? ` <span class="muted mono">${fmtDuration(first.length)}</span>` : ''}</div>` : ''}
+    ${hint ? `<small class="muted ci-hint">${svc.source === 'pco' ? 'Pick an item in the plan, advance ProPresenter or start Services LIVE to begin.' : 'Pick an item in the plan or advance ProPresenter to begin.'}</small>` : ''}
+    ${controls ? '<div class="row-btns"><button class="btn small" data-step="next">Start ▶</button></div>' : ''}
+  </div>`;
+}
 
 /** Very small, safe formatter for notes: # heading, - bullets, ! highlight, links. */
 function formatNote(text) {

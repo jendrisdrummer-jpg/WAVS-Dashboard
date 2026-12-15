@@ -1,6 +1,6 @@
 // Home: what's happening now, where to go, and whether the gear is healthy.
 import { start, store, onRender, esc, setHTML, icon, fmtDuration, can, api, toast, confirmBox, alertChips } from './common.js';
-import { currentInfo, serviceClock, planSource } from './plan.js';
+import { currentInfo, serviceClock, planSource, firstUp } from './plan.js';
 import { fmtWhen, micChanges, changesHtml, scheduleAction, autoNote } from './schedulekit.js';
 
 await start({ page: 'home' });
@@ -121,6 +121,7 @@ function render() {
   scheduleCard();
   const svc = store.service;
   const info = currentInfo(svc);
+  const first = !info && firstUp(svc); // a plan is loaded but nothing is cued yet
   const clock = serviceClock(svc);
   const now = new Date();
   // Using the schedule and nothing is live (and no plan loaded): say so, and what's next.
@@ -135,13 +136,13 @@ function render() {
     : svc.plan ? `${esc(svc.plan.title || '')}${svc.plan.seriesTitle ? ` · ${esc(svc.plan.seriesTitle)}` : ''} · ${planSource(svc)}` : 'No service plan loaded. <a href="/admin#plan">Add one</a>'}</p>
     </div>
     <div class="hero-stats">
-      <div class="hero-stat"><small>Now</small><b>${info ? esc(info.item.title) : '—'}</b>${info ? `<span class="mono ${info.item.length && info.remaining < 0 ? 'over' : 'ok'}">${info.item.length ? fmtDuration(info.remaining) : fmtDuration(info.elapsed)}</span>` : ''}</div>
-      <div class="hero-stat"><small>Up next</small><b>${info?.next ? esc(info.next.title) : '—'}</b></div>
+      <div class="hero-stat"><small>Now</small><b>${info ? esc(info.item.title) : first ? '<span class="muted">Not started</span>' : '—'}</b>${info ? `<span class="mono ${info.item.length && info.remaining < 0 ? 'over' : 'ok'}">${info.item.length ? fmtDuration(info.remaining) : fmtDuration(info.elapsed)}</span>` : ''}</div>
+      <div class="hero-stat"><small>Up next</small><b>${info?.next ? esc(info.next.title) : first ? esc(first.title) : '—'}</b></div>
       <div class="hero-stat"><small>${clock ? esc(clock.label) : 'Service clock'}</small><b class="mono ${clock?.tone || ''}">${clock ? fmtDuration(clock.seconds) : '—'}</b></div>
     </div>`);
 
   setHTML(document.getElementById('dashes'), store.dashboards.map((d) => `<a class="htile" href="/d/${encodeURIComponent(d.slug)}">${icon('grid', 'ic htile-ic')}<b>${esc(d.name)}</b><small>${d.widgets.length} widgets</small></a>`).join('')
-    + `<a class="htile add" href="/dashboards?new=1">${icon('plus', 'ic htile-ic')}<b>New dashboard</b><small>Build one for a role or screen</small></a>`);
+    + (can('producer') ? `<a class="htile add" href="/dashboards?new=1">${icon('plus', 'ic htile-ic')}<b>New dashboard</b><small>Build one for a role or screen</small></a>` : ''));
 
   setHTML(document.getElementById('gear'), gearSummary());
   setHTML(document.getElementById('alerts'), alertChips(store.alerts, { empty: '<div class="w-empty ok">✓ All clear</div>' }));
