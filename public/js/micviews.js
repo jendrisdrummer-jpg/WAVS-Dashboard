@@ -96,14 +96,15 @@ export function selectSlots(o) {
 
 /**
  * Mount a mic view into `el`. `options` are MIC_OPTIONS values; `getSlots` overrides the
- * filtering (the /greenroom page has its own filter controls).
+ * filtering (the /greenroom page has its own filter controls), and `emptyText` then says
+ * what to show when it returns no mics.
  * Returns { update(), meters(), destroy() }. update() is cheap and can run on every render.
  */
-export function mountMicView(el, options = {}, { getSlots } = {}) {
+export function mountMicView(el, options = {}, { getSlots, emptyText } = {}) {
   const o = { ...micDefaults(), ...options };
   if (options.assignedOnly && !options.show) o.show = 'assigned'; // older saved widgets
   const items = new Map(); // mic id -> { root, info, level, canvas, foot, actions }
-  let order = '';
+  let order = null; // (null, so an empty list still shows its message the first time)
   el.classList.add('mv', `mv-${o.layout}`, `mv-fit-${o.photoFit}`);
   if (Number(o.columns) > 0) { el.classList.add('mv-cols'); el.style.setProperty('--cols', Number(o.columns)); }
 
@@ -131,13 +132,14 @@ export function mountMicView(el, options = {}, { getSlots } = {}) {
 
   function update() {
     const slots = getSlots ? getSlots() : selectSlots(o);
-    const ids = slots.map((s) => s.id).join('|');
+    const empty = slots.length ? '' : emptyText ? emptyText() : o.show === 'all' ? 'No mics configured' : 'Nobody to show yet. Assign people to mics on the <a href="/admin">Live service</a> page.';
+    const ids = slots.map((s) => s.id).join('|') + empty;
     if (ids !== order) {
       order = ids;
       for (const id of items.keys()) if (!slots.some((s) => s.id === id)) items.delete(id);
       for (const s of slots) if (!items.has(s.id)) items.set(s.id, skeleton(s));
       el.replaceChildren(...slots.map((s) => items.get(s.id).root));
-      if (!slots.length) el.innerHTML = `<div class="w-empty">${o.show === 'all' ? 'No mics configured' : 'Nobody to show yet. Assign people to mics on the <a href="/admin">Live service</a> page.'}</div>`;
+      if (empty) el.innerHTML = `<div class="w-empty">${empty}</div>`;
       if (o.levels === 'meters') applyMeters(el);
     }
     for (const slot of slots) {
