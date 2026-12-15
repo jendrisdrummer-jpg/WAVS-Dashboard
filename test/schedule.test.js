@@ -315,3 +315,31 @@ test('schedule: editing only the notes of the live service keeps the green room 
   assert.deepEqual([rt.store.data.assignments['rx.1'].personId, rt.store.data.assignments['rx.1'].status], [bob.id, 'on-stage']);
   assert.equal(rt.store.data.service.notes, 'Communion');
 }));
+
+test('schedule: undoing a test run days ahead keeps the real service automatic', () => withSchedule((sc) => {
+  const p = (n) => String(n).padStart(2, '0');
+  const local = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
+  const night = sc.addService({ name: 'Monday Night', start: local(Date.now() + 13 * 24 * 3600000) });
+  sc.setLive(night.id, { undo: {} });
+  sc.undoLive();
+  assert.equal(sc.get(night.id).state, 'planned');
+  assert.equal(sc.get(night.id).noAuto, undefined, 'far ahead: still goes live by itself');
+
+  // Left manual by an older version: lifted on the next check, long before its time.
+  sc.get(night.id).noAuto = true;
+  sc.due();
+  assert.equal(sc.get(night.id).noAuto, undefined);
+
+  // Undone close to its time: it waits for Go live (it would go straight back live otherwise).
+  const soon = sc.addService({ name: 'Soon', start: local(Date.now() + 30 * 60000) });
+  sc.setLive(soon.id, { undo: {} });
+  sc.undoLive();
+  assert.equal(sc.get(soon.id).noAuto, true);
+  sc.due();
+  assert.equal(sc.get(soon.id).noAuto, true, 'not lifted: its time is close');
+  sc.allowAuto(soon.id);
+  assert.equal(sc.get(soon.id).noAuto, undefined, '"Start by itself" turns it back on');
+
+  const past = sc.addService({ name: 'Earlier', start: local(Date.now() - 3600000) });
+  assert.throws(() => sc.allowAuto(past.id), /Use Go live/);
+}));

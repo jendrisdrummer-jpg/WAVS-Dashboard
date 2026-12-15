@@ -29,7 +29,11 @@ function gearSummary() {
   if (!rows.length) return `<p class="muted">No gear added yet.</p><a class="btn primary" href="/gear">${icon('plus')} Add gear</a>`;
   const live = rows.filter((r) => !r[4]); // placeholders (no IP address yet) don't count
   const ok = live.filter((r) => r[2]).length;
-  return `<div class="gear-sum ${ok === live.length ? 'all-ok' : 'some-bad'}"><b>${ok} of ${live.length}</b> connected</div>
+  const waiting = rows.length - live.length;
+  // Gear without an IP address yet is listed, not counted as connected or offline: say how many.
+  const sum = live.length === rows.length ? `<b>${ok} of ${live.length}</b> connected`
+    : `<b>${ok} of ${live.length}</b> connected <span class="muted">· ${waiting} still need${waiting === 1 ? 's' : ''} an IP address</span>`;
+  return `<div class="gear-sum ${ok === live.length ? 'all-ok' : 'some-bad'}">${sum}</div>
     <div class="gear-rows">${rows.map(([kind, name, on, err, ph]) => `<div class="gear-row ${on ? 'g-ok' : ph ? '' : 'g-bad'}" title="${esc(err || '')}">
       <span class="dev-dot"></span><span>${esc(name)}</span><small class="muted">${kind}</small><b>${on ? 'Connected' : ph ? 'No IP yet' : 'Offline'}</b></div>`).join('')}</div>
     <a class="btn small" href="/gear">Open Gear</a>`;

@@ -1,5 +1,5 @@
 // Bits shared by the Schedule page and Home: dates, and what changes from one service to the next.
-import { store, esc, api, toast, confirmBox } from './common.js';
+import { store, esc, api, toast, confirmBox, can } from './common.js';
 
 export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -35,7 +35,11 @@ export function fmtIn(iso) {
 export function autoNote(sc, next) {
   if (!sc.auto) return '';
   if (sc.switchAt && sc.autoNextId === next.id) return ` · goes live by itself ${fmtIn(sc.switchAt)}`;
-  return next.noAuto ? ' · won\'t go live by itself' : '';
+  if (!next.noAuto) return '';
+  // Undone (or added late) but not due yet: one tap lets it go live by itself again.
+  const fix = next.noAuto === true && new Date(next.start).getTime() > Date.now() && can('producer')
+    ? ` <button class="btn small" data-allow-auto="${esc(next.id)}" title="Let ${esc(next.name)} go live by itself at its usual time">Start by itself</button>` : '';
+  return ` · won't go live by itself${fix}`;
 }
 
 const personName = (id) => store.greenroom.people.find((p) => p.id === id)?.name || null;
@@ -81,8 +85,13 @@ export function scheduleAction(e) {
   const ask = async (msg, url, ok) => { if (await confirmBox(msg)) run(url, ok); };
   if (e.target.closest('[data-undo]')) {
     ask(live
-      ? `Undo “${live.name}” going live? Everything goes back to how it was just before: the service that was live, everyone's mics and the order of service. ${live.name} goes back to planned and won't go live by itself again (use Go live or Next service when you're ready).`
+      ? `Undo “${live.name}” going live? Everything goes back to how it was just before: the service that was live, everyone's mics and the order of service. ${live.name} goes back to planned.${new Date(live.start).getTime() - Date.now() > ((sc.leadMinutes || 90) + 30) * 60000 ? ` It still goes live by itself at its usual time.` : ` It won't go live by itself again (use Go live or Next service when you're ready).`}`
       : 'Undo? The service you ended (or the order of service you cleared) comes back, with everyone\'s mics.', '/api/schedule/undo', 'Back to how it was');
+    return true;
+  }
+  const allow = e.target.closest('[data-allow-auto]');
+  if (allow) {
+    run(`/api/schedule/services/${encodeURIComponent(allow.dataset.allowAuto)}/auto`, 'It goes live by itself at its usual time');
     return true;
   }
   if (e.target.closest('[data-clear]')) {

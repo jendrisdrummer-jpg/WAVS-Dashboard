@@ -910,6 +910,7 @@ app.put('/api/schedule/services/:id', need('producer'), wrap((req, res) => {
 }));
 app.delete('/api/schedule/services/:id', need('producer'), wrap((req, res) => { req.rt.schedule.removeService(req.params.id); res.json({ ok: true }); }));
 app.post('/api/schedule/services/:id/duplicate', need('producer'), wrap((req, res) => res.json(req.rt.schedule.duplicate(req.params.id, req.body || {}))));
+app.post('/api/schedule/services/:id/auto', need('producer'), wrap((req, res) => { req.rt.schedule.allowAuto(req.params.id); res.json(req.rt.schedule.view()); }));
 app.post('/api/schedule/services/:id/live', need('producer'), wrap((req, res) => res.json(req.rt.goLive(req.params.id))));
 app.post('/api/schedule/next', need('producer'), wrap((req, res) => res.json(req.rt.goLive(req.rt.schedule.nextFor(req.body?.expectId).id))));
 app.post('/api/schedule/undo', need('producer'), wrap((req, res) => { req.rt.undoLive(); res.json(req.rt.schedule.view()); }));

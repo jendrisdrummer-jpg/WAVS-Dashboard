@@ -95,6 +95,7 @@ export class Schedule extends EventEmitter {
    */
   due(now = Date.now(), liveEnd = null) {
     this.switchAt = null;
+    this.liftEarlyUndo(now);
     if (!this.data.auto) return null;
     const next = this.next(now, { auto: true });
     if (!next) return null;
@@ -236,7 +237,10 @@ export class Schedule extends EventEmitter {
       this.save();
       return u;
     }
-    Object.assign(s, { state: 'planned', noAuto: true });
+    // Undone close to its time: it would go straight back live, so it waits for Go live / Next service.
+    // Undone long before (a test run days ahead): it still goes live by itself when its time comes.
+    s.state = 'planned';
+    if (this.inAutoWindow(s)) s.noAuto = true; else delete s.noAuto;
     delete s.liveAt;
     const prev = u.prevLiveId && this.get(u.prevLiveId);
     if (prev) { prev.state = 'live'; delete prev.endedAt; }
@@ -244,6 +248,36 @@ export class Schedule extends EventEmitter {
     this.data.undo = u.before || null; // (an End service / Clear from just before it went live)
     this.save();
     return u;
+  }
+
+  /** Is the service within its "go live by itself" time (leadMinutes before it, plus a margin)? */
+  inAutoWindow(s, now = Date.now()) {
+    const lead = (this.data.leadMinutes || 90) * 60000;
+    return now >= new Date(s.start).getTime() - lead - 30 * 60000;
+  }
+
+  /**
+   * Services undone long before their time (by older versions, which always kept them from going
+   * live by themselves) get that back, so a test run days ahead doesn't leave the real service manual.
+   */
+  liftEarlyUndo(now = Date.now()) {
+    let changed = false;
+    for (const s of this.data.services) {
+      if (s.state !== 'planned' || s.noAuto !== true) continue;
+      if (now < new Date(s.start).getTime() - (this.data.leadMinutes || 90) * 60000 - 12 * 3600000) { delete s.noAuto; changed = true; }
+    }
+    if (changed) this.save();
+  }
+
+  /** "Let it go live by itself" again (after Undo). Not once its time has come: use Go live. */
+  allowAuto(id) {
+    const s = this.get(id);
+    if (!s) throw new Error('Service not found');
+    if (s.state !== 'planned') throw new Error(`${s.name} isn't waiting to go live`);
+    if (late(s.start)) throw new Error(`${s.name} was due at ${s.start.slice(11, 16)}. Use Go live (or move it to a later time).`);
+    delete s.noAuto;
+    this.save();
+    return s;
   }
 
   /** End the live service: it's done, and nothing is live until the next one. undo: as in setLive. */
