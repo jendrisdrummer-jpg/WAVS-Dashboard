@@ -130,8 +130,10 @@ function runtimeFor(id) {
 
 /** Stop an organization's gear and start again (after a gear or settings change). */
 function restartRuntime(id) {
+  const streams = runtimes.get(id)?.streams.keep(); // live comments, pin and viewer graph
   stopRuntime(id);
   const r = runtimeFor(id);
+  r?.streams.restore(streams);
   broadcastTo(id, { type: 'reload' });
   return r;
 }
