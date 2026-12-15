@@ -23,7 +23,7 @@ import { openDocs, FileDocs, MongoDocs, databaseConfig, saveDatabaseConfig, copy
 import { System } from './system.js';
 import { Site } from './site.js';
 import { Mailer, resetEmail } from './mail.js';
-import { StationHub, StationLink, StationDocs, StationAuth, stationConfig, saveStationConfig } from './station.js';
+import { StationHub, StationLink, StationDocs, StationAuth, stationConfig, saveStationConfig, setAsideStationCopy } from './station.js';
 
 // config.yaml now only holds server settings (port). Everything else (gear, branding, PIN,
 // Planning Center) is per organization and edited in the browser. On first run the
@@ -147,6 +147,13 @@ function switchActive(id) {
   broadcastAll({ type: 'reload' });
 }
 
+/** A new organization. Its id may be one a deleted organization had: nobody keeps access from that. */
+function createOrg(name) {
+  const id = orgs.create(name);
+  auth.forgetOrg(id);
+  return id;
+}
+
 // Accounts are always on for the website; on a host computer once the first one exists.
 const accountsOn = () => HOSTED || Boolean(STATION) || auth.enabled;
 const loginRequired = () => HOSTED || Boolean(auth.data.requireLogin);
@@ -166,7 +173,8 @@ function orgFor(req, pathname = req.path) {
   if (!HOSTED) return activeId();
   const picked = cookieValue(req, 'wavs_org');
   if (req.user) {
-    if (picked && auth.rank(req.user, picked) >= 1) return picked;
+    // Only an organization that still exists: after one is deleted, fall back to another.
+    if (picked && orgs.data.orgs.some((o) => o.id === picked) && auth.rank(req.user, picked) >= 1) return picked;
     return myOrgs(req.user)[0]?.id || null;
   }
   const tv = tvViewer(req);
@@ -290,7 +298,7 @@ app.use((req, res, next) => {
 });
 
 // Everything else is about one organization: there must be one.
-const NO_ORG_OK = /^\/api\/(config|auth\/|orgs$|site(\/|$)|comms\/qr\.svg$|stations?(\/|$))/;
+const NO_ORG_OK = /^\/api\/(config|auth\/|orgs(\/active)?$|site(\/|$)|comms\/qr\.svg$|stations?(\/|$))/;
 app.use((req, res, next) => {
   if (req.rt || !/^\/(api\/|uploads\/|logo$)/.test(req.path) || NO_ORG_OK.test(req.path)) return next();
   res.status(req.user ? 409 : 401).json(req.user ? { error: 'Create an organization first', noOrg: true } : { error: 'Sign in first', login: true });
@@ -309,17 +317,19 @@ app.use((req, res, next) => (STATION && req.method === 'POST' && req.path === '/
 const HOST_ONLY = /^\/api\/(system|remote|comms\/remote|auth\/require-login|pin\/check)(\/|$)/;
 app.use((req, res, next) => (HOSTED && HOST_ONLY.test(req.path) ? res.status(404).json({ error: 'Not available on the website' }) : next()));
 
-const images = /^image\/(jpeg|png|webp|gif|heic|heif|svg\+xml)$/;
+// Photos are saved under a name made from their (checked) type, never the name they came with,
+// so nothing uploaded is ever served back as SVG or HTML.
+const PHOTO_EXT = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif', 'image/heic': '.heic', 'image/heif': '.heif' };
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 10 * 1024 * 1024 },
-  fileFilter: (_req, file, cb) => cb(null, images.test(file.mimetype) && file.mimetype !== 'image/svg+xml'),
+  fileFilter: (_req, file, cb) => cb(null, Object.hasOwn(PHOTO_EXT, file.mimetype)),
 });
 /** A person's photo: saved with the organization (see docs.js); req.file.filename is its name. */
 const photoUpload = [upload.single('photo'), async (req, res, next) => {
   if (!req.file) return next();
   try {
-    req.file.filename = `${crypto.randomUUID()}${path.extname(req.file.originalname).toLowerCase().replace(/[^.a-z0-9]/g, '') || '.jpg'}`;
+    req.file.filename = `${crypto.randomUUID()}${PHOTO_EXT[req.file.mimetype]}`;
     await req.rt.store.savePhoto(req.file.filename, req.file.buffer, req.file.mimetype);
     next();
   } catch (e) { res.status(400).json({ error: e.message }); }
@@ -348,7 +358,7 @@ app.get('/api/auth/status', (req, res) => res.json({
   pinRequired: !accountsOn() && Boolean(req.rt?.settings.security.adminPin),
   hosted: HOSTED,
   signups: HOSTED ? site.signups : null,
-  mail: mailer.enabled,
+  mail: mailer.enabled && Boolean(siteBase()),
 }));
 
 // ---- website: anyone can sign up (open, with the beta code, or closed) and gets their own organization.
@@ -367,7 +377,7 @@ app.post('/api/auth/signup', wrap((req, res) => {
   const orgName = String(b.orgName || '').trim();
   if (!orgName) throw new Error('Name your church or organization');
   const u = auth.create({ name: b.name, username: b.username, password: b.password, owner: ownerSignup });
-  const id = orgs.create(orgName);
+  const id = createOrg(orgName);
   auth.join(u.id, id, 'admin');
   console.log(`[site] new account${ownerSignup ? ' (owner)' : ''} with organization "${orgName}"`);
   signIn(req, res, auth.startSession(u));
@@ -399,7 +409,9 @@ app.post('/api/auth/logout', (req, res) => { auth.logout(sessionToken(req)); sig
 // ---- forgot password: a one-time link by email (when email is set up, see mail.js)
 // Links use the site's own address, never one a request claims (Host), so a link can't be
 // pointed at someone else's server.
-const siteBase = (req) => (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || shareBase(req)).replace(/\/+$/, '');
+// A host computer knows its own addresses (off-site link, name or IP); the website must be told
+// its address (PUBLIC_URL; Render sets RENDER_EXTERNAL_URL itself).
+const siteBase = () => (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || (HOSTED ? '' : offsiteUrl('') || lanBase())).replace(/\/+$/, '');
 const forgotTries = new Map(); // ip or email -> { n, at }
 const tooManyForgot = (key) => {
   const t = forgotTries.get(key);
@@ -408,13 +420,16 @@ const tooManyForgot = (key) => {
   return fresh && t.n >= 5;
 };
 app.post('/api/auth/forgot', wrap(async (req, res) => {
-  if (!mailer.enabled) throw new Error('Password reset by email isn\'t set up on this dashboard. Ask an admin to reset your password.');
+  if (!mailer.enabled || !siteBase()) {
+    if (mailer.enabled) console.error('[mail] password reset emails need the website\'s address: set PUBLIC_URL (e.g. https://dashboard.example.org)');
+    throw new Error('Password reset by email isn\'t set up on this dashboard. Ask an admin to reset your password.');
+  }
   const email = String(req.body?.username || '').trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Enter the email address you sign in with');
   if (tooManyForgot(clientIp(req)) || tooManyForgot(email)) throw new Error('Too many reset emails. Try again in an hour.');
   const r = auth.startReset(email);
   if (r) {
-    const link = `${siteBase(req)}/reset/${r.token}`;
+    const link = `${siteBase()}/reset/${r.token}`;
     try {
       await mailer.send({ to: r.user.username, ...resetEmail({ name: r.user.name, link, site: HOSTED ? site.name : 'WAVS Dashboard' }) });
     } catch (e) {
@@ -458,6 +473,11 @@ function shareBase(req) {
   if (HOSTED) return `${req.protocol}://${host}`;
   if (req.viaTunnel) return `https://${host}`;
   if (!/^(localhost|127\.|\[::1\])/.test(host)) return `${req.protocol}://${host}`;
+  return lanBase();
+}
+
+/** This computer's address on its network (its name, else its IP). */
+function lanBase() {
   const port = cfg.server.port === 80 ? '' : `:${cfg.server.port}`;
   if (localName.active) return `http://${localName.host}${localName.port80 ? '' : port}`;
   const ip = lanAddresses()[0]?.address;
@@ -479,10 +499,11 @@ function tvBase(req) {
 app.get('/api/users', need('admin'), (req, res) => {
   res.json({
     // The website only shows this organization's team.
-    users: auth.data.users.filter((u) => !HOSTED || auth.memberOf(u, req.rt.orgId)).map((u) => auth.view(u, req.rt.orgId)),
+    // Only the role here: an account's roles elsewhere are none of this team's business.
+    users: auth.data.users.filter((u) => !HOSTED || auth.memberOf(u, req.rt.orgId)).map((u) => ({ ...auth.view(u, req.rt.orgId), roles: undefined })),
     invites: auth.data.invites.filter((i) => i.orgId === req.rt.orgId && i.expires > Date.now()).map((i) => ({ ...i, url: `${shareBase(req)}/join/${i.code}`, anywhereUrl: offsiteUrl(`/join/${i.code}`) })),
     requireLogin: Boolean(auth.data.requireLogin),
-    orgs: orgs.data.orgs,
+    orgs: myOrgs(req.user).map((o) => ({ id: o.id, name: o.name })),
   });
 });
 app.post('/api/users/invite', need('admin'), wrap((req, res) => {
@@ -497,14 +518,10 @@ app.put('/api/users/:id/role', need('admin'), wrap((req, res) => {
   res.json({ ok: true });
 }));
 app.post('/api/users/:id/reset', need('admin'), wrap((req, res) => {
-  const u = auth.user(req.params.id);
-  if (!u) throw new Error('Unknown account');
-  if (u.owner && !req.user?.owner) throw new Error("The owner's password can only be changed by the owner");
-  // Website: an admin can only reset accounts that belong to their organization alone.
-  if (HOSTED && !req.user?.owner) {
-    if (!auth.memberOf(u, req.rt.orgId)) throw new Error('That account isn\'t on this team');
-    if (Object.keys(u.roles || {}).some((id) => id !== req.rt.orgId && orgs.data.orgs.some((o) => o.id === id))) throw new Error('That account is also on another organization\'s team, so only they (or the site owner) can change its password');
-  }
+  // An admin can only reset accounts on this team that aren't on another organization's team
+  // they don't run (website and host computer alike).
+  const refusal = auth.resetRefusal(req.user, auth.user(req.params.id), req.rt.orgId, orgs.data.orgs.map((o) => o.id));
+  if (refusal) throw new Error(refusal);
   res.json({ password: auth.resetPassword(req.params.id) });
 }));
 app.delete('/api/users/:id', need('admin'), wrap((req, res) => {
@@ -601,7 +618,9 @@ app.post('/api/backup', need('admin'), wrap(async (req, res) => {
   const ids = (Array.isArray(req.body?.orgs) ? req.body.orgs : [req.rt.orgId]).map(String);
   // An admin can take the organizations they're admin of (the owner: all of them).
   if (accountsOn()) for (const id of ids) if (auth.rank(req.user, id) < RANK.admin) throw new Error("You can only back up organizations you're an admin of");
-  const buf = await createBackup({ orgs, auth, orgIds: ids, password: String(req.body?.password || '') });
+  // The website never imports accounts, so its backups hold none; on a host computer only the
+  // owner's own backup holds the owner's password.
+  const buf = await createBackup({ orgs, auth, orgIds: ids, password: String(req.body?.password || ''), withUsers: !HOSTED, ownerPassword: !accountsOn() || Boolean(req.user?.owner) });
   const names = ids.map((id) => orgs.data.orgs.find((o) => o.id === id)?.name || id).join(' + ');
   const file = `WAVS ${names} ${new Date().toISOString().slice(0, 10)}.wavsbackup`.replace(/[^\w .+-]/g, '');
   res.set({ 'content-type': 'application/octet-stream', 'content-disposition': `attachment; filename="${file}"` }).send(buf);
@@ -655,9 +674,11 @@ if (HOSTED) {
     let imported = [];
     const upload = (Array.isArray(req.body?.upload) ? req.body.upload : []).map(String).filter((id) => orgs.data.orgs.some((o) => o.id === id));
     if (upload.length) {
-      const buf = await createBackup({ orgs, auth, orgIds: upload });
+      const buf = await createBackup({ orgs, auth, orgIds: upload, withUsers: false }); // the website doesn't take accounts
       imported = (await ask('/api/station/import', { method: 'POST', headers: { authorization: `Bearer ${paired.token}`, 'content-type': 'application/octet-stream' }, body: buf })).imported;
     }
+    const old = setAsideStationCopy(dataDir);
+    if (old) console.log(`[station] kept the copy from an earlier link in ${old}`);
     saveStationConfig(dataDir, { url, token: paired.token, name: paired.station.name, user: paired.user, linkedAt: new Date().toISOString() });
     console.log(`[station] linked to ${url} as ${paired.user.username}`);
     res.json({ ok: true, user: paired.user, imported, restarting: system.restartSoon() });
@@ -729,7 +750,7 @@ app.post('/api/orgs', (req, res, next) => (HOSTED ? next() : need('admin')(req, 
     const mine = orgs.data.orgs.filter((o) => req.user.roles?.[o.id] === 'admin').length;
     if (!req.user.owner && mine >= 5) throw new Error('You can have up to 5 organizations during the beta');
   }
-  const id = orgs.create(name);
+  const id = createOrg(name);
   if (req.user && (HOSTED || !req.user.owner)) auth.join(req.user.id, id, 'admin');
   if (HOSTED) pickOrg(req, res, id); else switchActive(id);
   res.json({ id });
@@ -737,7 +758,7 @@ app.post('/api/orgs', (req, res, next) => (HOSTED ? next() : need('admin')(req, 
 app.post('/api/orgs/active', (req, res, next) => (HOSTED ? next() : need('admin')(req, res, next)), wrap((req, res) => {
   const id = String(req.body?.id);
   if (HOSTED) {
-    if (!req.user || auth.rank(req.user, id) < 1) throw new Error("You're not on that organization's team");
+    if (!req.user || !orgs.data.orgs.some((o) => o.id === id) || auth.rank(req.user, id) < 1) throw new Error("You're not on that organization's team");
     pickOrg(req, res, id);
     return res.json({ ok: true });
   }
@@ -756,6 +777,8 @@ app.delete('/api/orgs/:id', need('admin'), wrap((req, res) => {
     orgs.save();
     orgs.docs.remove(`orgs/${id}`);
   } else orgs.remove(id);
+  // Its team and invites go too, so they never get into a new organization with the same id.
+  auth.forgetOrg(id);
   if (!HOSTED) broadcastAll({ type: 'reload' });
   res.json({ ok: true });
 }));
@@ -998,16 +1021,19 @@ app.get('/tv/:org/:dash', (req, res, next) => {
   next();
 });
 for (const [route, file] of Object.entries(pages)) app.get(route, (req, res) => res.sendFile(path.join(pub, file)));
+// Uploaded images are only ever shown as images: even one saved before photos were checked (or
+// an SVG logo) can't run anything when opened on its own.
+const SAFE_FILE = { 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox" };
 app.get('/uploads/:file', wrap(async (req, res) => {
   const f = await req.rt.store.getPhoto(req.params.file);
   if (!f) return res.status(404).end();
-  res.set('cache-control', 'public, max-age=3600').type(f.type).send(f.data);
+  res.set({ 'cache-control': 'public, max-age=3600', ...SAFE_FILE }).type(f.type).send(f.data);
 }));
 app.get('/logo', wrap(async (req, res) => {
   const key = orgs.logoKey(req.rt.orgId);
   const f = key && await orgs.docs.getFile(key);
   if (!f) return res.status(404).end();
-  res.set('cache-control', 'no-cache').type(f.type).send(f.data);
+  res.set({ 'cache-control': 'no-cache', ...SAFE_FILE }).type(f.type).send(f.data);
 }));
 // Face finding for photo crops (runs in the browser; the models are bundled, so no internet needed).
 const faceApi = path.join(ROOT, 'node_modules/@vladmandic/face-api');
@@ -1021,6 +1047,18 @@ app.get('/vendor/hls.min.js', (req, res) => res.sendFile(path.join(ROOT, 'node_m
 app.get('/vendor/gridstack-all.js', (req, res) => res.sendFile(path.join(ROOT, 'node_modules/gridstack/dist/gridstack-all.js')));
 app.get('/vendor/gridstack.min.css', (req, res) => res.sendFile(path.join(ROOT, 'node_modules/gridstack/dist/gridstack.min.css')));
 app.use(express.static(pub));
+
+// Errors before a route runs (an image over the size limit, a request that isn't valid JSON):
+// a plain message the page can show, not Express's error page.
+app.use((err, req, res, next) => {
+  if (err instanceof multer.MulterError) {
+    const what = err.field === 'logo' ? 'The logo' : err.field === 'photo' ? 'The photo' : 'The file';
+    const max = err.field === 'logo' ? 4 : 10;
+    return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? `${what} must be under ${max} MB` : `${what} couldn't be uploaded (${err.message})` });
+  }
+  if (req.path.startsWith('/api/') && err.status >= 400 && err.status < 500) return res.status(err.status).json({ error: err.expose ? err.message : 'Bad request' });
+  next(err);
+});
 
 // ---------------------------------------------------------------- websocket
 
@@ -1103,9 +1141,25 @@ function broadcastAll(msg) {
 wss.on('connection', (ws, req) => {
   ws.isAlive = true;
   ws.orgId = req.rt.orgId;
+  Object.assign(ws, { userId: req.user?.id || null, viaTunnel: req.viaTunnel, tv: Boolean(req.tv) });
   ws.on('pong', () => { ws.isAlive = true; });
   ws.send(JSON.stringify({ ...req.rt.snapshot(), boot: BOOT }));
 });
+
+/** The same check as when a screen connects (see upgrade). */
+const screenAllowed = (ws) => ws.tv || !accountsOn() || !(loginRequired() || ws.viaTunnel) || auth.rank(ws.userId && auth.user(ws.userId), ws.orgId) >= 1;
+// Someone removed from a team (or their account deleted): their open screens stop getting
+// updates. They reload, which takes them to sign-in or another organization of theirs.
+const recheckScreens = () => {
+  for (const ws of wss.clients) {
+    if (ws.readyState !== 1 || screenAllowed(ws)) continue;
+    ws.send(JSON.stringify({ type: 'reload' }));
+    ws.close(4003, 'No access');
+  }
+};
+// (After the accounts are reloaded: a change from elsewhere is announced before it's read.)
+auth.docs.on('written', (w) => w.key === auth.key && setImmediate(recheckScreens));
+auth.docs.on('external', (key) => key === auth.key && setImmediate(recheckScreens));
 
 // Website: an organization nobody has used for a while stops (it starts again when someone opens it).
 if (HOSTED) {

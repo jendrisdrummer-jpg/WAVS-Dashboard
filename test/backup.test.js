@@ -74,3 +74,38 @@ test('a crafted backup cannot write outside the organization folder', async () =
   assert.equal(fs.existsSync(path.join(a.dir, '..', 'evil.txt')), false);
   assert.throws(() => readBackup(Buffer.from('not a backup')), /isn't a WAVS Dashboard backup/);
 });
+
+test("an admin's backup never holds the owner's password; the website's holds no accounts", async () => {
+  const a = computer();
+  const id = a.orgs.create('Grace Church');
+  const owner = a.auth.createOwner({ name: 'Jon', username: 'jon', password: 'password1' });
+  const inv = a.auth.invite({ orgId: id, role: 'admin', by: owner.id });
+  a.auth.acceptInvite(inv.code, { name: 'Alice', username: 'alice', password: 'password2' });
+  const byAdmin = readBackup(await createBackup({ orgs: a.orgs, auth: a.auth, orgIds: [id], ownerPassword: false }));
+  const ownerEntry = byAdmin.users.find((u) => u.owner);
+  assert.equal(ownerEntry.username, 'jon');
+  assert.equal(ownerEntry.pass, null, 'no password hash for the owner');
+  assert.match(byAdmin.users.find((u) => u.username === 'alice').pass, /^scrypt\$/, 'the team keeps theirs');
+  // on a new computer the owner is still the owner, and sets a new password
+  const pc = computer();
+  await importBackup({ data: byAdmin, orgs: pc.orgs, auth: pc.auth });
+  assert.equal(pc.auth.byName('jon').owner, true);
+  assert.throws(() => pc.auth.login('jon', 'password1'), /not right/);
+  assert.ok(pc.auth.login('alice', 'password2'));
+
+  const web = readBackup(await createBackup({ orgs: a.orgs, auth: a.auth, orgIds: [id], withUsers: false }));
+  assert.deepEqual(web.users, []);
+});
+
+test('an imported organization that gets the id of a deleted one starts with no team', async () => {
+  const a = computer();
+  const id = a.orgs.create('Grace Church');
+  const data = readBackup(await createBackup({ orgs: a.orgs, auth: a.auth, orgIds: [id], withUsers: false }));
+  const b = computer();
+  b.auth.createOwner({ name: 'Owner', username: 'owner', password: 'password1' });
+  const old = b.auth.create({ name: 'Carol', username: 'carol', password: 'password2' });
+  b.auth.join(old.id, id, 'crew'); // left over from an organization deleted with an older version
+  await importBackup({ data, orgs: b.orgs, auth: b.auth, choices: { [id]: 'new' }, withUsers: false });
+  assert.ok(b.orgs.data.orgs.some((o) => o.id === id));
+  assert.equal(b.auth.roleIn(b.auth.user(old.id), id), null);
+});

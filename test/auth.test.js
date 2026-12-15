@@ -75,3 +75,40 @@ test('session cookie parsing', () => {
   assert.equal(sessionToken({ headers: { cookie: 'a=1; wavs_session=abc%2D1; b=2' } }), 'abc-1');
   assert.equal(sessionToken({ headers: {} }), null);
 });
+
+test('deleting an organization: nobody keeps a role in it and its invites stop working', () => {
+  const a = fresh();
+  const owner = a.createOwner({ name: 'Owner', username: 'owner', password: 'password1' });
+  const inv = a.invite({ orgId: 'grace', role: 'crew', by: owner.id });
+  const { user: carol } = a.acceptInvite(inv.code, { name: 'Carol', username: 'carol', password: 'password2' });
+  a.join(carol.id, 'acme', 'producer');
+  const later = a.invite({ orgId: 'grace', role: 'admin', by: owner.id });
+  const other = a.invite({ orgId: 'acme', role: 'crew', by: owner.id });
+  a.forgetOrg('grace');
+  assert.equal(a.roleIn(a.user(carol.id), 'grace'), null, 'a new organization with the same id is not hers');
+  assert.equal(a.roleIn(a.user(carol.id), 'acme'), 'producer', 'other teams stay');
+  assert.equal(a.findInvite(later.code), null);
+  assert.ok(a.findInvite(other.code));
+  assert.equal(new Auth(a.docs.root).user(carol.id).roles.grace, undefined, 'saved');
+});
+
+test('resetting a password: an admin only for their own team, never another organization\'s admin', () => {
+  const a = fresh();
+  const owner = a.createOwner({ name: 'Owner', username: 'owner', password: 'password1' });
+  const mk = (name, roles) => { const u = a.create({ name, username: name, password: 'password1' }); for (const [o, r] of Object.entries(roles)) a.join(u.id, o, r); return a.user(u.id); };
+  const aadmin = mk('aadmin', { A: 'admin' });
+  const badmin = mk('badmin', { B: 'admin' });
+  const crewA = mk('crewa', { A: 'crew' });
+  const both = mk('both', { A: 'crew', B: 'crew' });
+  const gone = mk('gone', { A: 'crew', deleted: 'admin' });
+  const bothAdmin = mk('bothadmin', { A: 'admin', B: 'admin' });
+  const orgIds = ['A', 'B'];
+  assert.equal(a.resetRefusal(aadmin, crewA, 'A', orgIds), null);
+  assert.match(a.resetRefusal(aadmin, badmin, 'A', orgIds), /isn't on this team/, 'host computer: Org B\'s admin is out of reach');
+  assert.match(a.resetRefusal(aadmin, both, 'A', orgIds), /another organization's team/);
+  assert.equal(a.resetRefusal(aadmin, gone, 'A', orgIds), null, 'roles in deleted organizations do not count');
+  assert.equal(a.resetRefusal(bothAdmin, both, 'A', orgIds), null, 'an admin of both teams may');
+  assert.match(a.resetRefusal(aadmin, a.user(owner.id), 'A', orgIds), /only be changed by the owner/);
+  assert.equal(a.resetRefusal(a.user(owner.id), badmin, 'A', orgIds), null, 'the owner may reset anyone');
+  assert.equal(a.resetRefusal(aadmin, undefined, 'A', orgIds), 'Unknown account');
+});

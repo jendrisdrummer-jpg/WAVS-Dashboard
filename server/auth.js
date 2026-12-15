@@ -102,6 +102,33 @@ export class Auth {
     this.save();
   }
 
+  /** An organization was deleted: nobody keeps a role in it and its invites stop working, so a new organization that gets the same id starts with no team. */
+  forgetOrg(orgId) {
+    let changed = false;
+    for (const u of this.data.users) {
+      if (u.roles && orgId in u.roles) { u.roles = { ...u.roles }; delete u.roles[orgId]; changed = true; }
+    }
+    const invites = this.data.invites.filter((i) => i.orgId !== orgId);
+    if (invites.length !== this.data.invites.length) { this.data.invites = invites; changed = true; }
+    if (changed) this.save();
+  }
+
+  /**
+   * Why `by` (an admin of orgId) may not reset the password of account u, or null if they may.
+   * Only the owner may reset anyone; an admin only accounts on this team whose other teams they
+   * are also an admin of, so nobody can take over an account on another organization's team.
+   * orgIds: the organizations that exist.
+   */
+  resetRefusal(by, u, orgId, orgIds) {
+    if (!u) return 'Unknown account';
+    if (by?.owner) return null;
+    if (u.owner) return "The owner's password can only be changed by the owner";
+    if (!this.memberOf(u, orgId)) return 'That account isn\'t on this team';
+    const elsewhere = Object.keys(u.roles || {}).filter((id) => id !== orgId && orgIds.includes(id));
+    if (elsewhere.some((id) => this.rank(by, id) < RANK.admin)) return 'That account is also on another organization\'s team, so only they (or the owner) can change its password';
+    return null;
+  }
+
   /** What the browser may know about an account. */
   view(u, orgId) {
     return { id: u.id, name: u.name, username: u.username, owner: Boolean(u.owner), role: this.roleIn(u, orgId), roles: u.roles, createdAt: u.createdAt, lastSeen: u.lastSeen || null };
