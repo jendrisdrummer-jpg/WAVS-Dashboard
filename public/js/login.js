@@ -3,7 +3,14 @@
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const params = new URLSearchParams(location.search);
-const next = /^\/(?!\/)/.test(params.get('next') || '') ? params.get('next') : '/';
+// Where to go after signing in: only a page of this dashboard. Checked as the browser reads it
+// (it reads "/\evil.com" as another site), and kept as a full address so it can't change on the way.
+const next = (() => {
+  try {
+    const u = new URL(params.get('next') || '/', location.origin);
+    return u.origin === location.origin ? u.href : '/';
+  } catch { return '/'; }
+})();
 const invite = location.pathname.match(/^\/join\/([\w-]+)/)?.[1];
 const resetToken = location.pathname.match(/^\/reset\/([\w-]+)/)?.[1];
 const ROLE_TEXT = { admin: 'an admin', producer: 'a producer', crew: 'crew' };
