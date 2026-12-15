@@ -19,7 +19,12 @@ const ppChoices = () => store.config.propresenter.map((p) => [p.id, p.name]);
 const sourceChoices = () => store.config.video.sources.map((s) => [s.id, s.label || s.id]);
 const meChoices = (all = false) => () => [...(all ? [['all', 'All M/Es']] : [['', 'Default']]), ...[1, 2, 3, 4].map((n) => [String(n), `M/E ${n}`])];
 
-const meOf = (sw, me) => (me && me !== 'all' ? sw.mes?.[Number(me) - 1] : null) || sw.mes?.[0] || sw;
+// '' (Default): the M/E set as the switcher's Default M/E on the Gear page, as the video tile overlay uses.
+const meOf = (sw, me) => {
+  if (me && me !== 'all') return sw.mes?.[Number(me) - 1] || sw.mes?.[0] || sw;
+  const def = store.config.switchers.find((x) => x.id === sw.id)?.me || 1;
+  return sw.mes?.[def - 1] || sw.mes?.[0] || sw;
+};
 const empty = (text) => `<div class="w-empty">${text}</div>`;
 const PLATFORM = { youtube: ['YT', 'YouTube'], facebook: ['f', 'Facebook'] };
 const platformBadge = (p) => `<span class="pf pf-${esc(p || 'other')}" title="${esc(PLATFORM[p]?.[1] || p || '')}">${esc(PLATFORM[p]?.[0] || '•')}</span>`;

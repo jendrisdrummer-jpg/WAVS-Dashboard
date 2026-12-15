@@ -18,6 +18,13 @@ const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 const SOURCES = ['', 'manual', 'propresenter', 'pco'];
 const DAY = 24 * 3600 * 1000;
 const str = (v, max) => String(v ?? '').trim().slice(0, max);
+// Added (or moved) after it had already started: it doesn't take over by itself (use Go live).
+// noAuto is then 'late', so moving it to a later time can lift that again; noAuto set by Undo
+// (true) stays until it goes live.
+const late = (start, now = Date.now()) => new Date(start).getTime() < now;
+// "Next service" goes live by itself right after End service: a second Undo can bring the ended
+// one back, but only if that End was this recent (not yesterday's service).
+const KEEP_ENDED_UNDO = 6 * 3600 * 1000;
 
 /** "2026-05-03" for a Date, in local time. */
 export const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -63,7 +70,8 @@ export class Schedule extends EventEmitter {
     const services = [...this.data.services].sort((a, b) => a.start.localeCompare(b.start));
     const live = this.live();
     const { undo, ...data } = this.data; // (the saved green room / plan stays on the server)
-    return { ...data, canUndo: this.canUndo(), services, nextId: this.next()?.id || null, switchAt: live || services.length ? this.switchAt : null };
+    // autoNextId: the one that goes live by itself at switchAt (nextId may be one that won't).
+    return { ...data, canUndo: this.canUndo(), services, nextId: this.next()?.id || null, autoNextId: this.next(Date.now(), { auto: true })?.id || null, switchAt: live || services.length ? this.switchAt : null };
   }
 
   get(id) { return this.data.services.find((s) => s.id === id); }
@@ -123,6 +131,7 @@ export class Schedule extends EventEmitter {
     const s = this.clean({ name: 'Service', plan: {}, mics: {}, notes: '', eventId: null, ...fields },
       { id: crypto.randomUUID(), state: 'planned', templateId: null, edited: true });
     if (!s.start) throw new Error('Pick a date and start time');
+    if (late(s.start)) s.noAuto = 'late';
     this.data.services.push(s);
     this.save();
     return s;
@@ -131,9 +140,30 @@ export class Schedule extends EventEmitter {
   updateService(id, fields) {
     const s = this.get(id);
     if (!s) throw new Error('Service not found');
+    const before = s.start;
     Object.assign(s, this.clean(fields), { edited: true });
+    if (s.start !== before) {
+      if (s.state === 'planned') { if (late(s.start)) s.noAuto ||= 'late'; else if (s.noAuto === 'late') delete s.noAuto; }
+      // A repeating service's week moved to another day: don't bring a new copy back on the old one.
+      const t = s.templateId && s.start.slice(0, 10) !== before.slice(0, 10) && this.data.templates.find((x) => x.id === s.templateId);
+      if (t) t.skip = [...new Set([...(t.skip || []), before.slice(0, 10)])].slice(-100);
+    }
     this.save();
     return s;
+  }
+
+  /**
+   * "Next service": the one after the live one. expectId: the one the person was looking at; if
+   * something else is next by now (a double tap, or someone else pressed it first), refuse.
+   */
+  nextFor(expectId) {
+    const next = this.next();
+    if (!next) throw new Error('Nothing else is scheduled. Add services on the Schedule page.');
+    if (expectId && next.id !== expectId) {
+      const live = this.live();
+      throw new Error(`The schedule has moved on${live ? `: ${live.name} is live now` : ''}. Check what's next and try again.`);
+    }
+    return next;
   }
 
   removeService(id) {
@@ -160,14 +190,22 @@ export class Schedule extends EventEmitter {
     const s = this.get(id);
     if (!s) throw new Error('Service not found');
     const prev = this.live();
-    if (undo) this.data.undo = { ...undo, serviceId: id, prevLiveId: prev && prev.id !== id ? prev.id : null, at: new Date().toISOString() };
+    if (undo) {
+      // Nothing live after End service / Clear (e.g. the next one went live by itself right after
+      // End): keep that undo too, so a second Undo can still bring it back.
+      const { before, ...ended } = this.data.undo || {};
+      const recent = Date.now() - new Date(ended.at || 0).getTime() < KEEP_ENDED_UNDO;
+      this.data.undo = { ...undo, serviceId: id, prevLiveId: prev && prev.id !== id ? prev.id : null, at: new Date().toISOString(), ...(!prev && recent && this.canUndo() ? { before: ended } : {}) };
+    }
     if (prev && prev.id !== id) Object.assign(prev, { state: 'done', endedAt: new Date().toISOString() });
     Object.assign(s, { state: 'live', liveAt: new Date().toISOString() });
     delete s.noAuto;
     this.data.liveId = id;
-    // Keep finished services for two months before this one (a record of what happened).
-    const cutoff = ymd(new Date(new Date(s.start).getTime() - 60 * DAY));
-    this.data.services = this.data.services.filter((x) => x.state !== 'done' || x.start.slice(0, 10) >= cutoff);
+    // Keep finished services for two months (a record of what happened), and any Undo needs.
+    const cutoff = ymd(new Date(Date.now() - 60 * DAY));
+    const u = this.data.undo;
+    const keep = new Set([u?.prevLiveId, u?.serviceId, u?.before?.serviceId].filter(Boolean));
+    this.data.services = this.data.services.filter((x) => x.state !== 'done' || x.start.slice(0, 10) >= cutoff || keep.has(x.id));
     this.save();
     return s;
   }
@@ -203,7 +241,7 @@ export class Schedule extends EventEmitter {
     const prev = u.prevLiveId && this.get(u.prevLiveId);
     if (prev) { prev.state = 'live'; delete prev.endedAt; }
     this.data.liveId = prev ? prev.id : null;
-    this.data.undo = null;
+    this.data.undo = u.before || null; // (an End service / Clear from just before it went live)
     this.save();
     return u;
   }
@@ -275,7 +313,13 @@ export class Schedule extends EventEmitter {
       notes: str(fields.notes, 4000),
     };
     if (t) Object.assign(t, next);
-    else { t = { id: crypto.randomUUID(), skip: [], ...next }; this.data.templates.push(t); }
+    else {
+      t = { id: crypto.randomUUID(), skip: [], ...next };
+      this.data.templates.push(t);
+      // "Repeat weekly" on a service: it becomes that week's copy (no second one next to it).
+      const s = fields.fromServiceId && this.get(String(fields.fromServiceId));
+      if (s && !s.templateId && Schedule.dates(t).includes(s.start.slice(0, 10))) Object.assign(s, { templateId: t.id, edited: s.state !== 'planned' });
+    }
     this.materialize({ save: false });
     this.save();
     return t;
@@ -325,9 +369,10 @@ export class Schedule extends EventEmitter {
         const fields = { name: t.name, start: `${date}T${t.time}`, plan: t.plan, mics: t.mics, notes: t.notes };
         const s = this.data.services.find((x) => x.templateId === t.id && x.start.slice(0, 10) === date);
         if (!s) {
-          this.data.services.push({ id: crypto.randomUUID(), state: 'planned', templateId: t.id, edited: false, eventId: null, ...structuredClone(fields) });
+          this.data.services.push({ id: crypto.randomUUID(), state: 'planned', templateId: t.id, edited: false, eventId: null, ...structuredClone(fields), ...(late(fields.start, now.getTime()) ? { noAuto: 'late' } : {}) });
           changed = true;
         } else if (!s.edited && s.state === 'planned' && JSON.stringify({ name: s.name, start: s.start, plan: s.plan, mics: s.mics, notes: s.notes }) !== JSON.stringify(fields)) {
+          if (s.start !== fields.start) { if (late(fields.start, now.getTime())) s.noAuto ||= 'late'; else if (s.noAuto === 'late') delete s.noAuto; }
           Object.assign(s, structuredClone(fields));
           changed = true;
         }

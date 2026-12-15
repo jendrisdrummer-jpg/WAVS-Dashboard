@@ -182,7 +182,7 @@ export class Runtime extends EventEmitter {
   clearLive({ end = true } = {}) {
     const undo = this.snapshot4undo();
     if (end) this.schedule.endLive({ undo });
-    else this.schedule.data.undo = { ...undo, serviceId: null, cleared: true };
+    else this.schedule.data.undo = { ...undo, serviceId: null, cleared: true, at: new Date().toISOString() };
     this.store.data.service = { ...this.store.data.service, name: null, notes: '' };
     this.store.data.assignments = {};
     this.store.save();
