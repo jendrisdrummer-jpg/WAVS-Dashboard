@@ -37,7 +37,7 @@ export function computeAlerts(state, greenroom, mics, cfg) {
       const detail = m.battMinutes != null ? `${m.battMinutes} min left` : `${m.battBars}/5 bars`;
       push(inUse ? 'serious' : 'warning', `batt:${meta.id}`, `${who}: low battery (${detail})`);
     }
-    if (inUse && m.rfDbm != null && m.rfDbm < t.rfLowDbm) push('warning', `rf:${meta.id}`, `${who}: weak RF (${m.rfDbm} dBm)`);
+    if (inUse && m.rfDbm != null && m.rfDbm < t.rfLowDbm) push('warning', `rf:${meta.id}`, `${who}: weak RF (below ${t.rfLowDbm} dBm)`); // not the live level: that would resend every alert each second
     if (m.interference) push('serious', `int:${meta.id}`, `${who}: RF interference detected`);
     if (a?.status === 'on-stage' && m.txMuted) push('warning', `mute:${meta.id}`, `${who}: transmitter muted while on stage`);
   }

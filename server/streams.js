@@ -266,7 +266,7 @@ export class Streams extends EventEmitter {
     const add = items.filter((c) => c.text).map((c) => ({
       id: `${cfg.id}:${c.pid}`, source: cfg.id, sourceName: cfg.name, platform,
       author: String(c.author).slice(0, 80), text: String(c.text).slice(0, 600), at: c.at || new Date().toISOString(), kind: commentKind(c.text),
-    })).filter((c, i, arr) => !this.comments.some((x) => x.id === c.id) && arr.findIndex((x) => x.id === c.id) === i);
+    })).filter((c, i, arr) => !this.hidden.has(c.id) && !this.comments.some((x) => x.id === c.id) && arr.findIndex((x) => x.id === c.id) === i);
     if (!add.length) return;
     this.comments = [...this.comments, ...add].slice(-MAX_COMMENTS);
     this.emit('change', { type: 'comments', add });
@@ -286,5 +286,27 @@ export class Streams extends EventEmitter {
 
   snapshot() {
     return { comments: this.comments, pinned: this.pinned, history: this.history, peak: this.peak };
+  }
+
+  /** What a restart carries over (see restore()). */
+  keep() {
+    return { ...this.snapshot(), hidden: [...this.hidden] };
+  }
+
+  /**
+   * Carry on from the Streams this one replaces. Saving settings restarts the organization's gear
+   * mid-service, and that must not drop the comments, the pinned one, hidden ones or the viewer graph.
+   */
+  restore(prev) {
+    if (!prev) return;
+    const ids = new Set(this.list.map((c) => c.id)); // streams that are still set up
+    this.hidden = new Set([...(prev.hidden || []), ...this.hidden]);
+    const seen = new Set();
+    this.comments = [...(prev.comments || []), ...this.comments]
+      .filter((c) => ids.has(c.source) && !this.hidden.has(c.id) && !seen.has(c.id) && seen.add(c.id))
+      .slice(-MAX_COMMENTS);
+    if (!this.pinned && prev.pinned && ids.has(prev.pinned.source) && !this.hidden.has(prev.pinned.id)) this.pinned = prev.pinned;
+    this.history = [...(prev.history || []), ...this.history].slice(-360);
+    this.peak = Math.max(prev.peak || 0, this.peak);
   }
 }

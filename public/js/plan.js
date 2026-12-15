@@ -54,6 +54,12 @@ export function currentInfo(svc, now = Date.now()) {
   return { item, elapsed, remaining: (item.length || 0) - elapsed, next: items[idx + 1] || null };
 }
 
+/** The item a loaded plan starts with, while nothing has been cued yet (else null). */
+export function firstUp(svc) {
+  if (svc.current?.itemId && playable(svc).some((i) => i.id === svc.current.itemId)) return null;
+  return playable(svc)[0] || null;
+}
+
 /** Countdown to the service, time remaining in it, or how far over it is. */
 export function serviceClock(svc, now = Date.now()) {
   const t = activeServiceTime(svc, now);

@@ -128,7 +128,7 @@ export function splitMessages(buffer) {
 
 export class ShureReceiver {
   constructor(cfg, hub, micIdFor) {
-    this.cfg = { port: 2202, channels: 4, meterRateMs: 200, pollMs: 5000, ...cfg };
+    this.cfg = { port: 2202, channels: 4, meterRateMs: 200, pollMs: 5000, timeoutMs: 15000, ...cfg };
     this.family = familyOf(this.cfg.model);
     this.hub = hub;
     this.micIdFor = micIdFor;
@@ -151,7 +151,7 @@ export class ShureReceiver {
     this.sock = sock;
     sock.setEncoding('utf8');
     sock.setKeepAlive(true, 5000);
-    sock.setTimeout(15000);
+    sock.setTimeout(this.cfg.timeoutMs);
 
     sock.on('connect', () => {
       this.backoff = 1000;
@@ -163,12 +163,18 @@ export class ShureReceiver {
       if (this.cfg.meterRateMs) this.send(`< SET 0 METER_RATE ${Math.max(100, this.cfg.meterRateMs)} >`);
       // Some models don't push every change; a slow re-poll keeps battery/frequency fresh.
       this.poll = setInterval(() => this.send('< GET 0 ALL >'), this.cfg.pollMs);
+      // The socket's own timeout is reset by our polls too, so it can't spot a receiver that
+      // has gone quiet (hung, or its cable pulled). Watch for incoming data instead.
+      this.watchdog = setInterval(() => {
+        if (Date.now() - this.lastData > this.cfg.timeoutMs) sock.destroy(new Error('No data from receiver (timeout)'));
+      }, Math.min(1000, this.cfg.timeoutMs));
     });
     sock.on('data', (chunk) => this.onData(chunk));
     sock.on('timeout', () => sock.destroy(new Error('No data from receiver (timeout)')));
     sock.on('error', (err) => this.setOnline(false, err.message));
     sock.on('close', () => {
       clearInterval(this.poll);
+      clearInterval(this.watchdog);
       this.setOnline(false);
       if (this.stopped) return;
       setTimeout(() => this.connect(), this.backoff);
@@ -187,6 +193,7 @@ export class ShureReceiver {
   }
 
   onData(chunk) {
+    this.lastData = Date.now();
     const { messages, rest } = splitMessages(this.buffer + chunk);
     this.buffer = rest.length > 4096 ? '' : rest;
     for (const body of messages) {
@@ -213,6 +220,7 @@ export class ShureReceiver {
   stop() {
     this.stopped = true;
     clearInterval(this.poll);
+    clearInterval(this.watchdog);
     this.sock?.destroy();
   }
 }

@@ -1,5 +1,5 @@
 // Settings for the active organization: branding, PIN, Planning Center, alerts, organizations.
-import { start, store, esc, api, toast, icon, confirmBox, askText, ask } from './common.js';
+import { start, store, esc, api, apiFetch, toast, icon, confirmBox, askText, ask } from './common.js';
 import { deviceForm, readForm, runTest } from './forms.js';
 
 await start({ page: 'settings' });
@@ -122,6 +122,7 @@ list.addEventListener('click', async (e) => {
 document.getElementById('org-add').onclick = async () => {
   const name = await askText('Name of the new organization (e.g. "Acme Productions")');
   if (!name?.trim()) return;
+  if (!cfg.hosted && !await confirmBox(`Every screen will change to ${name.trim()}, which starts with no gear or people and needs setting up. You can switch back from the organization menu.`, { title: `Add and switch to ${name.trim()}?`, ok: 'Add and switch', danger: false })) return;
   try { await api('POST', '/api/orgs', { name: name.trim() }); if (cfg.hosted) location.replace('/welcome'); } catch (err) { toast(err.message, true); }
 };
 
@@ -697,7 +698,7 @@ move.addEventListener('submit', async (e) => {
   const ids = [...f.querySelectorAll('[name=org]:checked')].map((x) => x.value);
   if (!ids.length) return toast('Pick at least one organization', true);
   try {
-    const res = await fetch('/api/backup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ orgs: ids, password: f.elements.password.value }) });
+    const res = await apiFetch('/api/backup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ orgs: ids, password: f.elements.password.value }) });
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Backup failed');
     const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') || '')?.[1] || 'WAVS backup.wavsbackup';
     const url = URL.createObjectURL(await res.blob());
@@ -708,7 +709,7 @@ move.addEventListener('submit', async (e) => {
 });
 
 async function inspect(file, password = '') {
-  const res = await fetch('/api/backup/inspect', { method: 'POST', headers: { 'content-type': 'application/octet-stream', ...(password ? { 'x-backup-password': password } : {}) }, body: file });
+  const res = await apiFetch('/api/backup/inspect', { method: 'POST', headers: { 'content-type': 'application/octet-stream', ...(password ? { 'x-backup-password': password } : {}) }, body: file });
   const d = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(d.error || 'Could not read that file');
   return d;

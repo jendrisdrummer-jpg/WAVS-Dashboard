@@ -34,3 +34,18 @@ test('people: face positions follow the photo, and a hand-set one is kept', () =
     assert.equal(st.person(p.id).face, undefined);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('people: a blank name is refused when editing, as when adding', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wavs-store-'));
+  try {
+    const st = new GreenroomStore(dir);
+    const p = st.addPerson({ name: 'Ana', role: 'Host' });
+    assert.throws(() => st.addPerson({ name: '   ' }), /Name is required/);
+    assert.throws(() => st.updatePerson(p.id, { name: '   ' }), /Name is required/);
+    assert.equal(st.person(p.id).name, 'Ana');
+    st.updatePerson(p.id, { role: 'Pastor' }); // no name given: keeps it
+    assert.equal(st.person(p.id).name, 'Ana');
+    st.updatePerson(p.id, { name: ' Ana B ' });
+    assert.equal(st.person(p.id).name, 'Ana B');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

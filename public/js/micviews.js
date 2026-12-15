@@ -19,6 +19,11 @@ const history = new Map(); // mic id -> [{ rf, af } | null]
 const views = new Set();
 let sampler = null;
 
+// Grid layouts that wrap onto more rows, with the narrowest a mic can be before names get cut
+// short. When the mics don't all fit the widget, fit() picks the column count that keeps them
+// biggest and shrinks them evenly.
+const FIT_MIN_WIDTH = { strip: 150, cards: 130, tiles: 120 };
+
 const STATUS_RANK = { 'on-stage': 0, 'picked-up': 1, assigned: 2, returned: 3 };
 const KINDS = [['handheld', 'Handhelds'], ['headset', 'Headsets'], ['lav', 'Lavs'], ['iem', 'In-ears'], ['instrument', 'Instruments']];
 
@@ -96,14 +101,15 @@ export function selectSlots(o) {
 
 /**
  * Mount a mic view into `el`. `options` are MIC_OPTIONS values; `getSlots` overrides the
- * filtering (the /greenroom page has its own filter controls).
+ * filtering (the /greenroom page has its own filter controls), and `emptyText` then says
+ * what to show when it returns no mics.
  * Returns { update(), meters(), destroy() }. update() is cheap and can run on every render.
  */
-export function mountMicView(el, options = {}, { getSlots } = {}) {
+export function mountMicView(el, options = {}, { getSlots, emptyText } = {}) {
   const o = { ...micDefaults(), ...options };
   if (options.assignedOnly && !options.show) o.show = 'assigned'; // older saved widgets
   const items = new Map(); // mic id -> { root, info, level, canvas, foot, actions }
-  let order = '';
+  let order = null; // (null, so an empty list still shows its message the first time)
   el.classList.add('mv', `mv-${o.layout}`, `mv-fit-${o.photoFit}`);
   if (Number(o.columns) > 0) { el.classList.add('mv-cols'); el.style.setProperty('--cols', Number(o.columns)); }
 
@@ -129,15 +135,50 @@ export function mountMicView(el, options = {}, { getSlots } = {}) {
     return { root, info: root.querySelector('.mv-info'), canvas: root.querySelector('canvas'), foot: root.querySelector('.mv-foot'), actions: root.querySelector('.mv-actions') };
   }
 
+  let lastFit = 0;
+  /** Make every mic visible in the box (a TV can't scroll), instead of cutting off the last row. */
+  function fit() {
+    lastFit = Date.now();
+    const minW = FIT_MIN_WIDTH[o.layout];
+    if (!minW || Number(o.columns) > 0) return;
+    el.classList.remove('mv-fitted');
+    const kids = [...el.children].filter((k) => k.classList.contains('mv-item'));
+    // Phones stack the widgets and scroll, so they keep the normal layout.
+    if (!kids.length || !el.clientHeight || window.innerWidth < 800 || el.scrollHeight <= el.clientHeight + 1) return;
+    const cs = getComputedStyle(el);
+    const gapX = parseFloat(cs.columnGap) || 0;
+    const gapY = parseFloat(cs.rowGap) || 0;
+    const w = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const h = el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    const tall = Math.max(...kids.map((k) => k.offsetHeight));
+    let best = { cols: 1, z: 0 };
+    for (let cols = 1; cols <= kids.length; cols++) {
+      const rows = Math.ceil(kids.length / cols);
+      const z = Math.min(1, (w - gapX * (cols - 1)) / cols / minW, (h - gapY * (rows - 1)) / rows / tall);
+      if (z > best.z + 0.001) best = { cols, z };
+    }
+    el.style.setProperty('--fit-cols', best.cols);
+    el.classList.add('mv-fitted');
+    // Text wraps a little differently once narrower: nudge down until nothing is cut off.
+    for (let z = best.z, i = 0; i < 6; i++, z *= 0.95) {
+      el.style.setProperty('--fit-z', z.toFixed(3));
+      if (el.scrollHeight <= el.clientHeight + 1) break;
+    }
+  }
+  const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(() => fit()) : null;
+  resize?.observe(el);
+
   function update() {
     const slots = getSlots ? getSlots() : selectSlots(o);
-    const ids = slots.map((s) => s.id).join('|');
-    if (ids !== order) {
+    const empty = slots.length ? '' : emptyText ? emptyText() : o.show === 'all' ? 'No mics configured' : 'Nobody to show yet. Assign people to mics on the <a href="/admin">Live service</a> page.';
+    const ids = slots.map((s) => s.id).join('|') + empty;
+    const changed = ids !== order;
+    if (changed) {
       order = ids;
       for (const id of items.keys()) if (!slots.some((s) => s.id === id)) items.delete(id);
       for (const s of slots) if (!items.has(s.id)) items.set(s.id, skeleton(s));
       el.replaceChildren(...slots.map((s) => items.get(s.id).root));
-      if (!slots.length) el.innerHTML = `<div class="w-empty">${o.show === 'all' ? 'No mics configured' : 'Nobody to show yet. Assign people to mics on the <a href="/admin">Live service</a> page.'}</div>`;
+      if (empty) el.innerHTML = `<div class="w-empty">${empty}</div>`;
       if (o.levels === 'meters') applyMeters(el);
     }
     for (const slot of slots) {
@@ -153,6 +194,8 @@ export function mountMicView(el, options = {}, { getSlots } = {}) {
       setHTML(it.actions, o.handoff && v.a ? ['picked-up', 'on-stage', 'returned'].map((s) => `
         <button class="btn ${v.a.status === s ? `sel ${s}` : ''}" data-mic="${esc(slot.id)}" data-status="${s}">${STATUS_LABEL[s]}</button>`).join('') : '');
     }
+    // Statuses and batteries can change a mic's height, so look again every few seconds.
+    if (changed || Date.now() - lastFit > 3000) fit();
   }
 
   /** The person / mic part of an item; its shape depends on the layout. */
@@ -237,6 +280,7 @@ export function mountMicView(el, options = {}, { getSlots } = {}) {
     update,
     meters: () => { if (o.levels === 'meters') applyMeters(el); },
     destroy() {
+      resize?.disconnect();
       views.delete(view);
       if (!views.size) { clearInterval(sampler); sampler = null; }
     },

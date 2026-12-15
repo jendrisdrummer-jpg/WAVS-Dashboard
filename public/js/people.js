@@ -123,7 +123,7 @@ async function adjustFace(person) {
     <label class="small">Face size <input type="range" min="0.03" max="0.9" step="0.005" value="${face.s}" data-size style="width:100%"></label>
     <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
       <button type="button" class="btn small" data-auto>Find face again</button>
-      <span style="display:flex;gap:8px"><button value="cancel" class="btn">Cancel</button><button value="save" class="btn primary">Save</button></span>
+      <span style="display:flex;gap:8px"><button type="button" value="cancel" class="btn">Cancel</button><button value="save" class="btn primary">Save</button></span>
     </div>
   </form>`;
   document.body.append(dlg);
@@ -165,6 +165,8 @@ async function adjustFace(person) {
       toast('Face position saved');
     } catch (err) { toast(err.message, true); }
   };
+  // Cancel isn't a submit button, so Enter in a field saves (like the other dialogs).
+  dlg.querySelector('button[value=cancel]').onclick = () => dlg.close('cancel');
   dlg.showModal();
   requestAnimationFrame(draw);
 }

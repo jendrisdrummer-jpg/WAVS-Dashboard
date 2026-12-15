@@ -15,8 +15,13 @@ const FORMAT = 'wavs-backup';
 
 const keyFrom = (password, salt) => crypto.scryptSync(String(password), salt, 32, { N: 16384, r: 8, p: 1 });
 
-/** Build a backup file for the given organizations. */
-export async function createBackup({ orgs, auth, orgIds, password = '' }) {
+/**
+ * Build a backup file for the given organizations. withUsers: false leaves accounts out (the
+ * website never imports them). ownerPassword: false keeps the owner's account but not their
+ * password, so a backup an admin takes never holds it (the owner can set a new one after
+ * importing: forgot password, or WAVS_RESET_OWNER_PASSWORD).
+ */
+export async function createBackup({ orgs, auth, orgIds, password = '', withUsers = true, ownerPassword = true }) {
   const list = [];
   for (const id of orgIds) {
     const entry = orgs.data.orgs.find((o) => o.id === id);
@@ -33,10 +38,10 @@ export async function createBackup({ orgs, auth, orgIds, password = '' }) {
     }
     list.push({ id, name: entry.name, files });
   }
-  const users = auth.data.users
+  const users = !withUsers ? [] : auth.data.users
     .filter((u) => u.owner || orgIds.some((id) => u.roles?.[id]))
     .map(({ id, name, username, pass, owner, roles, createdAt }) => ({
-      id, name, username, pass, owner: Boolean(owner),
+      id, name, username, pass: owner && !ownerPassword ? null : pass, owner: Boolean(owner),
       roles: Object.fromEntries(Object.entries(roles || {}).filter(([k]) => orgIds.includes(k))),
       createdAt,
     }));
@@ -91,6 +96,7 @@ export async function importBackup({ data, orgs, auth, choices = {}, withUsers =
       for (let i = 2; orgs.data.orgs.some((x) => x.id === id); i++) id = `${o.id}-${i}`;
       orgs.data.orgs.push({ id, name: o.name });
       orgs.save();
+      auth.forgetOrg(id); // nobody keeps access from a deleted organization that had this id
     } else if (!orgs.data.orgs.some((x) => x.id === id)) {
       throw new Error(`${o.name} doesn't exist on this computer, so it can't be replaced`);
     }

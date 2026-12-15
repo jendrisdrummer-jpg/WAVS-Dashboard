@@ -14,10 +14,35 @@ export function buildTile(cfg) {
   el.querySelector('[data-fs]').onclick = () => toggleFullscreen(el);
   el.ondblclick = () => toggleFullscreen(el);
 
+  // Retries and refreshes go through `life`, so destroy() can stop them all: a removed or rebuilt
+  // tile must not keep reconnecting (and pulling video) in the background.
+  let stopped = false;
+  const timers = new Set();
+  const cleanups = [];
+  const life = {
+    stopped: () => stopped,
+    later(fn, ms) {
+      if (stopped) return;
+      const t = setTimeout(() => { timers.delete(t); if (!stopped) fn(); }, ms);
+      timers.add(t);
+    },
+    every(fn, ms) { if (!stopped) cleanups.push(clearInterval.bind(null, setInterval(fn, ms))); },
+    onStop(fn) { cleanups.push(fn); },
+  };
+
   const handler = TYPES[cfg.type];
   const tile = { el, cfg, update: () => {} };
   if (!handler) setStatus(el, `Unknown tile type "${esc(cfg.type)}"`);
-  else Object.assign(tile, handler(el, cfg) || {});
+  else Object.assign(tile, handler(el, cfg, life) || {});
+
+  tile.destroy = () => {
+    if (stopped) return;
+    stopped = true;
+    for (const t of timers) clearTimeout(t);
+    timers.clear();
+    for (const fn of cleanups) { try { fn(); } catch { /* already gone */ } }
+    el.querySelectorAll('video').forEach((v) => { v.srcObject?.getTracks?.().forEach((t) => t.stop()); v.srcObject = null; });
+  };
 
   const baseUpdate = tile.update;
   tile.update = () => {
@@ -39,10 +64,15 @@ export function buildTile(cfg) {
   return tile;
 }
 
-function setStatus(el, html) {
+/**
+ * The note over a tile with no picture. Dashboards and TVs show a plain message; the technical
+ * reason (device error, stream address) is only a tooltip for whoever is setting it up.
+ */
+function setStatus(el, html, detail = '') {
   const s = el.querySelector('.status');
   s.classList.toggle('hidden', !html);
   if (html) s.innerHTML = html;
+  s.title = detail;
 }
 
 function toggleFullscreen(el) {
@@ -67,7 +97,7 @@ function addVideo(el, { muted = true } = {}) {
 
 const TYPES = {
   /** Local capture card / webcam-class device on the machine running the browser. */
-  capture(el, cfg) {
+  capture(el, cfg, life) {
     const v = addVideo(el);
     const key = `wavs-tile-device:${cfg.id}`;
     const picker = document.createElement('select');
@@ -77,12 +107,13 @@ const TYPES = {
 
     async function open() {
       if (!navigator.mediaDevices?.getUserMedia) {
-        setStatus(el, 'Capture needs http://localhost or https<small>Open the dashboard on the computer with the capture card, or serve over HTTPS.</small>');
+        setStatus(el, 'Camera feed not available on this screen', 'Capture needs http://localhost or https. Open the dashboard on the computer with the capture card, or serve over HTTPS.');
         return;
       }
       try {
         // Ask once so device labels become visible, then pick the configured device.
         if (!stream) stream = await navigator.mediaDevices.getUserMedia({ video: true });
+        if (life.stopped()) { stream.getTracks().forEach((t) => t.stop()); return; }
         const devices = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
         const saved = localStorage.getItem(key);
         const want = devices.find((d) => d.deviceId === saved)
@@ -90,19 +121,21 @@ const TYPES = {
           || null;
         picker.innerHTML = `<option value="">Select device…</option>${devices.map((d) => `<option value="${esc(d.deviceId)}" ${want?.deviceId === d.deviceId ? 'selected' : ''}>${esc(d.label || 'Camera')}</option>`).join('')}`;
         stream.getTracks().forEach((t) => t.stop());
-        if (!want) { setStatus(el, `No device matching “${esc(cfg.device || '')}”<small>Hover and pick one from the list.</small>`); stream = null; return; }
+        if (!want) { setStatus(el, `Camera feed not connected${cfg.readonly ? '' : '<small>Hover and pick the capture device from the list.</small>'}`, `No device matching “${cfg.device || ''}”`); stream = null; return; }
         stream = await navigator.mediaDevices.getUserMedia({
           video: { deviceId: { exact: want.deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } },
           // `audio: true` in config also opens the default audio input, e.g. the capture card's embedded audio.
           audio: cfg.audio ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false } : false,
         });
+        if (life.stopped()) { stream.getTracks().forEach((t) => t.stop()); return; }
         v.srcObject = stream;
-        stream.getVideoTracks()[0].onended = () => { setStatus(el, 'Device disconnected'); setTimeout(open, 3000); };
+        stream.getVideoTracks()[0].onended = () => { setStatus(el, 'Camera feed lost – reconnecting…', 'Capture device disconnected'); life.later(open, 3000); };
       } catch (e) {
-        setStatus(el, `Can't open capture device<small>${esc(e.message)}</small>`);
-        setTimeout(open, 5000);
+        setStatus(el, 'Camera feed not connected', `Can't open capture device: ${e.message}`);
+        life.later(open, 5000);
       }
     }
+    life.onStop(() => stream?.getTracks().forEach((t) => t.stop()));
     picker.onchange = () => {
       localStorage.setItem(key, picker.value);
       stream?.getTracks().forEach((t) => t.stop());
@@ -113,19 +146,29 @@ const TYPES = {
   },
 
   /** WebRTC WHEP playback (MediaMTX, OvenMediaEngine, Cloudflare, etc.). */
-  webrtc(el, cfg) {
+  webrtc(el, cfg, life) {
     const v = addVideo(el);
     let pc;
+    // One pending reconnect at a time (a failed POST and a failed connection both ask for one).
+    let retrying = false;
+    const retry = (ms) => {
+      if (retrying) return;
+      retrying = true;
+      life.later(() => { retrying = false; connect(); }, ms);
+    };
+    life.onStop(() => pc?.close());
     async function connect() {
       pc?.close();
-      pc = new RTCPeerConnection({ iceServers: cfg.iceServers || [] });
+      if (life.stopped()) return;
+      const me = new RTCPeerConnection({ iceServers: cfg.iceServers || [] });
+      pc = me;
       pc.addTransceiver('video', { direction: 'recvonly' });
       pc.addTransceiver('audio', { direction: 'recvonly' });
       pc.ontrack = (e) => { if (v.srcObject !== e.streams[0]) v.srcObject = e.streams[0]; };
       pc.onconnectionstatechange = () => {
-        if (['failed', 'disconnected', 'closed'].includes(pc.connectionState)) {
-          setStatus(el, 'Stream lost – retrying…');
-          setTimeout(connect, 3000);
+        if (me === pc && ['failed', 'disconnected', 'closed'].includes(me.connectionState)) {
+          setStatus(el, 'Video feed lost – reconnecting…');
+          retry(3000);
         }
       };
       try {
@@ -137,41 +180,49 @@ const TYPES = {
         });
         const res = await fetch(cfg.url, { method: 'POST', headers: { 'content-type': 'application/sdp' }, body: pc.localDescription.sdp });
         if (!res.ok) throw new Error(`WHEP server answered ${res.status}`);
-        await pc.setRemoteDescription({ type: 'answer', sdp: await res.text() });
+        const sdp = await res.text();
+        if (me !== pc) return; // stopped or replaced meanwhile
+        await pc.setRemoteDescription({ type: 'answer', sdp });
       } catch (e) {
-        setStatus(el, `No stream<small>${esc(cfg.url)}<br>${esc(e.message)}</small>`);
-        setTimeout(connect, 5000);
+        if (me !== pc || life.stopped()) return;
+        setStatus(el, 'Video feed not connected', `${cfg.url}: ${e.message}`);
+        retry(5000);
       }
     }
     connect();
   },
 
-  hls(el, cfg) {
+  hls(el, cfg, life) {
     const v = addVideo(el);
+    life.onStop(() => { v.removeAttribute('src'); v.load(); });
     if (v.canPlayType('application/vnd.apple.mpegurl')) { v.src = cfg.url; return; }
     const s = document.createElement('script');
     s.src = '/vendor/hls.min.js';
     s.onload = () => {
+      if (life.stopped()) return;
       const hls = new window.Hls({ liveSyncDurationCount: 2, lowLatencyMode: true });
+      life.onStop(() => hls.destroy());
       hls.loadSource(cfg.url);
       hls.attachMedia(v);
       hls.on(window.Hls.Events.ERROR, (_e, d) => {
-        if (d.fatal) { setStatus(el, `HLS error<small>${esc(d.details)}</small>`); setTimeout(() => hls.loadSource(cfg.url), 5000); }
+        if (d.fatal) { setStatus(el, 'Video feed not connected', `HLS error: ${d.details}`); life.later(() => hls.loadSource(cfg.url), 5000); }
       });
     };
     document.head.append(s);
   },
 
-  mjpeg(el, cfg) {
+  mjpeg(el, cfg, life) {
     const img = document.createElement('img');
     img.className = 'feed';
     img.alt = cfg.label || '';
     img.onload = () => setStatus(el, null);
-    img.onerror = () => { setStatus(el, `No image<small>${esc(cfg.url)}</small>`); setTimeout(load, 3000); };
+    img.onerror = () => { setStatus(el, 'Video feed not connected', `No image from ${cfg.url}`); life.later(load, 3000); };
     const load = () => { img.src = cfg.refreshMs ? `${cfg.url}${cfg.url.includes('?') ? '&' : '?'}t=${Date.now()}` : cfg.url; };
+    // Stop the (endless) MJPEG download too, not just the refresh.
+    life.onStop(() => { img.onerror = null; img.removeAttribute('src'); });
     el.prepend(img);
     load();
-    if (cfg.refreshMs) setInterval(load, cfg.refreshMs);
+    if (cfg.refreshMs) life.every(load, cfg.refreshMs);
   },
 
   iframe(el, cfg) {
@@ -195,7 +246,7 @@ const TYPES = {
         last = pp;
         if (!pp) { setStatus(el, `ProPresenter "${esc(cfg.propresenter)}" not configured`); return; }
         if (!pp.online) {
-          setStatus(el, `ProPresenter not responding<small>${esc(pp.host || '')} ${esc(pp.error || '')}</small>`);
+          setStatus(el, 'ProPresenter not connected', `${pp.host || ''} ${pp.error || ''}`.trim());
           box.classList.add('hidden');
           return;
         }

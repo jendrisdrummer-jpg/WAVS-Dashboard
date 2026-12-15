@@ -7,7 +7,7 @@ import { EventEmitter } from 'node:events';
 import { FileDocs } from '../server/docs.js';
 import { OrgRegistry } from '../server/orgs.js';
 import { Auth } from '../server/auth.js';
-import { StationHub, StationDocs, StationAuth } from '../server/station.js';
+import { StationHub, StationDocs, StationAuth, setAsideStationCopy } from '../server/station.js';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'wavs-station-'));
 const tick = () => new Promise((r) => setTimeout(r, 20));
@@ -143,4 +143,56 @@ test('sign-in on a base station: website accounts, and offline only those who si
   await assert.rejects(s.sAuth.login('jon@wavs.org', 'wrong'), /not right/);
   await assert.rejects(s.sAuth.login('amy@grace.org', 'password2'), /Sign in once while online/);
   assert.throws(() => s.sAuth.createOwner({}), /on the website/);
+});
+
+test("sign-in through a base station: one device's wrong tries don't lock out the others", async () => {
+  const s = setup();
+  s.link.connect();
+  await tick();
+  for (let i = 0; i < 10; i++) await assert.rejects(s.sAuth.login(`typo${i}@x.org`, 'nope', '10.0.0.9'), /not right/);
+  await assert.rejects(s.sAuth.login('jon@wavs.org', 'password1', '10.0.0.9'), /Too many/, 'that device waits');
+  assert.ok(await s.sAuth.login('jon@wavs.org', 'password1', '10.0.0.20'), 'another device signs in');
+  // the website still limits the whole station, so it can't be used to guess passwords
+  const conn = [...s.hub.conns.values()][0];
+  for (let i = 0; i < 100; i++) await assert.rejects(s.hub.handle(conn, { t: 'login', username: 'jon@wavs.org', password: 'nope', ip: `10.1.${i}.1` }));
+  await assert.rejects(s.hub.handle(conn, { t: 'login', username: 'jon@wavs.org', password: 'password1', ip: '10.2.0.1' }), /Too many/);
+});
+
+test('a base station stops getting an organization once its account is removed from the team', async () => {
+  const s = setup();
+  s.link.connect();
+  await tick();
+  const conn = [...s.hub.conns.values()][0];
+  assert.ok(conn.orgs.has(s.wavs));
+  const pushed = [];
+  s.link.on('push', (m) => pushed.push(m));
+  s.auth.setRole(s.jon.id, s.wavs, null);
+  await tick();
+  assert.equal(conn.orgs.has(s.wavs), false);
+  pushed.length = 0;
+  s.webDocs.put(`orgs/${s.wavs}/greenroom.json`, { people: [{ id: 'p9', name: 'After removal' }] });
+  await s.webDocs.putFile(`orgs/${s.wavs}/uploads/x.jpg`, Buffer.from([1]));
+  assert.deepEqual(pushed.filter((m) => m.t === 'changed' || m.t === 'fileChanged'), [], 'nothing more is sent');
+  assert.equal(s.docs.get('orgs.json').orgs.length, 0, 'the station forgets it');
+  assert.equal(s.docs.get(`orgs/${s.wavs}/greenroom.json`), undefined);
+});
+
+test('linking again starts from the website, not from an earlier link\'s waiting changes', async () => {
+  const s = setup();
+  s.link.connect();
+  await tick();
+  s.link.disconnect();
+  s.docs.put(`orgs/${s.wavs}/service.json`, { name: 'STALE' });
+  s.docs.writeCopy();
+  // a copy left by a link to another website is ignored
+  const elsewhere = new StationDocs({ dir: s.dir, link: Object.assign(new EventEmitter(), { url: 'https://other.test', online: false }) });
+  elsewhere.load();
+  assert.equal(elsewhere.status().pending, 0);
+  // unlinked, then linked again: the old folder is set aside
+  const dataDir = path.dirname(s.dir);
+  fs.renameSync(s.dir, path.join(dataDir, 'station'));
+  const kept = setAsideStationCopy(dataDir);
+  assert.ok(kept && fs.existsSync(path.join(kept, 'copy.json')), 'kept, renamed');
+  assert.equal(fs.existsSync(path.join(dataDir, 'station')), false);
+  assert.equal(setAsideStationCopy(dataDir), null, 'nothing to set aside');
 });
