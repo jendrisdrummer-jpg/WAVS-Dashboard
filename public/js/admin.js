@@ -26,7 +26,10 @@ document.getElementById('clear-all').onclick = async () => {
 
 const pcoEl = document.getElementById('pco');
 const manual = document.getElementById('manual');
-let manualFilled = false;
+// What the typed-plan form was last filled with (and for which live service), so it follows
+// Go live / Next service from anywhere instead of keeping the previous service's plan.
+let manualKey = null;
+let manualLive;
 
 manual.onsubmit = async (e) => {
   e.preventDefault();
@@ -60,11 +63,17 @@ function renderPlan() {
   document.getElementById('plan-status').textContent = svc.plan
     ? `· now using ${planSource(svc)}: ${svc.plan.title || ''} (${svc.plan.items.filter((i) => i.type !== 'header').length} items)`
     : '· no plan loaded';
-  if (!manualFilled && svc.source === 'manual' && svc.plan) {
-    manual.elements.title.value = svc.plan.title || '';
-    manual.elements.start.value = svc.plan.start || '';
-    manual.elements.text.value = svc.plan.text || '';
-    manualFilled = true;
+  const liveId = store.schedule?.liveId || null;
+  const key = svc.source === 'manual' && svc.plan ? JSON.stringify([svc.plan.title, svc.plan.start, svc.plan.text]) : null;
+  if (!manual.contains(document.activeElement) && (key !== manualKey || liveId !== manualLive)) {
+    const changedService = manualLive !== undefined && liveId !== manualLive;
+    if (key && (key !== manualKey || changedService)) {
+      manual.elements.title.value = svc.plan.title || '';
+      manual.elements.start.value = svc.plan.start || '';
+      manual.elements.text.value = svc.plan.text || '';
+    } else if (!key && changedService) manual.reset(); // a service without a typed plan went live
+    manualKey = key;
+    manualLive = liveId;
   }
   if (!store.config.planningCenter) {
     pcoEl.innerHTML = `<p class="muted">Not connected. Add your Planning Center token in <a href="/settings#pco">Settings → Planning Center</a>, or use the ProPresenter playlist or a typed plan below.</p>`;
@@ -171,14 +180,15 @@ function renderPick(force) {
 // ---------------------------------------------------------------- render
 
 let lastAssign = '';
-let serviceSet = false;
+let serviceName; // what the name field was last filled with
 
 function render(force = false) {
   renderPlan();
   const g = store.greenroom;
-  if (!serviceSet && store.connected) {
-    serviceForm.sname.value = g.service?.name || '';
-    serviceSet = true;
+  // Follows the live service (another device may go to the next one), unless it's being typed in.
+  if (store.connected && (g.service?.name || '') !== serviceName && document.activeElement !== serviceForm.sname) {
+    serviceName = g.service?.name || '';
+    serviceForm.sname.value = serviceName;
   }
 
   const ah = visible().map((slot) => {
