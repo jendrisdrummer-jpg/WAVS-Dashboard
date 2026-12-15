@@ -175,12 +175,12 @@ test('schedule: "Repeat weekly" on a service makes it the first week, not a seco
 test('schedule: a service added after its start time does not take over by itself', () => withSchedule((sc) => {
   const past = local(-2 * H);
   const s = sc.addService({ name: 'Already started', start: past });
-  assert.equal(s.noAuto, true);
+  assert.ok(s.noAuto);
   assert.equal(sc.due(), null);
   assert.equal(sc.next().id, s.id, 'Next service can still go to it');
   // A duplicate moved to a future time goes live by itself again.
   const copy = sc.duplicate(s.id);
-  assert.equal(copy.noAuto, true);
+  assert.ok(copy.noAuto);
   sc.updateService(copy.id, { start: local(30 * 60000) });
   assert.equal(sc.get(copy.id).noAuto, undefined);
   assert.equal(sc.due()?.id, copy.id);
@@ -189,7 +189,7 @@ test('schedule: a service added after its start time does not take over by itsel
   const now = new Date();
   sc.saveTemplate({ name: 'Prayer', weekday: now.getDay(), time: past.slice(11), weeksAhead: 2 });
   const today = sc.data.services.find((x) => x.name === 'Prayer' && x.start === past);
-  assert.equal(today?.noAuto, true);
+  assert.ok(today?.noAuto);
   assert.equal(sc.due()?.id, copy.id);
 }));
 
@@ -226,6 +226,32 @@ test('schedule: after End service, the next one going live right away can be und
   assert.equal(sc.undoLive().greenroom, 'during B');
   assert.equal(sc.data.liveId, b.id);
   assert.ok(!sc.canUndo());
+}));
+
+test('schedule: an End service from hours ago is not kept for Undo when the next one goes live', () => withSchedule((sc) => {
+  const b = sc.addService({ name: 'Yesterday', start: local(-26 * H) });
+  const c = sc.addService({ name: 'Today', start: local(30 * 60000) });
+  sc.setLive(b.id);
+  sc.endLive({ undo: { greenroom: 'yesterday' } });
+  sc.data.undo.at = new Date(Date.now() - 20 * H).toISOString();
+  sc.setLive(c.id, { undo: { greenroom: 'before today' } });
+  assert.equal(sc.undoLive().greenroom, 'before today');
+  assert.ok(!sc.canUndo(), 'yesterday\'s End is not offered');
+  assert.equal(sc.get(b.id).state, 'done');
+}));
+
+test('schedule: moving an undone service to a later time keeps it from going live by itself', () => withSchedule((sc) => {
+  const s = sc.addService({ name: 'Soon', start: local(30 * 60000) });
+  sc.setLive(s.id, { undo: { greenroom: 'x' } });
+  sc.undoLive();
+  assert.equal(sc.get(s.id).noAuto, true);
+  sc.updateService(s.id, { start: local(45 * 60000) });
+  assert.equal(sc.get(s.id).noAuto, true);
+  assert.equal(sc.due(), null);
+  // Moved to before now and back again: still the Undo's, not lifted.
+  sc.updateService(s.id, { start: local(-H) });
+  sc.updateService(s.id, { start: local(H) });
+  assert.equal(sc.get(s.id).noAuto, true);
 }));
 
 test('schedule: Next service says which one it is for, so a double tap does not skip one', () => withSchedule((sc) => {

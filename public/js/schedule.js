@@ -21,7 +21,7 @@ function render() {
     <div class="sch-now">
       <div><small class="muted">Live now</small><b>${live ? esc(live.name) : '—'}</b>${live ? `<span class="muted">${fmtWhen(live.start)}</span>` : '<span class="muted">No scheduled service is live</span>'}</div>
       <div><small class="muted">Up next</small><b>${next ? esc(next.name) : '—'}</b>${next ? `<span class="muted">${fmtWhen(next.start)}${autoNote(sc, next)}</span>` : '<span class="muted">Nothing else scheduled</span>'}</div>
-      <div class="sch-now-btns">${next ? '<button class="btn primary" data-next>Next service ▶</button>' : ''}
+      <div class="sch-now-btns">${next ? `<button class="btn primary" data-next="${esc(next.id)}">Next service ▶</button>` : ''}
         ${sc.canUndo ? `<button class="btn small" data-undo title="${live ? `Put everything back to how it was before ${esc(live.name)} went live` : 'Bring back what was ended or cleared'}">↶ Undo</button>` : ''}
         ${live ? '<button class="btn small" data-end>End service</button>' : store.service.plan ? '<button class="btn small" data-clear title="Nothing is live, but an order of service is still loaded, so dashboards still show it">Clear loaded plan</button>' : ''}</div>
     </div>
@@ -82,13 +82,21 @@ setInterval(render, 30000);
 
 const call = async (fn, ok) => { try { await fn(); if (ok) toast(ok); } catch (err) { toast(err.message, true); } };
 
+// Next service: one at a time, and not again right after one went through (a double click lands
+// on the new button once the page has updated, which already shows the following service).
+let nextBusy = false;
+let nextDoneAt = 0;
 document.getElementById('top').addEventListener('click', async (e) => {
   if (scheduleAction(e)) return;
   const b = e.target.closest('[data-next]');
-  if (!b || b.disabled) return;
-  // Say which service this click is for, so a double click (or two people) can't skip one.
-  b.disabled = true;
-  try { await call(() => api('POST', '/api/schedule/next', { expectId: sched().nextId }), 'Next service is live'); } finally { b.disabled = false; }
+  if (!b || nextBusy || Date.now() - nextDoneAt < 2000) return;
+  nextBusy = true;
+  try {
+    // The service shown on the button: if something else is next by now, the server refuses.
+    await api('POST', '/api/schedule/next', { expectId: b.dataset.next });
+    nextDoneAt = Date.now();
+    toast('Next service is live');
+  } catch (err) { toast(err.message, true); } finally { nextBusy = false; }
 });
 document.getElementById('top').addEventListener('change', (e) => {
   if (e.target.matches('[data-auto]')) call(() => api('PUT', '/api/schedule/options', { auto: e.target.checked }));

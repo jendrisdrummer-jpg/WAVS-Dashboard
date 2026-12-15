@@ -19,7 +19,12 @@ const SOURCES = ['', 'manual', 'propresenter', 'pco'];
 const DAY = 24 * 3600 * 1000;
 const str = (v, max) => String(v ?? '').trim().slice(0, max);
 // Added (or moved) after it had already started: it doesn't take over by itself (use Go live).
+// noAuto is then 'late', so moving it to a later time can lift that again; noAuto set by Undo
+// (true) stays until it goes live.
 const late = (start, now = Date.now()) => new Date(start).getTime() < now;
+// "Next service" goes live by itself right after End service: a second Undo can bring the ended
+// one back, but only if that End was this recent (not yesterday's service).
+const KEEP_ENDED_UNDO = 6 * 3600 * 1000;
 
 /** "2026-05-03" for a Date, in local time. */
 export const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -126,7 +131,7 @@ export class Schedule extends EventEmitter {
     const s = this.clean({ name: 'Service', plan: {}, mics: {}, notes: '', eventId: null, ...fields },
       { id: crypto.randomUUID(), state: 'planned', templateId: null, edited: true });
     if (!s.start) throw new Error('Pick a date and start time');
-    if (late(s.start)) s.noAuto = true;
+    if (late(s.start)) s.noAuto = 'late';
     this.data.services.push(s);
     this.save();
     return s;
@@ -138,7 +143,7 @@ export class Schedule extends EventEmitter {
     const before = s.start;
     Object.assign(s, this.clean(fields), { edited: true });
     if (s.start !== before) {
-      if (s.state === 'planned') { if (late(s.start)) s.noAuto = true; else delete s.noAuto; }
+      if (s.state === 'planned') { if (late(s.start)) s.noAuto ||= 'late'; else if (s.noAuto === 'late') delete s.noAuto; }
       // A repeating service's week moved to another day: don't bring a new copy back on the old one.
       const t = s.templateId && s.start.slice(0, 10) !== before.slice(0, 10) && this.data.templates.find((x) => x.id === s.templateId);
       if (t) t.skip = [...new Set([...(t.skip || []), before.slice(0, 10)])].slice(-100);
@@ -189,7 +194,8 @@ export class Schedule extends EventEmitter {
       // Nothing live after End service / Clear (e.g. the next one went live by itself right after
       // End): keep that undo too, so a second Undo can still bring it back.
       const { before, ...ended } = this.data.undo || {};
-      this.data.undo = { ...undo, serviceId: id, prevLiveId: prev && prev.id !== id ? prev.id : null, at: new Date().toISOString(), ...(!prev && this.canUndo() ? { before: ended } : {}) };
+      const recent = Date.now() - new Date(ended.at || 0).getTime() < KEEP_ENDED_UNDO;
+      this.data.undo = { ...undo, serviceId: id, prevLiveId: prev && prev.id !== id ? prev.id : null, at: new Date().toISOString(), ...(!prev && recent && this.canUndo() ? { before: ended } : {}) };
     }
     if (prev && prev.id !== id) Object.assign(prev, { state: 'done', endedAt: new Date().toISOString() });
     Object.assign(s, { state: 'live', liveAt: new Date().toISOString() });
@@ -363,10 +369,10 @@ export class Schedule extends EventEmitter {
         const fields = { name: t.name, start: `${date}T${t.time}`, plan: t.plan, mics: t.mics, notes: t.notes };
         const s = this.data.services.find((x) => x.templateId === t.id && x.start.slice(0, 10) === date);
         if (!s) {
-          this.data.services.push({ id: crypto.randomUUID(), state: 'planned', templateId: t.id, edited: false, eventId: null, ...structuredClone(fields), ...(late(fields.start, now.getTime()) ? { noAuto: true } : {}) });
+          this.data.services.push({ id: crypto.randomUUID(), state: 'planned', templateId: t.id, edited: false, eventId: null, ...structuredClone(fields), ...(late(fields.start, now.getTime()) ? { noAuto: 'late' } : {}) });
           changed = true;
         } else if (!s.edited && s.state === 'planned' && JSON.stringify({ name: s.name, start: s.start, plan: s.plan, mics: s.mics, notes: s.notes }) !== JSON.stringify(fields)) {
-          if (s.start !== fields.start && late(fields.start, now.getTime())) s.noAuto = true;
+          if (s.start !== fields.start) { if (late(fields.start, now.getTime())) s.noAuto ||= 'late'; else if (s.noAuto === 'late') delete s.noAuto; }
           Object.assign(s, structuredClone(fields));
           changed = true;
         }
