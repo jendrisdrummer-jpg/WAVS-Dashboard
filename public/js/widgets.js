@@ -24,6 +24,10 @@ const empty = (text) => `<div class="w-empty">${text}</div>`;
 const PLATFORM = { youtube: ['YT', 'YouTube'], facebook: ['f', 'Facebook'] };
 const platformBadge = (p) => `<span class="pf pf-${esc(p || 'other')}" title="${esc(PLATFORM[p]?.[1] || p || '')}">${esc(PLATFORM[p]?.[0] || '•')}</span>`;
 
+// The server stores shared notes and checklists under a cleaned-up name (server/collab.js key()),
+// so "Band Notes" is saved as "bandnotes": look them up the same way.
+const boardKey = (name) => String(name || '').toLowerCase().replace(/[^a-z0-9-_]/g, '').slice(0, 40);
+
 export const WIDGETS = {
   // ------------------------------------------------------------------ video
   video: {
@@ -38,7 +42,7 @@ export const WIDGETS = {
       if (!src) { body.innerHTML = empty('Choose a video source in this widget’s settings.<br><small>Sources are defined under <code>video.sources</code> in the config.</small>'); return { update() {} }; }
       const tile = buildTile({ ...src, label: opts.title || src.label, switcher: opts.switcher ?? src.switcher, me: Number(opts.me) || null });
       body.append(tile.el);
-      return { update: () => tile.update(), destroy: () => tile.el.querySelectorAll('video').forEach((v) => v.srcObject?.getTracks?.().forEach((t) => t.stop())) };
+      return { update: () => tile.update(), destroy: () => tile.destroy() };
     },
   },
 
@@ -53,7 +57,7 @@ export const WIDGETS = {
       const tile = buildTile({ id: `pp-${opts.pp}`, type: 'propresenter', propresenter: opts.pp || ppChoices()[0]?.[0], label: opts.title || 'ProPresenter' });
       if (opts.showStatus === false) tile.el.classList.add('pp-nostatus');
       body.append(tile.el);
-      return { update: () => tile.update() };
+      return { update: () => tile.update(), destroy: () => tile.destroy() };
     },
   },
 
@@ -658,6 +662,7 @@ export const WIDGETS = {
     options: [{ key: 'name', label: 'Shared note name (same name = same note everywhere)', type: 'text', default: 'main' }],
     mount(body, opts, ctx) {
       const name = opts.name || 'main';
+      const k = boardKey(name);
       let editing = false;
       body.innerHTML = '<div class="note-view"></div><textarea class="note-edit hidden" aria-label="Note"></textarea>';
       const view = body.querySelector('.note-view');
@@ -665,7 +670,7 @@ export const WIDGETS = {
       ctx.addAction('✎', 'Edit note', async () => {
         if (!editing) {
           editing = true;
-          ta.value = store.board.notes[name]?.text || '';
+          ta.value = store.board.notes[k]?.text || '';
           view.classList.add('hidden'); ta.classList.remove('hidden'); ta.focus();
         } else {
           editing = false;
@@ -676,7 +681,7 @@ export const WIDGETS = {
       return {
         update() {
           if (editing) return;
-          const text = store.board.notes[name]?.text;
+          const text = store.board.notes[k]?.text;
           setHTML(view, text ? formatNote(text) : '<span class="muted">Empty note. Click ✎ to write. Everyone sees changes live.</span>');
         },
       };
@@ -688,6 +693,7 @@ export const WIDGETS = {
     options: [{ key: 'name', label: 'Shared checklist name', type: 'text', default: 'main' }],
     mount(body, opts, ctx) {
       const name = opts.name || 'main';
+      const k = boardKey(name);
       let editing = false;
       body.innerHTML = '<div class="ck-view"></div><div class="ck-edit hidden"><textarea aria-label="Checklist items"></textarea><small class="muted">One item per line. Start a line with # for a section, e.g. “# Audio”.</small></div>';
       const view = body.querySelector('.ck-view');
@@ -703,7 +709,7 @@ export const WIDGETS = {
       ctx.addAction('✎', 'Edit items', async () => {
         if (!editing) {
           editing = true;
-          const items = store.board.checklists[name]?.items || [];
+          const items = store.board.checklists[k]?.items || [];
           let sec = '';
           ta.value = items.map((i) => { const pre = i.section !== sec ? `${i.section ? `# ${i.section}\n` : ''}` : ''; sec = i.section; return pre + i.text; }).join('\n');
           view.classList.add('hidden'); editBox.classList.remove('hidden'); ta.focus();
@@ -716,7 +722,7 @@ export const WIDGETS = {
       return {
         update() {
           if (editing) return;
-          const items = store.board.checklists[name]?.items || [];
+          const items = store.board.checklists[k]?.items || [];
           if (!items.length) return setHTML(view, '<span class="muted">No items. Click ✎ to add some.</span>');
           const done = items.filter((i) => i.done).length;
           let sec = null;
