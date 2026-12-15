@@ -1,0 +1,77 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { Runtime } from '../server/runtime.js';
+import { normalizeSettings } from '../server/orgs.js';
+import { computeAlerts } from '../server/alerts.js';
+
+/** A runtime with one simulated two-channel receiver (not started: we set the mic state by hand). */
+function fresh(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wavs-rt-'));
+  const settings = normalizeSettings({
+    control: { pushNamesToReceivers: true },
+    mics: { receivers: [{ id: 'rx', name: 'RX', type: 'simulator', channels: [{ label: 'HH 1' }, { label: 'HH 2' }] }] },
+  });
+  const rt = new Runtime({ orgId: 'o', place: dir, settings });
+  rt.hub.update('receivers', 'rx', { name: 'RX', online: true });
+  rt.hub.update('mics', 'rx.1', { online: true, txType: null, rfDbm: -128 }); // transmitter off
+  rt.hub.update('mics', 'rx.2', { online: true, txType: 'SLXD2', rfDbm: -50, battMinutes: 10 }); // low battery
+  t.after(() => { rt.stop(); fs.rmSync(dir, { recursive: true, force: true }); });
+  return rt;
+}
+const alert = (rt, key) => rt.alerts.find((a) => a.key === key);
+
+test('a snoozed mic alert comes back when it gets worse or the mic changes hands', (t) => {
+  const rt = fresh(t);
+  const dan = rt.store.addPerson({ name: 'Dan Brown' });
+  const amy = rt.store.addPerson({ name: 'Amy' });
+  rt.store.assign('rx.1', { personId: dan.id, status: 'picked-up' });
+  rt.refreshAlerts();
+  assert.equal(alert(rt, 'tx:rx.1').level, 'serious');
+
+  rt.snooze('tx:rx.1', 10);
+  assert.ok(alert(rt, 'tx:rx.1').snoozedUntil);
+  rt.store.assign('rx.1', { status: 'picked-up', note: 'in the green room' }); // nothing worse: stays snoozed
+  rt.refreshAlerts();
+  assert.ok(alert(rt, 'tx:rx.1').snoozedUntil);
+
+  rt.store.assign('rx.1', { status: 'on-stage' }); // walks on stage: critical, and not snoozed
+  rt.refreshAlerts();
+  assert.equal(alert(rt, 'tx:rx.1').level, 'critical');
+  assert.equal(alert(rt, 'tx:rx.1').snoozedUntil, undefined);
+
+  // Same level, but the mic is given to someone else.
+  rt.snooze('tx:rx.1', 10);
+  assert.ok(alert(rt, 'tx:rx.1').snoozedUntil);
+  rt.store.assign('rx.1', { personId: amy.id, status: 'on-stage' }); // straight from one person to the next
+  rt.refreshAlerts();
+  assert.match(alert(rt, 'tx:rx.1').text, /^Amy/);
+  assert.equal(alert(rt, 'tx:rx.1').snoozedUntil, undefined);
+
+  // Low battery: warning while nobody has it, serious once it's in use.
+  assert.equal(alert(rt, 'batt:rx.2').level, 'warning');
+  rt.snooze('batt:rx.2', 10);
+  assert.ok(alert(rt, 'batt:rx.2').snoozedUntil);
+  rt.store.assign('rx.2', { personId: dan.id, status: 'picked-up' });
+  rt.refreshAlerts();
+  assert.equal(alert(rt, 'batt:rx.2').level, 'serious');
+  assert.equal(alert(rt, 'batt:rx.2').snoozedUntil, undefined);
+
+  rt.snooze('batt:rx.2', 0); // wake: nothing left snoozed
+  rt.snooze('tx:rx.1', 10);
+  rt.snooze('tx:rx.1', 0);
+  assert.ok(rt.alerts.every((a) => !a.snoozedUntil));
+});
+
+test('weak RF alert text does not change with every meter reading', () => {
+  const cfg = { alerts: { batteryBars: 1, batteryMinutes: 30, rfLowDbm: -80 } };
+  const slots = [{ id: 'rx.1', label: 'HH 1' }];
+  const greenroom = { people: [{ id: 'p1', name: 'Sam' }], assignments: { 'rx.1': { personId: 'p1', status: 'on-stage' } } };
+  const at = (rfDbm) => computeAlerts({ receivers: {}, propresenter: {}, switchers: {}, mics: { 'rx.1': { online: true, txType: 'SLXD2', rfDbm } } }, greenroom, slots, cfg);
+  const a = at(-85);
+  assert.equal(a.length, 1);
+  assert.equal(a[0].key, 'rf:rx.1');
+  assert.deepEqual(at(-91), a);
+});

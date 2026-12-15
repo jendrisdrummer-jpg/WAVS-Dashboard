@@ -262,20 +262,34 @@ export class Runtime extends EventEmitter {
    */
   snooze(key, minutes) {
     this.snoozed ||= new Map();
+    key = String(key);
     const m = Math.min(120, Math.max(0, Number(minutes) || 0));
-    if (m) this.snoozed.set(String(key), Date.now() + m * 60000); else this.snoozed.delete(String(key));
+    const alert = this.alerts.find((a) => a.key === key);
+    // Remember how bad it was and who had the mic, so a worse problem isn't hidden by this snooze.
+    if (m) this.snoozed.set(key, { until: Date.now() + m * 60000, level: alert?.level, holder: this.alertHolder(key) });
+    else this.snoozed.delete(key);
     this.refreshAlerts();
+  }
+
+  /** Who has the mic an alert is about ("tx:slxd-a.1" -> that mic's person), or null. */
+  alertHolder(key) {
+    return this.store.data.assignments[key.slice(key.indexOf(':') + 1)]?.personId || null;
   }
 
   refreshAlerts() {
     const now = Date.now();
     const raw = computeAlerts(this.hub.state, this.store.data, this.micSlots, this.settings);
-    // Snoozes end when their time is up, or when the problem goes away.
+    // Snoozes end when their time is up, when the problem goes away, when it gets worse
+    // (e.g. the person walks on stage) or when the mic is given to someone else.
     if (this.snoozed?.size) {
-      const live = new Set(raw.map((a) => a.key));
-      for (const [k, until] of this.snoozed) if (until <= now || !live.has(k)) this.snoozed.delete(k);
+      const live = new Map(raw.map((a) => [a.key, a]));
+      const rank = { critical: 0, serious: 1, warning: 2 };
+      for (const [k, s] of this.snoozed) {
+        const a = live.get(k);
+        if (s.until <= now || !a || rank[a.level] < (rank[s.level] ?? 3) || this.alertHolder(k) !== s.holder) this.snoozed.delete(k);
+      }
     }
-    const next = raw.map((a) => (this.snoozed?.has(a.key) ? { ...a, snoozedUntil: new Date(this.snoozed.get(a.key)).toISOString() } : a));
+    const next = raw.map((a) => (this.snoozed?.has(a.key) ? { ...a, snoozedUntil: new Date(this.snoozed.get(a.key).until).toISOString() } : a));
     if (JSON.stringify(next) !== JSON.stringify(this.alerts)) {
       this.alerts = next;
       this.emit('message', { type: 'alerts', alerts: next });
