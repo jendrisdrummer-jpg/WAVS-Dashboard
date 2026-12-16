@@ -26,6 +26,7 @@ function channelRows(channels) {
     <span class="muted">Ch ${i + 1}</span>
     <input type="text" name="ch-label" value="${esc(c.label || '')}" placeholder="e.g. HH ${i + 1}, Pastor HS" aria-label="Channel ${i + 1} label">
     <select name="ch-kind" aria-label="Channel ${i + 1} type">${opt(KINDS, c.kind || 'handheld')}</select>
+    <label class="cb ch-off" title="Not used right now: hidden from the Green Room, mic boards and mic plans (still here to turn back on)"><input type="checkbox" name="ch-hidden" ${c.hidden ? 'checked' : ''}> Not in use</label>
   </div>`).join('');
 }
 
@@ -123,7 +124,7 @@ export function enhanceForm(kind, root) {
   sync();
   if (kind !== 'receiver') return;
   const list = root.querySelector('.ch-list');
-  const rows = () => [...list.querySelectorAll('[data-ch]')].map((r) => ({ label: r.querySelector('[name=ch-label]').value, kind: r.querySelector('[name=ch-kind]').value }));
+  const rows = () => [...list.querySelectorAll('[data-ch]')].map((r) => ({ label: r.querySelector('[name=ch-label]').value, kind: r.querySelector('[name=ch-kind]').value, hidden: r.querySelector('[name=ch-hidden]').checked }));
   const setCount = (n) => {
     const cur = rows();
     const next = Array.from({ length: n }, (_, i) => cur[i] || { label: `HH ${i + 1}`, kind: 'handheld' });
@@ -144,7 +145,7 @@ export function readForm(kind, root, existing = {}) {
     case 'receiver':
       return {
         ...existing, name: v('name'), type: v('type'), model: (v('type') === 'manual' ? v('manualModel') : v('model')) || undefined, brand: v('brand') || undefined, host: v('host'), port: Number(v('port')) || 2202,
-        channels: [...root.querySelectorAll('[data-ch]')].map((r) => ({ label: r.querySelector('[name=ch-label]').value.trim(), kind: r.querySelector('[name=ch-kind]').value })),
+        channels: [...root.querySelectorAll('[data-ch]')].map((r) => ({ label: r.querySelector('[name=ch-label]').value.trim(), kind: r.querySelector('[name=ch-kind]').value, ...(r.querySelector('[name=ch-hidden]').checked ? { hidden: true } : {}) })),
       };
     case 'switcher': {
       const auxNames = {};

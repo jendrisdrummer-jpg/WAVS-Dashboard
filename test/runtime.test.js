@@ -125,3 +125,16 @@ test('mics of any brand that are not connected: listed and assignable, never off
   assert.deepEqual(rt.alerts, []); // no "receiver offline", no "transmitter off"
   assert.equal(rt.pushName(rt.micSlots[0].id), false);
 });
+
+test('a channel marked "Not in use" is kept but hidden, and never alerts', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wavs-rt-'));
+  const settings = normalizeSettings({ mics: { receivers: [{ id: 'rx', name: 'RX', type: 'simulator', channels: [{ label: 'SOP 1' }, { label: 'Spare', hidden: true }] }] } });
+  assert.equal(settings.mics.receivers[0].channels[1].hidden, true);
+  const rt = new Runtime({ orgId: 'o', place: dir, settings });
+  t.after(() => { rt.stop(); fs.rmSync(dir, { recursive: true, force: true }); });
+  assert.equal(rt.micSlots[1].hidden, true);
+  rt.hub.update('receivers', 'rx', { name: 'RX', online: true });
+  rt.hub.update('mics', 'rx.2', { online: true, txType: 'SLXD2', rfDbm: -50, battMinutes: 5 }); // low battery, but not in use
+  rt.refreshAlerts();
+  assert.equal(rt.alerts.find((a) => a.key === 'batt:rx.2'), undefined);
+});
