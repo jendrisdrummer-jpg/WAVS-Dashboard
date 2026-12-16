@@ -1,7 +1,7 @@
 // Schedule: services planned ahead (events with several sessions, repeating Sundays), which one
 // is live, and when the next one goes live by itself.
 import { start, store, onRender, esc, setHTML, api, toast, confirmBox, askText } from './common.js';
-import { WEEKDAYS, fmtDay, fmtTime, fmtWhen, micChanges, changesHtml, planLabel, scheduleAction, autoNote } from './schedulekit.js';
+import { WEEKDAYS, fmtDay, fmtTime, fmtWhen, micChanges, changesHtml, planLabel, scheduleAction, autoNote, earlyNote } from './schedulekit.js';
 
 await start({ page: 'schedule' });
 
@@ -92,6 +92,10 @@ document.getElementById('top').addEventListener('click', async (e) => {
   if (!b || nextBusy || Date.now() - nextDoneAt < 2000) return;
   nextBusy = true;
   try {
+    // Days (or hours) before it's due: ask first. On time, one click does it, as before.
+    const svc = sched().services.find((x) => x.id === b.dataset.next);
+    const early = earlyNote(sched(), svc);
+    if (early && !await confirmBox(`Start “${svc.name}” early?${early} Its mic plan and order of service are loaded, and everyone's mic goes back to “Assigned”. (Undo puts things back.)`, { ok: 'Start early' })) return;
     // The service shown on the button: if something else is next by now, the server refuses.
     await api('POST', '/api/schedule/next', { expectId: b.dataset.next });
     nextDoneAt = Date.now();
@@ -121,7 +125,7 @@ for (const id of ['list', 'repeats']) {
     const sc = sched();
     if (d.live) {
       const s = sc.services.find((x) => x.id === d.live);
-      if (await confirmBox(`Make “${s.name}” the live service now? Its mic plan and order of service are loaded, and everyone's mic goes back to “Assigned”.`)) call(() => api('POST', `/api/schedule/services/${d.live}/live`), `${s.name} is live`);
+      if (await confirmBox(`Make “${s.name}” the live service now?${earlyNote(sc, s)} Its mic plan and order of service are loaded, and everyone's mic goes back to “Assigned”.`, { ok: earlyNote(sc, s) ? 'Start early' : 'Go live' })) call(() => api('POST', `/api/schedule/services/${d.live}/live`), `${s.name} is live`);
     } else if (d.edit) editService(sc.services.find((x) => x.id === d.edit));
     else if (d.dup) {
       const s = sc.services.find((x) => x.id === d.dup);

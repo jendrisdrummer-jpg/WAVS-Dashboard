@@ -2,7 +2,7 @@
 import { start, store, onRender, esc, setHTML, icon, fmtDuration, can, api, toast, confirmBox, alertChips } from './common.js';
 import { installUpdate } from './updates.js';
 import { currentInfo, serviceClock, planSource, firstUp } from './plan.js';
-import { fmtWhen, micChanges, changesHtml, scheduleAction, autoNote } from './schedulekit.js';
+import { fmtWhen, micChanges, changesHtml, scheduleAction, autoNote, earlyNote } from './schedulekit.js';
 
 await start({ page: 'home' });
 
@@ -74,7 +74,8 @@ document.getElementById('sched').addEventListener('click', async (e) => {
   if (scheduleAction(e)) return;
   if (!e.target.closest('[data-next]')) return;
   const next = store.schedule.services.find((s) => s.id === store.schedule.nextId);
-  if (!next || !await confirmBox(`Go to “${next.name}” now? Its mic plan and order of service are loaded, and everyone's mic goes back to “Assigned”.`)) return;
+  const early = earlyNote(store.schedule, next);
+  if (!next || !await confirmBox(`${early ? `Start “${next.name}” early?${early}` : `Go to “${next.name}” now?`} Its mic plan and order of service are loaded, and everyone's mic goes back to “Assigned”.${early ? ' (Undo puts things back.)' : ''}`, { ok: early ? 'Start early' : 'Go' })) return;
   try { await api('POST', '/api/schedule/next', { expectId: next.id }); toast(`${next.name} is live`); } catch (err) { toast(err.message, true); }
 });
 
@@ -113,6 +114,65 @@ document.getElementById('check').addEventListener('click', (e) => {
   render();
 });
 
+// ---------------------------------------------------------------- ready for the event
+// Producers, when services are coming up in the next two weeks: the things that would make one
+// not start, or start without its order of service, in plain words, each with where to fix it.
+const READY_DAYS = 14;
+let readyOpen = false;
+function readyCheck() {
+  const el = document.getElementById('ready');
+  const sc = store.schedule;
+  const now = Date.now();
+  const soon = sc.services.filter((s) => s.state === 'planned' && new Date(s.start).getTime() > now - 3 * 3600000
+    && new Date(s.start).getTime() < now + READY_DAYS * 86400000).sort((a, b) => a.start.localeCompare(b.start));
+  if (!can('producer') || !soon.length) { el.classList.add('hidden'); return; }
+  const missing = store.service.missingPlans || [];
+  const names = (list) => list.map((s) => `“${esc(s.name)}” (${fmtWhen(s.start)})`).join(', ');
+  const rows = []; // [ok, title, detail, fix link html]
+  const deleted = soon.filter((s) => s.plan?.source === 'pco' && missing.includes(String(s.plan.planId)));
+  rows.push([!deleted.length, 'Every Planning Center plan still exists',
+    deleted.length ? `Deleted or moved in Planning Center: ${names(deleted)}. Edit each and pick its new plan.` : '', '<a class="btn small" href="/schedule">Schedule</a>']);
+  const noPlan = soon.filter((s) => !['pco', 'manual', 'propresenter'].includes(s.plan?.source));
+  rows.push([!noPlan.length, 'Every service has an order of service',
+    noPlan.length ? `${names(noPlan)} keep${noPlan.length === 1 ? 's' : ''} whatever is loaded. Edit to pick its plan, if it has one.` : '', '<a class="btn small" href="/schedule">Schedule</a>']);
+  if (cfg.planningCenter) {
+    const pco = store.service.pco || {};
+    rows.push([pco.ok !== false, 'Planning Center is connected', pco.ok === false ? esc(pco.error || 'It can\'t be reached.') : '', can('admin') ? '<a class="btn small" href="/gear">Gear</a>' : '']);
+  }
+  rows.push([Boolean(sc.auto), 'Services go live by themselves',
+    sc.auto ? '' : 'Turned off: someone has to press Next service for each one.', '<a class="btn small" href="/schedule">Turn on</a>']);
+  const manual = soon.filter((s) => s.noAuto);
+  rows.push([!sc.auto || !manual.length, 'No service is set to start by hand',
+    sc.auto && manual.length ? `${names(manual)} won't go live by itself (it was undone or added late).` : '',
+    manual.length === 1 && manual[0].noAuto === true ? `<button class="btn small" data-allow-auto="${esc(manual[0].id)}">Start by itself</button>` : '<a class="btn small" href="/schedule">Schedule</a>']);
+  const gear = [...Object.values(store.state.receivers), ...Object.values(store.state.switchers), ...Object.values(store.state.propresenter)];
+  const offline = gear.filter((g) => !g.placeholder && !g.online);
+  const noIp = gear.filter((g) => g.placeholder);
+  rows.push([!offline.length && !noIp.length, 'All gear is connected',
+    [offline.length ? `Offline: ${offline.map((g) => esc(g.name)).join(', ')}.` : '', noIp.length ? `No IP address yet: ${noIp.map((g) => esc(g.name)).join(', ')}.` : ''].filter(Boolean).join(' '),
+    can('admin') ? '<a class="btn small" href="/gear">Gear</a>' : '']);
+  if (can('admin') && system && !cfg.hosted) {
+    rows.push([Boolean(system.service?.installed), 'Runs in the background',
+      system.service?.installed ? '' : 'If this computer restarts or Terminal is closed, the dashboard stops until someone starts it again.', '<a class="btn small" href="/settings">Settings</a>']);
+  }
+  const bad = rows.filter((r) => !r[0]);
+  const ev = sc.events.find((e) => e.id === soon[0].eventId);
+  const what = ev ? esc(ev.name) : `the next ${soon.length === 1 ? 'service' : `${soon.length} services`}`;
+  el.classList.remove('hidden');
+  el.classList.toggle('all-ok', !bad.length);
+  const shown = bad.length || readyOpen ? rows : [];
+  setHTML(el, `<h2>${bad.length ? `⚠ Ready for ${what}? <span class="muted">${bad.length} thing${bad.length > 1 ? 's' : ''} to fix</span>` : `✓ Ready for ${what} <span class="muted">${soon.length} service${soon.length > 1 ? 's' : ''} coming up, starting ${fmtWhen(soon[0].start)}</span>`}
+    ${bad.length ? '' : `<button class="btn small" data-ready-toggle type="button">${readyOpen ? 'Hide' : 'Show'} checks</button>`}</h2>
+    ${shown.length ? `<div class="panel-body ready-rows">${shown.map(([ok, title, detail, fix]) => `<div class="ready-row ${ok ? 'ok' : 'bad'}">
+      <span class="check-box">${ok ? '✓' : '!'}</span><span><b>${title}</b>${detail ? `<small>${detail}</small>` : ''}</span>${ok ? '' : fix}</div>`).join('')}</div>` : ''}`);
+}
+document.getElementById('ready').addEventListener('click', (e) => {
+  if (scheduleAction(e)) return;
+  if (!e.target.closest('[data-ready-toggle]')) return;
+  readyOpen = !readyOpen;
+  readyCheck();
+});
+
 // Phones: the few things people do from a phone, as big buttons.
 setHTML(document.getElementById('phone-actions'), [
   ['/comms', 'headset', 'Comms'],
@@ -124,6 +184,7 @@ setHTML(document.getElementById('phone-actions'), [
 function render() {
   checklist();
   scheduleCard();
+  readyCheck();
   const svc = store.service;
   const info = currentInfo(svc);
   const first = !info && firstUp(svc); // a plan is loaded but nothing is cued yet

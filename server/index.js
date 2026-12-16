@@ -193,7 +193,9 @@ function tvViewer(req) {
   if (!v) return null;
   const dot = v.lastIndexOf('.');
   const org = v.slice(0, dot);
-  return org && orgs.tvKeyOk(org, v.slice(dot + 1)) ? org : null;
+  if (!org || !orgs.tvKeyOk(org, v.slice(dot + 1))) return null;
+  // Dashboard computer: only the organization it's showing (a TV link for another one waits).
+  return HOSTED || org === activeId() ? org : null;
 }
 
 function publicConfig(req) {
@@ -220,8 +222,9 @@ function publicConfig(req) {
     org: { name: s.org.name, serviceName: s.org.serviceName, theme: s.org.theme, logo: Boolean(orgs.logoKey(rt.orgId)) },
     orgId: rt.orgId,
     tvBase: tvBase(req),
-    // TV links on the website carry a key, so a TV shows the dashboards without signing in.
-    tvQuery: HOSTED && auth.rank(req.user, rt.orgId) >= RANK.producer ? `?k=${orgs.tvKey(rt.orgId)}` : '',
+    // TV links carry a key, so a TV shows the dashboards without signing in (website, or a
+    // dashboard computer with accounts on).
+    tvQuery: accountsOn() && auth.rank(req.user, rt.orgId) >= RANK.producer ? `?k=${orgs.tvKey(rt.orgId)}` : '',
     setupComplete: s.setupComplete,
     dataDir: HOSTED ? null : dataDir,
     alerts: s.alerts,
@@ -250,7 +253,7 @@ const requirePin = (req, res, next) => (checkPin(req.rt?.settings.security.admin
 // Who is signed in (session cookie), and which organization the request is for.
 app.use((req, _res, next) => {
   req.user = auth.session(sessionToken(req));
-  req.tv = !req.user && HOSTED ? tvViewer(req) : null;
+  req.tv = !req.user ? tvViewer(req) : null;
   req.rt = runtimeFor(orgFor(req));
   next();
 });
@@ -1023,12 +1026,12 @@ const pages = {
   '/comms': 'comms.html', '/comms/control': 'comms-control.html', '/comms/engine': 'comms-engine.html',
   '/login': 'login.html', '/join/:code': 'login.html', '/signup': 'login.html', '/forgot': 'login.html', '/reset/:token': 'login.html',
 };
-// Website: a TV link carries its organization's key; the TV keeps it (cookie) and can then show
-// that organization's dashboards without anyone signing in. Someone signed in just switches to it.
+// A TV link carries its organization's key; the TV keeps it (cookie) and can then show that
+// organization's dashboards without anyone signing in. Someone signed in just switches to it.
 app.get('/tv/:org/:dash', (req, res, next) => {
-  if (!HOSTED) return next();
+  if (!accountsOn()) return next();
   const { org } = req.params;
-  if (req.user && auth.rank(req.user, org) >= 1) pickOrg(req, res, org);
+  if (req.user && auth.rank(req.user, org) >= 1) { if (HOSTED) pickOrg(req, res, org); }
   else if (orgs.tvKeyOk(org, req.query.k)) res.append('set-cookie', `wavs_tv=${encodeURIComponent(`${org}.${req.query.k}`)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${3650 * 86400}${req.secure ? '; Secure' : ''}`);
   else if (!tvViewer(req)) return res.redirect(`/login?next=${encodeURIComponent(req.originalUrl)}`);
   next();
@@ -1091,7 +1094,7 @@ function upgrade(req, socket, head) {
   }
   req.user = auth.session(sessionToken(req));
   const { pathname } = new URL(req.url, 'http://x');
-  req.tv = !req.user && HOSTED ? tvViewer(req) : null;
+  req.tv = !req.user ? tvViewer(req) : null;
   req.rt = runtimeFor(orgFor(req, pathname));
   req.authRank = accountsOn() && req.rt ? auth.rank(req.user, req.rt.orgId) : 0;
   const deny = (code) => socket.end(`HTTP/1.1 ${code}\r\n\r\n`);

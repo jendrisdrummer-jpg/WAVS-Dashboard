@@ -42,6 +42,17 @@ export function autoNote(sc, next) {
   return ` · won't go live by itself${fix}`;
 }
 
+/**
+ * " It isn't due until Mon, Dec 28 7:00 PM (in 13 days)." when a service is started well before
+ * it would go live by itself (lead time + 30 min), so a stray click days early doesn't go unseen.
+ */
+export function earlyNote(sc, svc) {
+  if (!svc?.start) return '';
+  const dueAt = new Date(svc.start).getTime() - ((sc.leadMinutes || 90) + 30) * 60000;
+  if (!(dueAt > Date.now())) return '';
+  return ` ⚠ It isn't due until ${fmtWhen(svc.start)} (${fmtIn(svc.start)}).`;
+}
+
 const personName = (id) => store.greenroom.people.find((p) => p.id === id)?.name || null;
 
 /** Mic by mic, who changes between two services: [{ label, from, to }]. */
