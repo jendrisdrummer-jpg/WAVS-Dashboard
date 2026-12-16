@@ -21,7 +21,7 @@ setHTML(document.getElementById('links'), [
 
 function gearSummary() {
   const rows = [
-    ...Object.values(store.state.receivers).map((r) => ['Wireless', r.name, r.online, r.error, r.placeholder]),
+    ...Object.values(store.state.receivers).filter((r) => !r.manual).map((r) => ['Wireless', r.name, r.online, r.error, r.placeholder]),
     ...Object.values(store.state.switchers).map((r) => ['Switcher', r.name, r.online, r.error, r.placeholder]),
     ...Object.values(store.state.propresenter).map((r) => ['ProPresenter', r.name, r.online, r.error, r.placeholder]),
   ];
@@ -145,7 +145,7 @@ function readyCheck() {
   rows.push([!sc.auto || !manual.length, 'No service is set to start by hand',
     sc.auto && manual.length ? `${names(manual)} won't go live by itself (it was undone or added late).` : '',
     manual.length === 1 && manual[0].noAuto === true ? `<button class="btn small" data-allow-auto="${esc(manual[0].id)}">Start by itself</button>` : '<a class="btn small" href="/schedule">Schedule</a>']);
-  const gear = [...Object.values(store.state.receivers), ...Object.values(store.state.switchers), ...Object.values(store.state.propresenter)];
+  const gear = [...Object.values(store.state.receivers).filter((r) => !r.manual), ...Object.values(store.state.switchers), ...Object.values(store.state.propresenter)];
   const offline = gear.filter((g) => !g.placeholder && !g.online);
   const noIp = gear.filter((g) => g.placeholder);
   rows.push([!offline.length && !noIp.length, 'All gear is connected',

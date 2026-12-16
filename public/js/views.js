@@ -65,7 +65,7 @@ export function rfRows(list, conflicts) {
 }
 
 export function receiverChips() {
-  return Object.values(store.state.receivers).map((r) => `
+  return Object.values(store.state.receivers).filter((r) => !r.manual).map((r) => `
     <span class="chip ${r.online ? 'good' : 'bad'}" title="${esc(r.error || '')}">${r.online ? '●' : '✕'} ${esc(r.name)} ${r.model ? `· ${esc(r.model)}` : ''} ${r.host ? `· ${esc(r.host)}` : ''}</span>`).join(' ');
 }
 
@@ -85,7 +85,7 @@ export function greenroomCard(slot, { handoff = false } = {}) {
       ${person?.role ? `<div class="prole">${esc(person.role)}</div>` : ''}
       ${a?.note ? `<div class="prole">📝 ${esc(a.note)}</div>` : ''}
       <div class="stats">
-        ${!mic.online ? '<span class="txoff">RECEIVER OFFLINE</span>' : txOn ? battery(mic) : '<span class="txoff">TRANSMITTER OFF</span>'}
+        ${mic.manual ? '' : !mic.online ? '<span class="txoff">RECEIVER OFFLINE</span>' : txOn ? battery(mic) : '<span class="txoff">TRANSMITTER OFF</span>'}
         ${mic.freqMHz ? `<span class="mono">${mic.freqMHz.toFixed(3)} MHz</span>` : ''}
         ${mic.txMuted ? '<span class="chip bad">MUTED</span>' : ''}
       </div>

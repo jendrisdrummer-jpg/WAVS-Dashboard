@@ -8,6 +8,8 @@ export const SHURE_MODELS = [
   ['QLXD4', 'QLX-D4', 1], ['AD4D', 'Axient AD4D', 2], ['AD4Q', 'Axient AD4Q', 4],
   ['', 'Other / not sure', 2],
 ];
+/** Brands to pick from for mics that aren't connected (any other can be typed). */
+export const MIC_BRANDS = ['Shure', 'Sennheiser', 'Audio-Technica', 'Sony', 'Line 6', 'Electro-Voice', 'AKG', 'Telefunken', 'Samson', 'Other'];
 const IP_HINT = 'Leave empty if you don\'t know it yet: it\'s saved as a placeholder and connects once you add the address.';
 const KINDS = [['handheld', 'Handheld'], ['headset', 'Headset'], ['lav', 'Lav'], ['iem', 'In-ear'], ['instrument', 'Instrument']];
 
@@ -33,10 +35,17 @@ export function deviceForm(kind, d = {}, ctx = {}) {
     case 'receiver': {
       const chans = d.channels?.length ? d.channels : [{ label: 'HH 1' }, { label: 'HH 2' }];
       return `
-        ${field('Name', input('name', d.name, 'placeholder="e.g. SLX-D Rack A" required'))}
-        <div class="f-row">
-          ${field('Type', `<select name="type">${opt([['shure', 'Shure (SLX-D, ULX-D, QLX-D, Axient)'], ['simulator', 'Simulated (for testing)']], d.type || 'shure')}</select>`)}
-          ${field('Model', `<select name="model">${opt(SHURE_MODELS.map(([v, l]) => [v, l]), d.id ? d.model || '' : 'SLXD4D')}</select>`)}
+        ${field('Name', input('name', d.name, 'placeholder="e.g. SLX-D Rack A, Sennheiser rack" required'))}
+        ${field('Type', `<select name="type">${opt([['shure', 'Shure, connected (SLX-D, ULX-D, QLX-D, Axient)'], ['manual', 'Not connected: any brand (who has which mic)'], ['simulator', 'Simulated (for testing)']], d.type || 'shure')}</select>`)}
+        <div class="f-row" data-when="shure">
+          ${field('Model', `<select name="model">${opt(SHURE_MODELS.map(([v, l]) => [v, l]), d.id && d.type === 'shure' ? d.model || '' : 'SLXD4D')}</select>`)}
+        </div>
+        <div data-when="manual">
+          <div class="f-row">
+            ${field('Brand', `${input('brand', d.brand, 'list="mic-brands" placeholder="Pick or type"')}<datalist id="mic-brands">${MIC_BRANDS.map((b) => `<option value="${esc(b)}">`).join('')}</datalist>`)}
+            ${field('Model (optional)', input('manualModel', d.type === 'manual' ? d.model : '', 'placeholder="e.g. EW-D, System 10, DWX"'))}
+          </div>
+          <p class="muted small">Its mics show up everywhere (Green Room, mic boards, each service's mic plan) so everyone knows who has which one. The dashboard can't read their batteries or signal, so there are no battery or "no signal" alerts for them.</p>
         </div>
         <div class="f-row" data-when="shure">
           ${field('IP address', input('host', d.host, 'placeholder="e.g. 192.168.1.101" inputmode="decimal"'), `Shown on the receiver: Menu → Network. ${IP_HINT}`)}
@@ -120,7 +129,7 @@ export function enhanceForm(kind, root) {
     const next = Array.from({ length: n }, (_, i) => cur[i] || { label: `HH ${i + 1}`, kind: 'handheld' });
     list.innerHTML = channelRows(next);
   };
-  root.querySelector('[data-ch-add]').onclick = () => setCount(Math.min(8, rows().length + 1));
+  root.querySelector('[data-ch-add]').onclick = () => setCount(Math.min(type?.value === 'manual' ? 16 : 8, rows().length + 1));
   root.querySelector('[data-ch-del]').onclick = () => setCount(Math.max(1, rows().length - 1));
   root.querySelector('[name=model]').onchange = (e) => {
     const m = SHURE_MODELS.find(([v]) => v === e.target.value);
@@ -134,7 +143,7 @@ export function readForm(kind, root, existing = {}) {
   switch (kind) {
     case 'receiver':
       return {
-        ...existing, name: v('name'), type: v('type'), model: v('model') || undefined, host: v('host'), port: Number(v('port')) || 2202,
+        ...existing, name: v('name'), type: v('type'), model: (v('type') === 'manual' ? v('manualModel') : v('model')) || undefined, brand: v('brand') || undefined, host: v('host'), port: Number(v('port')) || 2202,
         channels: [...root.querySelectorAll('[data-ch]')].map((r) => ({ label: r.querySelector('[name=ch-label]').value.trim(), kind: r.querySelector('[name=ch-kind]').value })),
       };
     case 'switcher': {

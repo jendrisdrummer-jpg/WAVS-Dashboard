@@ -517,7 +517,7 @@ export const WIDGETS = {
       const tb = body.querySelector('tbody');
       return {
         update() {
-          const list = store.slots.map(micView);
+          const list = store.slots.filter((s) => !s.manual).map(micView);
           if (setHTML(tb, rfRows(list, spacingConflicts(list)))) applyMeters(tb);
         },
         meters: () => applyMeters(tb),
@@ -536,7 +536,7 @@ export const WIDGETS = {
         update() {
           if (Date.now() - lastDraw < 900) return; // RF bars: once a second is plenty
           lastDraw = Date.now();
-          const list = store.slots.map(micView);
+          const list = store.slots.filter((s) => !s.manual).map(micView);
           drawSpectrum(svg, list, spacingConflicts(list));
         },
       };

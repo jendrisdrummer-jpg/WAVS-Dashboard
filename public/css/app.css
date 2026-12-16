@@ -1372,3 +1372,4 @@ body.kiosk .w { box-shadow: none; }
 .ready-row.bad .check-box { background: var(--warning); border-color: var(--warning); color: #000; }
 .ready-row.ok, .ready-row.ok b { color: var(--text-2); }
 .ready-row.ok { padding-block: 5px; }
+.dev.s-manual .dev-dot { background: var(--muted); }

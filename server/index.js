@@ -813,7 +813,7 @@ app.put('/api/settings', need('admin'), wrap((req, res) => {
 app.post('/api/settings/test', need('admin'), wrap(async (req, res) => {
   const { kind, device } = req.body || {};
   // The website can only test services on the internet, never addresses on someone's network.
-  if (HOSTED && !['planningCenter', 'stream'].includes(kind)) return res.json({ ok: false, detail: 'The website can\'t reach gear on your network. The venue computer will test it (coming soon).' });
+  if (HOSTED && !['planningCenter', 'stream'].includes(kind) && device?.type !== 'manual') return res.json({ ok: false, detail: 'The website can\'t reach gear on your network. The venue computer will test it (coming soon).' });
   const dev = { ...device };
   if (kind === 'planningCenter' && dev.secret === '••••••••') dev.secret = req.rt.settings.planningCenter?.secret;
   if (kind === 'stream') {
