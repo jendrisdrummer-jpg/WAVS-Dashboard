@@ -65,7 +65,7 @@ function scheduleCard() {
       <span class="muted">${next ? `${fmtWhen(next.start)}${autoNote(sc, next)}` : 'Nothing else scheduled'}</span></div>
     ${live && next ? `<div class="sched-col sched-chg"><small class="muted">Mic changes for ${esc(next.name)}</small>${changesHtml(changes, { max: 6 })}</div>` : ''}
     <div class="sched-btns">${next && can('producer') ? '<button class="btn primary" data-next>Next service ▶</button>' : ''}
-      ${can('producer') && (live || undoBtn) ? `<span class="sched-row">${undoBtn}${live ? '<button class="btn small" data-end>End service</button>' : ''}</span>` : ''}
+      ${can('producer') && (live || undoBtn) ? `<span class="sched-row">${undoBtn}${live ? `<button class="btn small" data-unstart title="Started by mistake? Put ${esc(live.name)} back to not started">Not started</button><button class="btn small" data-end>End service</button>` : ''}</span>` : ''}
       <a class="btn small" href="/schedule">Schedule</a></div>
   </div>`);
 }

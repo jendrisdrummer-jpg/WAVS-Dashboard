@@ -23,7 +23,7 @@ function render() {
       <div><small class="muted">Up next</small><b>${next ? esc(next.name) : '—'}</b>${next ? `<span class="muted">${fmtWhen(next.start)}${autoNote(sc, next)}</span>` : '<span class="muted">Nothing else scheduled</span>'}</div>
       <div class="sch-now-btns">${next ? `<button class="btn primary" data-next="${esc(next.id)}">Next service ▶</button>` : ''}
         ${sc.canUndo ? `<button class="btn small" data-undo title="${live ? `Put everything back to how it was before ${esc(live.name)} went live` : 'Bring back what was ended or cleared'}">↶ Undo</button>` : ''}
-        ${live ? '<button class="btn small" data-end>End service</button>' : store.service.plan ? '<button class="btn small" data-clear title="Nothing is live, but an order of service is still loaded, so dashboards still show it">Clear loaded plan</button>' : ''}</div>
+        ${live ? `<button class="btn small" data-unstart title="Started by mistake? Put ${esc(live.name)} back to not started">Not started</button><button class="btn small" data-end>End service</button>` : store.service.plan ? '<button class="btn small" data-clear title="Nothing is live, but an order of service is still loaded, so dashboards still show it">Clear loaded plan</button>' : ''}</div>
     </div>
     <label class="cb sch-auto"><input type="checkbox" data-auto ${sc.auto ? 'checked' : ''}> Go to the next service by itself
       <input type="number" min="5" max="600" step="5" value="${sc.leadMinutes || 90}" data-lead style="width:70px"> minutes before it starts

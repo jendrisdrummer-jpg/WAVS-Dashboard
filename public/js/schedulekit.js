@@ -97,7 +97,7 @@ export function scheduleAction(e) {
   if (e.target.closest('[data-undo]')) {
     ask(live
       ? `Undo “${live.name}” going live? Everything goes back to how it was just before: the service that was live, everyone's mics and the order of service. ${live.name} goes back to planned.${new Date(live.start).getTime() - Date.now() > ((sc.leadMinutes || 90) + 30) * 60000 ? ` It still goes live by itself at its usual time.` : ` It won't go live by itself again (use Go live or Next service when you're ready).`}`
-      : 'Undo? The service you ended (or the order of service you cleared) comes back, with everyone\'s mics.', '/api/schedule/undo', 'Back to how it was');
+      : (sc.undoUnstarted ? 'Undo? The service you put back to not started is live again, with everyone\'s mics and its order of service.' : 'Undo? The service you ended (or the order of service you cleared) comes back, with everyone\'s mics.'), '/api/schedule/undo', 'Back to how it was');
     return true;
   }
   const allow = e.target.closest('[data-allow-auto]');
@@ -111,6 +111,14 @@ export function scheduleAction(e) {
   }
   if (live && e.target.closest('[data-end]')) {
     ask(`End “${live.name}”? It's marked done, and its order of service, countdowns and mic assignments are cleared from the dashboards until the next service goes live (by itself at its usual time, if that's on). Undo brings it back.`, '/api/schedule/end', `${live.name} ended`);
+    return true;
+  }
+  if (live && e.target.closest('[data-unstart]')) {
+    const later = new Date(live.start).getTime() - Date.now() > ((sc.leadMinutes || 90) + 30) * 60000;
+    (async () => {
+      if (!await confirmBox(`Put “${live.name}” back to not started? Nothing is live, and its order of service, countdowns and mic assignments are cleared from the dashboards. ${later ? 'It still goes live by itself at its usual time.' : 'It won\'t go live by itself now (use Go live or Next service when you\'re ready).'} Undo makes it live again.`, { ok: 'Not started' })) return;
+      run('/api/schedule/unstart', `${live.name} is back to not started`);
+    })();
     return true;
   }
   return false;

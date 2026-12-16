@@ -183,9 +183,10 @@ export class Runtime extends EventEmitter {
    * Nothing live: no order of service (so no countdowns), no service name, no mic assignments.
    * end: also mark the live service done ("End service"); either way it can be undone.
    */
-  clearLive({ end = true } = {}) {
+  clearLive({ end = true, unstart = false } = {}) {
     const undo = this.snapshot4undo();
-    if (end) this.schedule.endLive({ undo });
+    if (unstart) this.schedule.unstartLive({ undo });
+    else if (end) this.schedule.endLive({ undo });
     else this.schedule.data.undo = { ...undo, serviceId: null, cleared: true, at: new Date().toISOString() };
     this.store.data.service = { ...this.store.data.service, name: null, notes: '' };
     this.store.data.assignments = {};

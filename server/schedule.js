@@ -25,6 +25,13 @@ const late = (start, now = Date.now()) => new Date(start).getTime() < now;
 // "Next service" goes live by itself right after End service: a second Undo can bring the ended
 // one back, but only if that End was this recent (not yesterday's service).
 const KEEP_ENDED_UNDO = 6 * 3600 * 1000;
+const UNDO_STEPS = 3;
+/** The previous undo, kept behind a new one: UNDO_STEPS in all (each holds a green room and plan). */
+function trimUndo(u, depth = UNDO_STEPS - 2) {
+  if (!u) return null;
+  const { before, ...rest } = u;
+  return depth > 0 && before ? { ...rest, before: trimUndo(before, depth - 1) } : rest;
+}
 
 /** "2026-05-03" for a Date, in local time. */
 export const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -71,7 +78,7 @@ export class Schedule extends EventEmitter {
     const live = this.live();
     const { undo, ...data } = this.data; // (the saved green room / plan stays on the server)
     // autoNextId: the one that goes live by itself at switchAt (nextId may be one that won't).
-    return { ...data, canUndo: this.canUndo(), services, nextId: this.next()?.id || null, autoNextId: this.next(Date.now(), { auto: true })?.id || null, switchAt: live || services.length ? this.switchAt : null };
+    return { ...data, canUndo: this.canUndo(), undoUnstarted: Boolean(undo?.unstarted && this.canUndo()), services, nextId: this.next()?.id || null, autoNextId: this.next(Date.now(), { auto: true })?.id || null, switchAt: live || services.length ? this.switchAt : null };
   }
 
   get(id) { return this.data.services.find((s) => s.id === id); }
@@ -194,9 +201,12 @@ export class Schedule extends EventEmitter {
     if (undo) {
       // Nothing live after End service / Clear (e.g. the next one went live by itself right after
       // End): keep that undo too, so a second Undo can still bring it back.
-      const { before, ...ended } = this.data.undo || {};
-      const recent = Date.now() - new Date(ended.at || 0).getTime() < KEEP_ENDED_UNDO;
-      this.data.undo = { ...undo, serviceId: id, prevLiveId: prev && prev.id !== id ? prev.id : null, at: new Date().toISOString(), ...(!prev && recent && this.canUndo() ? { before: ended } : {}) };
+      // Or the one now live went live a moment ago (Next service pressed twice, then Undo, Undo):
+      // keep its undo, so Undo can step back through both. A few steps at most.
+      const old = this.data.undo || {};
+      const recent = Date.now() - new Date(old.at || 0).getTime() < KEEP_ENDED_UNDO;
+      const keep = this.canUndo() && (prev ? prev.id !== id && old.serviceId === prev.id && !old.ended && !old.cleared : recent);
+      this.data.undo = { ...undo, serviceId: id, prevLiveId: prev && prev.id !== id ? prev.id : null, at: new Date().toISOString(), ...(keep ? { before: trimUndo(old) } : {}) };
     }
     if (prev && prev.id !== id) Object.assign(prev, { state: 'done', endedAt: new Date().toISOString() });
     Object.assign(s, { state: 'live', liveAt: new Date().toISOString() });
@@ -229,11 +239,12 @@ export class Schedule extends EventEmitter {
     if (!this.canUndo()) throw new Error('Nothing to undo');
     if (u.cleared) { this.data.undo = null; this.save(); return u; }
     const s = this.get(u.serviceId);
-    if (u.ended) { // "End service" undone: it's live again
-      Object.assign(s, { state: 'live' });
+    if (u.ended) { // "End service" (or "Not started") undone: it's live again
+      Object.assign(s, { state: 'live' }, u.liveAt ? { liveAt: u.liveAt } : {});
       delete s.endedAt;
+      delete s.noAuto;
       this.data.liveId = s.id;
-      this.data.undo = null;
+      this.data.undo = u.before || null;
       this.save();
       return u;
     }
@@ -287,6 +298,25 @@ export class Schedule extends EventEmitter {
     Object.assign(s, { state: 'done', endedAt: new Date().toISOString() });
     this.data.liveId = null;
     this.data.undo = undo ? { ...undo, serviceId: s.id, ended: true, at: new Date().toISOString() } : null;
+    this.save();
+    return s;
+  }
+
+  /**
+   * "Not started": the live service goes back to planned, as if it never went live (started by
+   * mistake, or for a test run). Nothing is live. undo: as in setLive (Undo makes it live again).
+   */
+  unstartLive({ undo = null } = {}) {
+    const s = this.live();
+    if (!s) throw new Error('No service is live');
+    const liveAt = s.liveAt;
+    s.state = 'planned';
+    delete s.liveAt;
+    delete s.endedAt;
+    // Close to its time it would go straight back live: then it waits for Go live / Next service.
+    if (this.inAutoWindow(s)) s.noAuto = true; else delete s.noAuto;
+    this.data.liveId = null;
+    this.data.undo = undo ? { ...undo, serviceId: s.id, ended: true, unstarted: true, liveAt, at: new Date().toISOString() } : null;
     this.save();
     return s;
   }
