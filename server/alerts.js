@@ -23,6 +23,7 @@ export function computeAlerts(state, greenroom, mics, cfg) {
   }
 
   for (const meta of mics) {
+    if (meta.hidden) continue; // "Not in use": nobody's watching it
     const m = state.mics[meta.id];
     if (!m || !m.online) continue;
     const a = greenroom.assignments[meta.id];
