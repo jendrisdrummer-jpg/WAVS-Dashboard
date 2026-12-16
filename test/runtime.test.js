@@ -101,3 +101,27 @@ test('receiver names follow clearing mics, removing and renaming people', (t) =>
   rt.updatePerson(alice.id, { name: 'Al' });
   assert.equal(name('rx.1'), 'HH 1');
 });
+
+test('mics of any brand that are not connected: listed and assignable, never offline or alerting', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wavs-rt-'));
+  const settings = normalizeSettings({
+    mics: { receivers: [{ name: 'Sennheiser rack', type: 'manual', brand: 'Sennheiser', model: 'EW-D', host: '10.0.0.9', channels: Array.from({ length: 12 }, (_, i) => ({ label: `HH ${i + 1}` })) }] },
+  });
+  const rx = settings.mics.receivers[0];
+  assert.equal(rx.type, 'manual');
+  assert.equal(rx.brand, 'Sennheiser');
+  assert.equal(rx.model, 'EW-D');
+  assert.equal(rx.host, undefined); // nothing to connect to
+  assert.equal(rx.channels.length, 12); // up to 16 (connected receivers: 8)
+  const rt = new Runtime({ orgId: 'o', place: dir, settings });
+  t.after(() => { rt.stop(); fs.rmSync(dir, { recursive: true, force: true }); });
+  rt.receivers[rx.id].start();
+  assert.equal(rt.micSlots.length, 12);
+  assert.ok(rt.micSlots.every((m) => m.manual && m.brand === 'Sennheiser'));
+  assert.equal(rt.hub.state.receivers[rx.id].manual, true);
+  const p = rt.store.addPerson({ name: 'Dan Brown' });
+  rt.store.assign(rt.micSlots[0].id, { personId: p.id, status: 'on-stage' });
+  rt.refreshAlerts();
+  assert.deepEqual(rt.alerts, []); // no "receiver offline", no "transmitter off"
+  assert.equal(rt.pushName(rt.micSlots[0].id), false);
+});

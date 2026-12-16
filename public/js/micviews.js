@@ -190,7 +190,7 @@ export function mountMicView(el, options = {}, { getSlots, emptyText } = {}) {
       it.root.style.setProperty('--c', colorFor(v.person, slot));
       setHTML(it.info, info(slot, v, state));
       const { mic } = v;
-      setHTML(it.foot, !o.details ? '' : !mic.online ? 'RX offline' : `${mic.freqMHz ? mic.freqMHz.toFixed(3) : ''}<span>${v.txOn ? (mic.rfDbm != null ? `${mic.rfDbm} dBm` : '') : 'TX off'}</span>`);
+      setHTML(it.foot, !o.details ? '' : mic.manual ? esc(slot.brand || '') : !mic.online ? 'RX offline' : `${mic.freqMHz ? mic.freqMHz.toFixed(3) : ''}<span>${v.txOn ? (mic.rfDbm != null ? `${mic.rfDbm} dBm` : '') : 'TX off'}</span>`);
       setHTML(it.actions, o.handoff && v.a ? ['picked-up', 'on-stage', 'returned'].map((s) => `
         <button class="btn ${v.a.status === s ? `sel ${s}` : ''}" data-mic="${esc(slot.id)}" data-status="${s}">${STATUS_LABEL[s]}</button>`).join('') : '');
     }
@@ -204,7 +204,7 @@ export function mountMicView(el, options = {}, { getSlots, emptyText } = {}) {
     const url = o.photo ? photoUrl(person) : null;
     const [first, ...rest] = person ? person.name.split(/\s+/) : [slot.label];
     const sub = person ? [rest.join(' '), person.role].filter(Boolean).join(' · ') : 'Unassigned';
-    const batt = o.battery && mic.online && v.txOn ? battery(mic) : '';
+    const batt = o.battery && mic.online && v.txOn && !mic.manual ? battery(mic) : '';
     const status = o.status && a ? `<span class="mv-status ${a.status}">${STATUS_LABEL[a.status]}</span>` : '';
     const label = o.micLabel ? `<span class="mv-mic">${KIND_ICON[slot.kind] || ''} ${esc(slot.label)}</span>` : '';
     const flag = state === 'alert' ? `<span class="mv-flag">${!mic.online ? 'RECEIVER OFFLINE' : !v.txOn ? 'NO SIGNAL' : 'CHECK MIC'}</span>` : '';

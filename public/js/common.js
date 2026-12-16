@@ -512,10 +512,12 @@ function watchFaces() {
 
 /** Everything about one mic slot: static config, live receiver data, assignment and person. */
 export function micView(slot) {
-  const mic = store.state.mics[slot.id] || {};
+  // A mic on a receiver that isn't connected (any brand): nothing to read, so it's never
+  // "offline" or "no signal"; it just shows who has it.
+  const mic = slot.manual ? { online: true, manual: true } : store.state.mics[slot.id] || {};
   const a = store.greenroom.assignments[slot.id] || null;
   const person = a ? store.greenroom.people.find((p) => p.id === a.personId) : null;
-  const txOn = Boolean(mic.txType) || (mic.rfDbm != null && mic.rfDbm > -110);
+  const txOn = Boolean(mic.manual || mic.txType) || (mic.rfDbm != null && mic.rfDbm > -110);
   const alerting = activeAlerts().some((al) => al.key.endsWith(`:${slot.id}`) && al.level !== 'warning');
   return { slot, mic, a, person, txOn, alerting };
 }
@@ -550,6 +552,7 @@ export const audioPct = (dbfs) => (dbfs == null ? 0 : Math.max(0, Math.min(100, 
 
 /** Meter rows; they're updated in place by applyMeters() without re-rendering the card. */
 export function meterRows(slot) {
+  if (slot.manual) return '';
   return `<div class="row"><span class="k">RF</span><span class="bar rf" data-rf="${slot.id}"><i></i></span><span class="v mono" data-rfv="${slot.id}"></span></div>
     <div class="row"><span class="k">AF</span><span class="bar audio" data-af="${slot.id}"><i></i></span><span class="v mono" data-afv="${slot.id}"></span></div>`;
 }

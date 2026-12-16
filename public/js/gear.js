@@ -16,7 +16,7 @@ let settings = await api('GET', '/api/settings');
 const results = {}; // "kind-index" -> last Test result, kept across re-renders
 
 const SECTIONS = [
-  { kind: 'receiver', title: 'Wireless mics', icon: 'mic', list: (s) => s.mics.receivers, set: (s, l) => ({ mics: { ...s.mics, receivers: l } }), empty: 'No receivers yet. Add your Shure SLX-D / ULX-D receivers to see batteries, RF and who has which mic.' },
+  { kind: 'receiver', title: 'Wireless mics', icon: 'mic', list: (s) => s.mics.receivers, set: (s, l) => ({ mics: { ...s.mics, receivers: l } }), empty: 'No receivers yet. Add your Shure SLX-D / ULX-D receivers to see batteries, RF and who has which mic, or add mics of any brand as “Not connected” to track who has which one.' },
   { kind: 'switcher', title: 'Switchers', icon: 'grid', list: (s) => s.switchers, set: (_s, l) => ({ switchers: l }), empty: 'No switcher yet. Add your ATEM (or vMix) for program/preview tally.' },
   { kind: 'propresenter', title: 'ProPresenter', icon: 'list', list: (s) => s.propresenter, set: (_s, l) => ({ propresenter: l }), empty: 'No ProPresenter yet. Add it to show slides and follow the service automatically.' },
   { kind: 'stream', title: 'Live streams', icon: 'rf', list: (s) => s.streams || [], set: (_s, l) => ({ streams: l }), empty: 'No streams yet. Add YouTube or Facebook to see live viewer counts and comments.' },
@@ -25,6 +25,10 @@ const SECTIONS = [
 
 /** Live status for one device: { state: 'ok' | 'bad' | 'off' | 'unknown', text, detail } */
 function status(kind, d) {
+  if (kind === 'receiver' && d.type === 'manual') {
+    const n = d.channels?.length || 0;
+    return { state: 'manual', text: 'Not connected', detail: `${n} mic${n === 1 ? '' : 's'} to assign · no battery or signal info` };
+  }
   if (!['video', 'stream'].includes(kind) && d.type !== 'simulator' && !d.host) return { state: 'off', text: 'Placeholder', detail: 'No IP address yet. Click Edit to add it when you have it.' };
   if (kind === 'receiver') {
     const st = store.state.receivers[d.id];
@@ -60,7 +64,7 @@ function status(kind, d) {
   return { state: 'unknown', text: d.type === 'capture' ? 'Checked by each browser' : 'Use Test to check', detail: d.type === 'capture' ? d.device : d.url };
 }
 
-const where = (kind, d) => (d.type === 'simulator' || d.platform === 'simulator' ? 'Simulated' : kind === 'stream' ? { youtube: 'YouTube', facebook: 'Facebook' }[d.platform] : kind === 'video' ? '' : `${d.host || ''}${d.port && !['receiver'].includes(kind) ? `:${d.port}` : ''}`);
+const where = (kind, d) => (d.type === 'simulator' || d.platform === 'simulator' ? 'Simulated' : d.type === 'manual' ? [d.brand, d.model].filter(Boolean).join(' ') : kind === 'stream' ? { youtube: 'YouTube', facebook: 'Facebook' }[d.platform] : kind === 'video' ? '' : `${d.host || ''}${d.port && !['receiver'].includes(kind) ? `:${d.port}` : ''}`);
 
 function render() {
   let total = 0;
@@ -69,7 +73,7 @@ function render() {
     const list = sec.list(settings);
     const cards = list.map((d, i) => {
       const st = status(sec.kind, d);
-      if (sec.kind !== 'video' && st.state !== 'off') { total++; if (st.state === 'ok') ok++; }
+      if (sec.kind !== 'video' && !['off', 'manual'].includes(st.state)) { total++; if (st.state === 'ok') ok++; }
       return `<div class="dev s-${st.state}">
         <span class="dev-dot" aria-hidden="true"></span>
         <div class="dev-main">
@@ -78,7 +82,7 @@ function render() {
           <div class="${results[`${sec.kind}-${i}`]?.cls || 'test-result'}" data-result="${sec.kind}-${i}">${results[`${sec.kind}-${i}`]?.html || ''}</div>
         </div>
         <div class="dev-btns">
-          <button class="btn small" data-act="test" data-kind="${sec.kind}" data-i="${i}">Test</button>
+          ${d.type === 'manual' ? '' : `<button class="btn small" data-act="test" data-kind="${sec.kind}" data-i="${i}">Test</button>`}
           <button class="btn small" data-act="edit" data-kind="${sec.kind}" data-i="${i}">Edit</button>
           <button class="btn small danger" data-act="remove" data-kind="${sec.kind}" data-i="${i}" aria-label="Remove">${icon('x')}</button>
         </div>
@@ -101,7 +105,7 @@ function render() {
 
   setHTML(document.getElementById('sections'), html + pcoCard);
   document.getElementById('reconnect').classList.toggle('hidden', !total);
-  const placeholders = SECTIONS.reduce((n, sec) => n + (['video', 'stream'].includes(sec.kind) ? 0 : sec.list(settings).filter((d) => d.type !== 'simulator' && !d.host).length), 0);
+  const placeholders = SECTIONS.reduce((n, sec) => n + (['video', 'stream'].includes(sec.kind) ? 0 : sec.list(settings).filter((d) => !['simulator', 'manual'].includes(d.type) && !d.host).length), 0);
   document.getElementById('summary').innerHTML = total
     ? `<b class="${ok === total ? 'ok' : 'over'}">${ok} of ${total}</b> connected${ok === total ? ' · everything looks good' : ''}`
     + (placeholders ? ` · ${placeholders} waiting for an IP address` : '')

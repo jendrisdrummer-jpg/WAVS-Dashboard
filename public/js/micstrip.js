@@ -11,7 +11,7 @@ export function micCard(slot) {
       <div class="sub">${KIND_ICON[slot.kind] || ''} ${esc(slot.label)}${mic.freqMHz ? ` · <span class="mono">${mic.freqMHz.toFixed(3)}</span>` : ''}</div>
       <div class="sub">
         ${a ? `<span class="status-pill ${a.status}">${STATUS_LABEL[a.status]}</span>` : ''}
-        ${!mic.online ? '<span class="txoff">RX OFFLINE</span>' : txOn ? battery(mic) : '<span class="txoff">TX OFF</span>'}
+        ${mic.manual ? '' : !mic.online ? '<span class="txoff">RX OFFLINE</span>' : txOn ? battery(mic) : '<span class="txoff">TX OFF</span>'}
         ${mic.txMuted ? '<span class="txoff">MUTED</span>' : ''}
       </div>
     </div>

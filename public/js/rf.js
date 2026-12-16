@@ -9,7 +9,7 @@ const spec = document.getElementById('spectrum');
 let last = '';
 
 function render() {
-  const list = store.slots.map(micView);
+  const list = store.slots.filter((s) => !s.manual).map(micView);
   const conflicts = spacingConflicts(list);
   rxEl.innerHTML = receiverChips();
   const html = rfRows(list, conflicts);
@@ -25,7 +25,7 @@ onRender(render);
 onMeters(() => applyMeters(body));
 // Bar heights follow live RF, which arrives as meter updates rather than renders.
 setInterval(() => {
-  const list = store.slots.map(micView);
+  const list = store.slots.filter((s) => !s.manual).map(micView);
   drawSpectrum(spec, list, spacingConflicts(list));
 }, 1000);
 window.addEventListener('resize', () => { last = ''; render(); });

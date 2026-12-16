@@ -115,6 +115,7 @@ async function testStream(cfg) {
 export async function testDevice(kind, cfg) {
   if (kind === 'stream') { try { return await testStream(cfg); } catch (e) { return { ok: false, detail: friendly(e) }; } }
   if (cfg?.type === 'simulator') return { ok: true, detail: 'Simulated device (no hardware needed)' };
+  if (cfg?.type === 'manual') return { ok: true, detail: 'Nothing to test: these mics aren\'t connected to the dashboard. It tracks who has which one (no battery or signal).' };
   if (['receiver', 'switcher', 'propresenter'].includes(kind) && !String(cfg?.host || '').trim()) {
     return { ok: false, detail: 'Enter its IP address to test it. You can still save it without one and add the address later.' };
   }

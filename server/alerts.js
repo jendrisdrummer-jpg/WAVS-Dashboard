@@ -9,7 +9,7 @@ export function computeAlerts(state, greenroom, mics, cfg) {
   const push = (level, key, text) => out.push({ level, key, text });
 
   for (const rx of Object.values(state.receivers)) {
-    if (rx.placeholder) continue; // added ahead of time, no IP address yet
+    if (rx.placeholder || rx.manual) continue; // added ahead of time (no IP yet), or not connected at all
     if (!rx.online) push('critical', `rx:${rx.id}`, `Receiver "${rx.name}" offline${rx.error ? ` (${rx.error})` : ''}`);
   }
   for (const pp of Object.values(state.propresenter)) {

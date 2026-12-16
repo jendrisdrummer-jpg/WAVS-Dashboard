@@ -64,16 +64,18 @@ export function normalizeSettings(input) {
   s.service = { followProPresenter: s.service?.followProPresenter !== false };
 
   s.mics.receivers = uniqueIds((s.mics.receivers || []).map((rx, i) => {
-    const type = ['shure', 'simulator'].includes(rx.type) ? rx.type : 'shure';
+    // manual: any brand, not connected to the dashboard (who has which mic; no battery or signal).
+    const type = ['shure', 'manual', 'simulator'].includes(rx.type) ? rx.type : 'shure';
     const name = str(rx.name, 60) || `Receiver ${i + 1}`;
     const chans = Array.isArray(rx.channels) ? rx.channels : Array.from({ length: Math.min(8, Math.max(1, num(rx.channels, 2))) }, () => ({}));
     if (!chans.length) throw new Error(`${name}: add at least one channel`);
     return {
       id: rx.id, name, type,
       ...(type === 'shure' ? { host: host(rx.host, name), port: num(rx.port, 2202), model: str(rx.model, 20) || undefined } : {}),
+      ...(type === 'manual' ? { brand: str(rx.brand, 30) || undefined, model: str(rx.model, 30) || undefined } : {}),
       meterRateMs: Math.max(100, num(rx.meterRateMs, 200)),
       nameLength: num(rx.nameLength, 8),
-      channels: chans.slice(0, 8).map((c, j) => {
+      channels: chans.slice(0, type === 'manual' ? 16 : 8).map((c, j) => {
         const o = typeof c === 'string' ? { label: c } : c || {};
         return { label: str(o.label, 30) || `${name} ${j + 1}`, kind: KINDS.includes(o.kind) ? o.kind : 'handheld', ...(o.hidden ? { hidden: true } : {}) };
       }),

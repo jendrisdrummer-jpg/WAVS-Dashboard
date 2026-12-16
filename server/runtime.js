@@ -64,6 +64,15 @@ export class Runtime extends EventEmitter {
 
   /** Real drivers for devices with an address; a placeholder for ones still waiting for their IP. */
   driver(section, Driver, cfg) {
+    if (cfg.type === 'manual') {
+      // Not connected (any brand): listed with its mics, but nothing to read from it.
+      const { hub } = this;
+      return {
+        start() { hub.update(section, cfg.id, { name: cfg.name || cfg.id, type: 'manual', brand: cfg.brand || null, model: cfg.model || null, online: false, manual: true }); },
+        stop() {},
+        async thumbnail() { return null; },
+      };
+    }
     if (cfg.type === 'simulator' || (cfg.host && !this.cloud)) return new Driver(cfg, this.hub, micIdFor);
     const { hub } = this;
     const why = this.cloud ? 'Connects through the venue computer (coming soon). The website can\'t reach gear on your network yet.' : 'No IP address yet. Add it on the Gear page.';
@@ -94,6 +103,7 @@ export class Runtime extends EventEmitter {
           kind: slot.kind,
           color: slot.color || null,
           hidden: Boolean(slot.hidden),
+          ...(rx.type === 'manual' ? { manual: true, brand: rx.brand || null } : {}),
         });
       });
       this.receivers[rx.id] = this.driver('receivers', Driver, { ...rx, channels: rx.channels.length });

@@ -198,7 +198,7 @@ function render(force = false) {
     return `<button class="ta-mic ${slot.id === selected ? 'selected' : ''} ${person ? 'has' : ''}" data-mic="${esc(slot.id)}" aria-pressed="${slot.id === selected}">
       ${avatar(person)}
       <span class="ta-mic-text"><b>${KIND_ICON[slot.kind] || ''} ${esc(slot.label)}</b><span>${person ? esc(person.name) : '<i class="muted">Unassigned</i>'}</span>
-        <small class="muted">${txOn ? battery(mic) : 'TX off'}${a ? ` · ${STATUS_LABEL[a.status]}` : ''}</small></span>
+        <small class="muted">${mic.manual ? esc(slot.brand || '') : txOn ? battery(mic) : 'TX off'}${a ? ` · ${STATUS_LABEL[a.status]}` : ''}</small></span>
     </button>`;
   }).join('') || '<div class="muted">No mics yet. Add receivers on the <a href="/gear">Gear</a> page.</div>';
   if (ah !== lastAssign || force) { lastAssign = ah; assignEl.innerHTML = ah; }
