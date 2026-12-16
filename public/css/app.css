@@ -1352,3 +1352,19 @@ body.kiosk .w { box-shadow: none; }
 .home-update .upd-main b { font-size: 15px; }
 .home-update .upd-main small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 700px) { .home-update { flex-direction: column; align-items: stretch; } }
+
+/* Home: "Ready for the event?" */
+.home-ready > h2 { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.home-ready > h2 .muted { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.home-ready > h2 .btn { margin-left: auto; }
+.home-ready:not(.all-ok) { border-color: color-mix(in srgb, var(--warning) 55%, var(--line)); }
+.ready-rows { display: grid; gap: 6px; }
+.ready-row { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: 10px; background: var(--panel-2); }
+.ready-row > span:nth-child(2) { flex: 1; min-width: 0; }
+.ready-row b { display: block; }
+.ready-row small { color: var(--text-2); font-size: 12px; overflow-wrap: anywhere; }
+.ready-row.ok { opacity: .65; }
+.ready-row.ok .check-box { background: var(--good); border-color: var(--good); }
+.ready-row.bad .check-box { background: var(--warning); border-color: var(--warning); color: #000; }
+.ready-row.ok, .ready-row.ok b { color: var(--text-2); }
+.ready-row.ok { padding-block: 5px; }
