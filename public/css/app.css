@@ -1375,3 +1375,13 @@ body.kiosk .w { box-shadow: none; }
 .ready-row.ok, .ready-row.ok b { color: var(--text-2); }
 .ready-row.ok { padding-block: 5px; }
 .dev.s-manual .dev-dot { background: var(--muted); }
+/* "Rev." / "Pastor" before the first name on mic boards: smaller, so the name still fits. */
+.mv-title { font-size: .62em; font-weight: 700; opacity: .85; letter-spacing: .01em; }
+/* Surname under the first name: bold and readable, not small grey text. */
+.mv-last { display: block; font-weight: 700; color: var(--text); line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; font-size: 14px; }
+.mv-board .mv-last { font-size: clamp(13px, 1.2vw, 19px); }
+.mv-tiles .mv-last { font-size: clamp(12px, 1vw, 16px); }
+.mv-rows .mv-last, .mv-cards .mv-last, .mv-strip .mv-last { font-size: 13px; }
+body.kiosk .mv-last { font-size: max(13px, 1.9vh); }
+body.kiosk .mv-board .mv-last { font-size: max(14px, 2.2vh); }
+.mv-first.stacked .mv-title { display: block; font-size: .5em; line-height: 1.1; text-transform: uppercase; letter-spacing: .06em; }

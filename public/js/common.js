@@ -444,8 +444,20 @@ export function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+/** Titles kept with the first name ("Rev. James Wilson" → Rev. James), not shown as the name. */
+const TITLES = /^(rev|reverend|pastor|ps|pr|dr|bishop|apostle|elder|deacon|minister|evangelist|prophet|prophetess|fr|father|sr|sister|br|bro|brother|mr|mrs|ms|miss|sir|lady|chaplain|overseer|cardinal)\.?$/i;
+
+/** "Rev. James Wilson" → { title: 'Rev.', first: 'James', rest: 'Wilson' } (several titles allowed). */
+export function splitName(name) {
+  const words = String(name || '').split(/\s+/).filter(Boolean);
+  let i = 0;
+  while (i < words.length - 1 && TITLES.test(words[i])) i++; // a lone "Rev." stays the name
+  return { title: words.slice(0, i).join(' '), first: words[i] || '', rest: words.slice(i + 1).join(' ') };
+}
+
 export function initials(name) {
-  return String(name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
+  const { first, rest } = splitName(name);
+  return [first, rest.split(' ').pop()].filter(Boolean).map((w) => w[0].toUpperCase()).join('') || '?';
 }
 
 export function photoUrl(person) {

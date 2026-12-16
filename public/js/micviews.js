@@ -8,7 +8,7 @@
 // Every part (photo, role, battery, status, mic label, details, levels, hand-off buttons) can be
 // switched on or off, and the list can be filtered and sorted. See MIC_OPTIONS.
 import {
-  store, esc, setHTML, micView, battery, battLevel, photoUrl, faceAttr, initials, rfPct, audioPct,
+  store, esc, setHTML, micView, battery, battLevel, photoUrl, faceAttr, initials, splitName, rfPct, audioPct,
   meterRows, applyMeters, STATUS_LABEL, KIND_ICON, api, toast,
 } from './common.js';
 
@@ -165,7 +165,26 @@ export function mountMicView(el, options = {}, { getSlots, emptyText } = {}) {
       if (el.scrollHeight <= el.clientHeight + 1) break;
     }
   }
-  const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(() => fit()) : null;
+
+  /**
+   * A first name too wide for its mic: shrink it a little; with a title ("Rev.") that still
+   * doesn't fit, the title goes on its own small line above, so the name stays big. At most 65%.
+   */
+  function fitNames(root = el) {
+    const over = (n) => n.scrollWidth > n.clientWidth + 1;
+    for (const n of root.querySelectorAll('.mv-first')) {
+      n.style.fontSize = '';
+      n.classList.remove('stacked');
+      if (!n.clientWidth || !over(n)) continue;
+      const px = parseFloat(getComputedStyle(n).fontSize);
+      const shrink = () => { n.style.fontSize = `${Math.max(px * 0.65, Math.floor(px * (n.clientWidth / n.scrollWidth) * 0.98))}px`; };
+      if (n.querySelector('.mv-title') && n.clientWidth / n.scrollWidth < 0.85) {
+        n.classList.add('stacked');
+        if (over(n)) shrink();
+      } else shrink();
+    }
+  }
+  const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { fit(); fitNames(); }) : null;
   resize?.observe(el);
 
   function update() {
@@ -188,7 +207,7 @@ export function mountMicView(el, options = {}, { getSlots, emptyText } = {}) {
       it.state = state;
       it.root.className = `mv-item s-${state} ${v.person ? '' : 'empty'} ${v.a ? `st-${v.a.status}` : ''} ${o.flash ? 'flash' : ''}`;
       it.root.style.setProperty('--c', colorFor(v.person, slot));
-      setHTML(it.info, info(slot, v, state));
+      if (setHTML(it.info, info(slot, v, state))) fitNames(it.info);
       const { mic } = v;
       setHTML(it.foot, !o.details ? '' : mic.manual ? esc(slot.brand || '') : !mic.online ? 'RX offline' : `${mic.freqMHz ? mic.freqMHz.toFixed(3) : ''}<span>${v.txOn ? (mic.rfDbm != null ? `${mic.rfDbm} dBm` : '') : 'TX off'}</span>`);
       setHTML(it.actions, o.handoff && v.a ? ['picked-up', 'on-stage', 'returned'].map((s) => `
@@ -202,8 +221,11 @@ export function mountMicView(el, options = {}, { getSlots, emptyText } = {}) {
   function info(slot, v, state) {
     const { mic, a, person } = v;
     const url = o.photo ? photoUrl(person) : null;
-    const [first, ...rest] = person ? person.name.split(/\s+/) : [slot.label];
-    const sub = person ? [rest.join(' '), person.role].filter(Boolean).join(' · ') : 'Unassigned';
+    // "Rev. James Wilson": the title stays with the first name (smaller), the rest goes below.
+    const { title, first, rest } = person ? splitName(person.name) : { title: '', first: slot.label, rest: '' };
+    // Surname on its own line, easy to read (not small grey text after the first name); role below.
+    const last = person && o.role && rest ? `<span class="mv-last">${esc(rest)}</span>` : '';
+    const sub = person ? person.role || '' : 'Unassigned';
     const batt = o.battery && mic.online && v.txOn && !mic.manual ? battery(mic) : '';
     const status = o.status && a ? `<span class="mv-status ${a.status}">${STATUS_LABEL[a.status]}</span>` : '';
     const label = o.micLabel ? `<span class="mv-mic">${KIND_ICON[slot.kind] || ''} ${esc(slot.label)}</span>` : '';
@@ -211,7 +233,8 @@ export function mountMicView(el, options = {}, { getSlots, emptyText } = {}) {
     const glow = 'radial-gradient(circle at 50% 45%, var(--c), transparent 75%)';
     const photoBox = (cls) => `<div class="${cls}"${url ? faceAttr(person, { glow: true }) : ''} style="background-image:${url ? `url('${url}'), ` : ''}${glow}">${url ? '' : `<span class="mv-initials">${esc(person ? initials(person.name) : KIND_ICON[slot.kind] || '🎤')}</span>`}`;
     const avatar = o.photo ? `<div class="mv-avatar"${url ? faceAttr(person) : ''} style="${url ? `background-image:url('${url}')` : ''}">${url ? '' : esc(person ? initials(person.name) : '—')}</div>` : '';
-    const nameBlock = `<b class="mv-first">${esc(first)}</b>${o.role ? `<span class="mv-sub">${esc(sub)}</span>` : ''}`;
+    const firstName = `<b class="mv-first">${title ? `<span class="mv-title">${esc(title)}</span> ` : ''}${esc(first)}</b>`;
+    const nameBlock = `${firstName}${last}${o.role && sub ? `<span class="mv-sub">${esc(sub)}</span>` : ''}`;
 
     switch (o.layout) {
       case 'rows':
@@ -226,7 +249,7 @@ export function mountMicView(el, options = {}, { getSlots, emptyText } = {}) {
       case 'strip':
         return `${avatar}<div class="mv-who">${nameBlock}<div class="mv-tags">${label}${status}${batt}</div></div>${flag}`;
       default: // board
-        return `<div class="mv-top"><b class="mv-first">${esc(first)}</b><div class="mv-subrow">${o.role ? `<span class="mv-sub">${esc(sub)}</span>` : '<span></span>'}${batt}</div></div>
+        return `<div class="mv-top">${firstName}${last}<div class="mv-subrow">${o.role && sub ? `<span class="mv-sub">${esc(sub)}</span>` : '<span></span>'}${batt}</div></div>
           ${o.photo ? `${photoBox('mv-photo')}${label}${status}${flag}</div>` : `<div class="mv-photo mv-nophoto">${label}${status}${flag}</div>`}`;
     }
   }
