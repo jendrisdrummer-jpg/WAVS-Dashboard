@@ -104,8 +104,7 @@ test('schedule: undo going live puts the previous service back; the undone one w
   assert.equal(sc.get(a.id).state, 'live');
   assert.equal(sc.get(a.id).endedAt, undefined);
   assert.equal(sc.get(b.id).state, 'planned');
-  assert.ok(!sc.canUndo());
-  assert.throws(() => sc.undoLive(), /Nothing to undo/);
+  assert.ok(sc.canUndo()); // one more step back (before Session 1) is still there; see below
 
   // It won't go live by itself again, but Next service still goes to it.
   assert.equal(sc.due(at('2026-05-02T10:59'), at('2026-05-02T10:00')), null);
@@ -342,4 +341,54 @@ test('schedule: undoing a test run days ahead keeps the real service automatic',
 
   const past = sc.addService({ name: 'Earlier', start: local(Date.now() - 3600000) });
   assert.throws(() => sc.allowAuto(past.id), /Use Go live/);
+}));
+
+test('schedule: Undo steps back more than once (Next service, then Undo, Undo)', () => withSchedule((sc) => {
+  const a = sc.addService({ name: 'Monday Night', start: '2036-05-01T19:00' });
+  const b = sc.addService({ name: 'Tuesday Morning', start: '2036-05-02T10:00' });
+  const c = sc.addService({ name: 'Tuesday Night', start: '2036-05-02T19:00' });
+  sc.setLive(a.id, { undo: { greenroom: 'before Monday' } });
+  sc.setLive(b.id, { undo: { greenroom: 'during Monday' } });
+  sc.setLive(c.id, { undo: { greenroom: 'during Tuesday' } });
+  assert.equal(sc.undoLive().greenroom, 'during Tuesday');
+  assert.equal(sc.data.liveId, b.id);
+  assert.equal(sc.undoLive().greenroom, 'during Monday');
+  assert.equal(sc.data.liveId, a.id);
+  assert.equal(sc.get(b.id).state, 'planned');
+  assert.equal(sc.undoLive().greenroom, 'before Monday');
+  assert.equal(sc.data.liveId, null);
+  assert.equal(sc.get(a.id).state, 'planned');
+  assert.equal(sc.get(a.id).noAuto, undefined); // days ahead: still goes live by itself
+  assert.ok(!sc.canUndo());
+
+  // At most three steps are kept.
+  sc.setLive(a.id, { undo: { greenroom: '1' } });
+  sc.setLive(b.id, { undo: { greenroom: '2' } });
+  sc.setLive(c.id, { undo: { greenroom: '3' } });
+  sc.setLive(a.id, { undo: { greenroom: '4' } });
+  for (const g of ['4', '3', '2']) assert.equal(sc.undoLive().greenroom, g);
+  assert.ok(!sc.canUndo());
+}));
+
+test('schedule: Not started puts the live service back to planned, and Undo makes it live again', () => withSchedule((sc) => {
+  const a = sc.addService({ name: 'Monday Night', start: '2036-05-01T19:00' });
+  sc.setLive(a.id);
+  const liveAt = sc.get(a.id).liveAt;
+  sc.unstartLive({ undo: { greenroom: 'during Monday' } });
+  assert.equal(sc.data.liveId, null);
+  assert.equal(sc.get(a.id).state, 'planned');
+  assert.equal(sc.get(a.id).liveAt, undefined);
+  assert.equal(sc.get(a.id).noAuto, undefined); // days ahead: goes live by itself at its time
+  assert.equal(sc.next().id, a.id);
+  assert.ok(sc.view().undoUnstarted);
+  assert.equal(sc.undoLive().greenroom, 'during Monday');
+  assert.equal(sc.data.liveId, a.id);
+  assert.equal(sc.get(a.id).liveAt, liveAt);
+  assert.throws(() => (sc.endLive(), sc.unstartLive()), /No service is live/);
+
+  // Close to its time it would go straight back live: it waits for Go live / Next service.
+  const soon = sc.addService({ name: 'Soon', start: new Date(Date.now() + 30 * 60000).toISOString().slice(0, 16) });
+  sc.setLive(soon.id);
+  sc.unstartLive();
+  assert.equal(sc.get(soon.id).noAuto, true);
 }));

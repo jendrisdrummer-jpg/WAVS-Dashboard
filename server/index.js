@@ -917,6 +917,7 @@ app.post('/api/schedule/services/:id/auto', need('producer'), wrap((req, res) =>
 app.post('/api/schedule/services/:id/live', need('producer'), wrap((req, res) => res.json(req.rt.goLive(req.params.id))));
 app.post('/api/schedule/next', need('producer'), wrap((req, res) => res.json(req.rt.goLive(req.rt.schedule.nextFor(req.body?.expectId).id))));
 app.post('/api/schedule/undo', need('producer'), wrap((req, res) => { req.rt.undoLive(); res.json(req.rt.schedule.view()); }));
+app.post('/api/schedule/unstart', need('producer'), wrap((req, res) => { req.rt.clearLive({ unstart: true }); req.rt.checkSchedule(); res.json(req.rt.schedule.view()); }));
 app.post('/api/schedule/end', need('producer'), wrap((req, res) => { req.rt.clearLive({ end: true }); req.rt.checkSchedule(); res.json(req.rt.schedule.view()); }));
 // Nothing is live but an order of service is still loaded (e.g. from before the schedule): clear it.
 app.post('/api/schedule/clear', need('producer'), wrap((req, res) => {
