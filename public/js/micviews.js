@@ -138,6 +138,10 @@ export function mountMicView(el, options = {}, { getSlots, emptyText } = {}) {
   let lastFit = 0;
   /** Make every mic visible in the box (a TV can't scroll), instead of cutting off the last row. */
   function fit() {
+    fitBoxes();
+    fitNames(); // the boxes may have changed width: check the names again
+  }
+  function fitBoxes() {
     lastFit = Date.now();
     const minW = FIT_MIN_WIDTH[o.layout];
     if (!minW || Number(o.columns) > 0) return;
@@ -178,13 +182,13 @@ export function mountMicView(el, options = {}, { getSlots, emptyText } = {}) {
       if (!n.clientWidth || !over(n)) continue;
       const px = parseFloat(getComputedStyle(n).fontSize);
       const shrink = () => { n.style.fontSize = `${Math.max(px * 0.65, Math.floor(px * (n.clientWidth / n.scrollWidth) * 0.98))}px`; };
-      if (n.querySelector('.mv-title') && n.clientWidth / n.scrollWidth < 0.85) {
+      if (n.querySelector('.mv-title')) {
         n.classList.add('stacked');
         if (over(n)) shrink();
       } else shrink();
     }
   }
-  const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { fit(); fitNames(); }) : null;
+  const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(() => fit()) : null;
   resize?.observe(el);
 
   function update() {
