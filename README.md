@@ -17,6 +17,12 @@ wireless mics with photos, RF, notes and checklists.
 
 <sub>Screenshots taken with `npm run demo`, using simulated devices and placeholder photos.</sub>
 
+## WAVS Wall (LED wall playback)
+
+`apps/wavs-wall` is a separate Mac app for running the LED wall: background loops, cued videos with sound, graphics placed
+anywhere, a camera row, ProPresenter lyrics and ProPresenter-triggered cues, with Bitfocus Companion control. It is a simpler
+replacement for Resolume / ProVideoPlayer. See [apps/wavs-wall/README.md](apps/wavs-wall/README.md).
+
 ## Quick start
 
 **Mac (recommended):** get the code once with git (`git clone https://github.com/jendrisdrummer-jpg/WAVS-Dashboard.git ~/WAVS-Dashboard`), install [Node.js LTS](https://nodejs.org), then open the `WAVS-Dashboard` folder in Finder and double-click **Install WAVS Dashboard (Mac).command**. From then on:
