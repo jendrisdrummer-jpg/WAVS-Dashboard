@@ -37,6 +37,8 @@ M1 slipped: on Dec 14 nothing has run on the Mac Studio yet. To keep Dec 27 safe
 
 The fallback show (background, logo, lyrics method, same VX400 output) should be built and saved on the Mac Studio regardless, by Dec 21.
 
+**Dec 18 checkpoint: missed.** No Mac Studio test happened and the user hasn't replied since Dec 10. Following the table above, the main plan for Dec 27 is now **Resolume/ProVideoPlayer**; WAVS Wall is the backup. This reverses as soon as the 60-minute list passes on the Mac Studio before the Dec 23 rehearsal.
+
 ## Work queue (Lead keeps this current)
 ### Now (M1)
 - [x] release-manager: get the GitHub .dmg build green (Dec 8, first run)
